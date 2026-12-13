@@ -26,7 +26,22 @@ export interface Host {
   /** The document to open at start (from the command line, or the last one). */
   initialDocument(): Promise<string | null>;
   pickDocument(): Promise<string | null>;
-  openDocument(path: string): Promise<{ path: string; text: string }>;
+  /** 'untitled': a New File not yet given a place (Save As does that). */
+  openDocument(path: string): Promise<{ path: string; text: string; untitled?: boolean }>;
+  /** A new empty document: the file 'at' (which must not exist), or an untitled one. Returns its path. */
+  newDocument(at?: string): Promise<string>;
+  /** Asks where to save 'from' (Save As); null if cancelled. 'folder': where the dialog starts. */
+  pickSaveAs(from: string, folder?: string | null): Promise<string | null>;
+  /** Writes 'text' to 'to', copying the `_graphics/` images it uses; an untitled 'from' is removed. */
+  saveDocumentAs(from: string, to: string, text: string): Promise<{ path: string; savedAt: string; copied: string[] }>;
+  /** Removes an untitled document left empty. */
+  discardUntitled(path: string): Promise<void>;
+  /** The YAML documents in a folder and its subfolders, relative to it. */
+  listFolder(path: string): Promise<{ root: string; files: string[]; truncated: boolean }>;
+  /** Starts a ymprint project in 'folder' (made if needed), as `ymproj init`. */
+  initProject(folder: string): Promise<{ config: string; copied: string[] }>;
+  /** Recently opened documents, newest first. */
+  recentDocuments(): Promise<string[]>;
   saveDocument(path: string, text: string): Promise<{ path: string; savedAt: string }>;
   loadSchema(docPath: string): Promise<{ schema: any; from: string }>;
   saveImage(docPath: string, data: Blob, name?: string): Promise<{ source: string }>;
@@ -34,8 +49,8 @@ export interface Host {
   assetUrl(docPath: string, source: string): string;
   /** Renders the saved document, or with 'text' the unsaved text (to a preview copy). */
   renderPdf(docPath: string, opts?: { text?: string }): Promise<RenderResult>;
-  /** Asks for a folder (a project to open). */
-  pickFolder(): Promise<string | null>;
+  /** Asks for a folder: one to open, or ("new-project") one to start a project in, which may be made in the dialog. */
+  pickFolder(purpose?: "open" | "new-project"): Promise<string | null>;
   /** The project around a document or folder; root null outside one. */
   project(path: string): Promise<ProjectInfo>;
   /** Creates and registers a document in its project, as `ymproj add`; returns its path. */

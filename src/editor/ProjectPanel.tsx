@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { BuildResult, BuildStep, Host, ProjectInfo, ProjectStep } from "../host/host";
+import { joinPath } from "../core/paths";
 
 type Project = Extract<ProjectInfo, { config: string }>;
 
@@ -19,7 +20,7 @@ const STATUS_LABEL: Record<string, string> = {
   planned: "planned",
 };
 
-export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClose }: {
+export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusRequest = 0, onClose }: {
   host: Host;
   /** The open document, if any */
   docPath: string | null;
@@ -28,6 +29,8 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
   onOpen: (path: string) => void;
   /** Bumped after a save, so statuses are read again */
   refreshKey: number;
+  /** Bumped to focus the first document once the pane has loaded */
+  focusRequest?: number;
   onClose: () => void;
 }) {
   const [project, setProject] = useState<Project | null>(null);
@@ -38,7 +41,10 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const where = docPath ?? folder;
+  // An opened project (folder) wins over the project around the document, as in VS Code.
+  const where = folder ?? docPath;
+  // A folder that isn't a ymprint project: its documents, to open, and a way to make it one.
+  const [listing, setListing] = useState<{ root: string; files: string[]; truncated: boolean } | null>(null);
   const seq = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -50,16 +56,28 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
       if (p.root) {
         setProject(p as Project);
         setNote(null);
+        // Its documents that `ym build` doesn't make, listed so they can be opened too.
+        const l = await host.listFolder(p.root).catch(() => null);
+        if (n === seq.current) setListing(l);
       } else {
         setProject(null);
         setNote("unsupported" in p && p.unsupported ? p.unsupported : null);
+        const l = folder ? await host.listFolder(folder).catch(() => null) : null;
+        if (n === seq.current) setListing(l);
       }
     } catch (e: any) {
       if (n === seq.current) setNote(String(e?.message ?? e));
     }
-  }, [host, where]);
+  }, [host, where, folder]);
 
   useEffect(() => { refresh(); }, [refresh, refreshKey]);
+  const focused = useRef(0);
+  useEffect(() => {
+    if (focusRequest === focused.current || (!project && !listing)) return;
+    focused.current = focusRequest;
+    const pane = document.getElementById("project-pane");
+    (pane?.querySelector<HTMLElement>(".pj-file:not(:disabled)") ?? pane)?.focus();
+  }, [focusRequest, project, listing]);
 
   const build = async (all = false) => {
     if (!project || building) return;
@@ -93,6 +111,94 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
     }
   };
 
+  // ↑ ↓ move between the documents in the pane, Home and End to the ends.
+  const arrows = (e: KeyboardEvent) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || (e.target as HTMLElement).closest("input")) return false;
+    const all = Array.from((e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".pj-file:not(:disabled)"));
+    if (!all.length) return false;
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1
+      : i < 0 ? 0 : Math.max(0, Math.min(all.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+    all[next].focus();
+    e.preventDefault();
+    return true;
+  };
+
+  if (!project && folder && listing) {
+    const makeProject = async () => {
+      try {
+        const r = await host.initProject(folder);
+        setNote(`Started the project ${r.config.split(/[\\/]/).pop()}.`);
+        await refresh();
+      } catch (e: any) {
+        setNote(String(e?.message ?? e));
+      }
+    };
+    const create = async () => {
+      if (!newPath.trim()) return;
+      try {
+        const path = await host.newDocument(joinPath(folder, newPath.trim().replace(/\\/g, "/")));
+        setAdding(false);
+        setNewPath("");
+        await refresh();
+        onOpen(path);
+      } catch (e: any) {
+        setNote(String(e?.message ?? e));
+      }
+    };
+    const onFolderKey = (e: KeyboardEvent) => {
+      if (arrows(e) || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input")) return;
+      const k = e.key.toLowerCase();
+      if (k === "n") setAdding(true);
+      else if (k === "p") makeProject();
+      else return;
+      e.preventDefault();
+    };
+    const groups = groupPaths(listing.files);
+    const current = docPath && samePath(docPath);
+    return (
+      <nav className="project" id="project-pane" aria-label="Folder" tabIndex={-1} onKeyDown={onFolderKey} aria-keyshortcuts="N P">
+        <header>
+          <b title={folder}>{folder.split(/[\\/]/).filter(Boolean).pop()}</b>
+          <button className="x" onClick={onClose} title="Hide (Ctrl B)">×</button>
+        </header>
+        <div className="pj-actions">
+          <button onClick={() => setAdding((a) => !a)} title="A new document in this folder">+ <u>N</u>ew</button>
+          <button onClick={makeProject} title="Start a ymprint project here, as ymproj init: then ym build, and new documents registered">Make it a <u>p</u>roject</button>
+          <button onClick={refresh} title="Read the folder again">↻</button>
+        </div>
+        {adding && (
+          <form className="pj-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
+            <input autoFocus placeholder="folder/name.yml" value={newPath} onChange={(e) => setNewPath(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setAdding(false)} />
+            <small>In {folder}.</small>
+          </form>
+        )}
+        <p className="pj-note">Not a ymprint project yet: its documents are listed here.</p>
+        {note && <p className="pj-note">{note}</p>}
+        {!listing.files.length && <p className="pj-note">No .yml documents in this folder.</p>}
+        <ul className="pj-list">
+          {groups.map(([dir, files]) => (
+            <li key={dir || "."} className="pj-dir">
+              {dir && <span className="pj-dirname">{dir}/</span>}
+              <ul>
+                {files.map((f) => {
+                  const abs = joinPath(folder, f);
+                  return (
+                    <li key={f} className={["pj-item", current && current(abs) ? "on" : "", "document"].join(" ")}>
+                      <button className="pj-file" onClick={() => onOpen(abs)} title={f}>{f.split("/").pop()}</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ul>
+        {listing.truncated && <p className="pj-note">Only the first {listing.files.length} documents are listed.</p>}
+      </nav>
+    );
+  }
+
   if (!project) {
     if (!note) return null;
     return (
@@ -104,12 +210,14 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
   }
 
   const steps = groupByFolder(project.steps);
+  const inBuild = new Set(project.steps.map((s) => s.id));
+  const others = (listing?.files ?? []).filter((f) => !inBuild.has(f));
   const statusOf = (s: ProjectStep) => live[s.id]?.status ?? s.status;
   const current = docPath && samePath(docPath);
 
   // With focus in the pane (Ctrl 8), single letters run its buttons: b, a, n.
   const onKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea")) return;
+    if (arrows(e) || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea")) return;
     const k = e.key.toLowerCase();
     if (k === "b") build(false);
     else if (k === "a") build(true);
@@ -131,6 +239,7 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
         </button>
         <button onClick={() => build(true)} disabled={building} title="ym build --all: rebuild everything"><u>A</u>ll</button>
         <button onClick={() => setAdding((a) => !a)} title="Add a document to the project, as ymproj add">+ <u>N</u>ew</button>
+        <button onClick={() => onOpen(project.config)} title="Edit the project config: house style, data sources, build">Config</button>
         <button onClick={refresh} title="Read the project again">↻</button>
       </div>
       {adding && (
@@ -172,6 +281,28 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
           </li>
         ))}
       </ul>
+      {others.length > 0 && (
+        <>
+          <p className="pj-others" title="Documents in the project folder that ym build doesn't make: + New registers new ones, or add them to _build in the project config">Not in the build</p>
+          <ul className="pj-list">
+            {groupPaths(others).map(([dir, files]) => (
+              <li key={dir || "."} className="pj-dir">
+                {dir && <span className="pj-dirname">{dir}/</span>}
+                <ul>
+                  {files.map((f) => {
+                    const abs = joinPath(project.root, f);
+                    return (
+                      <li key={f} className={["pj-item", current && current(abs) ? "on" : "", "document"].join(" ")}>
+                        <button className="pj-file" onClick={() => onOpen(abs)} title={f}>{f.split("/").pop()}</button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </nav>
   );
 }
@@ -201,10 +332,13 @@ function groupByFolder(steps: ProjectStep[]): [string, ProjectStep[]][] {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
-/** A path under 'root', with the root's own separator. */
-function joinPath(root: string, rel: string): string {
-  const sep = root.includes("\\") && !root.includes("/") ? "\\" : "/";
-  return root.replace(/[\\/]+$/, "") + sep + rel.split("/").join(sep);
+function groupPaths(files: string[]): [string, string[]][] {
+  const groups = new Map<string, string[]>();
+  for (const f of files) {
+    const dir = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "";
+    groups.set(dir, [...(groups.get(dir) ?? []), f]);
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
 /** Compares paths as the OS would (Windows: any separator, any case). */

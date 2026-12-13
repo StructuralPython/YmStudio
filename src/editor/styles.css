@@ -333,3 +333,65 @@ kbd { font-size: 11px; opacity: .7; }
 .bn-editor .md-italic { font-style: italic; }
 .bn-editor .md-code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .92em; background: #f1f3f4; border-radius: 3px; }
 .bn-editor .md-link { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* No document open: the ways to start, and the recent documents. */
+.page { position: relative; }
+.welcome { position: absolute; inset: 0; z-index: 5; background: var(--desk); padding: 56px max(32px, calc(50% - 360px)); overflow: auto; }
+.welcome h2 { font: 600 13px Inter, sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); margin: 24px 0 8px; }
+.welcome ul { list-style: none; margin: 0; padding: 0; }
+.welcome li { display: flex; align-items: baseline; gap: 12px; padding: 2px 0; }
+.welcome button { font: 500 15px Inter, sans-serif; color: var(--accent-ink); background: none; border: 0; padding: 4px 6px; margin-left: -6px; border-radius: 4px; cursor: pointer; }
+.welcome button:hover, .welcome button:focus-visible { background: var(--mist); outline: none; text-decoration: underline; }
+.welcome .w-dir { color: var(--mute); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.welcome .w-hint { color: var(--mute); font-size: 13px; margin-top: 28px; }
+
+/* An untitled document's Save… button, beside its name. */
+.doc .save-as { font: 500 12px Inter, sans-serif; padding: 3px 8px; border-radius: 5px; border: 1px solid #e8a200; background: #fff8e6; color: #7a5500; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+
+/* Quick Open (Ctrl P) and the command list (Ctrl Shift P). */
+.quick-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(22, 24, 29, .18); }
+.quick { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); width: min(620px, 92vw); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); overflow: hidden; }
+.quick input { width: 100%; font: 15px Inter, sans-serif; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--line); outline: none; }
+.quick ul { list-style: none; margin: 0; padding: 4px 0; max-height: 50vh; overflow: auto; }
+.quick li { display: flex; align-items: baseline; gap: 10px; padding: 6px 14px; cursor: pointer; font-size: 14px; }
+.quick li.on { background: var(--mist); }
+.quick .q-detail { color: var(--mute); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: auto; }
+.quick .q-none { color: var(--mute); cursor: default; }
+.project .pj-file:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.project .pj-others { margin: 14px 10px 2px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+
+/* Configuration: front matter and project config files */
+.hidden-editor { display: none; }
+.config-page { padding: 18px 24px; }
+.config-page h2 { margin: 0 0 4px; font-size: 18px; }
+.config-page .hint { padding: 0 0 12px; }
+.config-editor { display: flex; flex-direction: column; gap: 8px; }
+.front .config-editor { margin: 0 18px 18px; }
+.config-editor .cfg-code { border: 1px solid var(--line, #ddd); border-radius: 6px; min-height: 160px; }
+.config-editor .cfg-code .cm-editor { min-height: 160px; font: 13px/1.5 "JetBrains Mono", ui-monospace, monospace; }
+.cfg-problems { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.cfg-problems button { all: unset; cursor: pointer; display: block; padding: 3px 6px; border-radius: 4px; color: #8a4b00; }
+.cfg-problems button:hover, .cfg-problems button:focus-visible { background: #fff4e0; outline: 1px solid #f0c27a; }
+.cfg-line { color: var(--mute); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.cfg-ok { color: var(--mute); font-size: 13px; margin: 0; }
+.cfg-ok code { font-size: 12px; }
+.split.config-mode > aside.side { display: none; }
+.split.config-mode { grid-template-columns: minmax(0, 1fr); }
+.split.config-mode.with-project:has(> nav.project) { grid-template-columns: auto minmax(0, 1fr); }
+.config-page { max-width: 900px; }
+
+/* Traceback tab: errors kept out of the PDF preview */
+.pdf-note { margin: 0 0 8px; padding: 4px 2px; color: var(--mute); font-size: 12.5px; }
+.pdf-note .link { all: unset; cursor: pointer; color: inherit; text-decoration: underline; }
+.pdf-note .link:focus-visible { outline: 2px solid #9ad; border-radius: 3px; }
+.tab-badge { display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #c0392b; color: white; font-size: 11px; line-height: 16px; text-align: center; }
+.traceback-panel { padding: 10px 14px; overflow: auto; height: 100%; box-sizing: border-box; }
+.tb-head { display: flex; justify-content: space-between; align-items: center; color: var(--mute); font-size: 13px; margin-bottom: 8px; }
+.tb-entry { border: 1px solid var(--line, #e3e3e3); border-radius: 6px; margin-bottom: 8px; background: white; }
+.tb-entry summary { cursor: pointer; padding: 6px 10px; display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.tb-entry summary time { color: var(--mute); font-variant-numeric: tabular-nums; }
+.tb-where { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; background: #f1f3f5; padding: 0 5px; border-radius: 4px; }
+.tb-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a1c14; }
+.tb-count { color: var(--mute); }
+.tb-go { margin: 0 10px 6px; }
+.tb-entry pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--line, #eee); font: 12px/1.45 "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; max-height: 60vh; overflow: auto; }

@@ -9,6 +9,13 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
+// Recently opened documents, kept in the browser (the desktop app keeps its own list).
+const recent = (): string[] => { try { return JSON.parse(localStorage.getItem("ym.recent") ?? "[]"); } catch { return []; } };
+function remember(path: string) {
+  try { localStorage.setItem("ym.recent", JSON.stringify([path, ...recent().filter((p) => p !== path)].slice(0, 20))); } catch { /* not kept */ }
+}
+const post = <T,>(path: string, data: unknown) =>
+  call<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
 
 export const httpHost: Host = {
   kind: "http",
@@ -20,7 +27,11 @@ export const httpHost: Host = {
   async pickDocument() {
     return prompt("Path of a .yml document to open:");
   },
-  openDocument: (path) => call(`open?${q({ path })}`),
+  async openDocument(path) {
+    const doc = await call<{ path: string; text: string; untitled?: boolean }>(`open?${q({ path })}`);
+    remember(doc.path);
+    return doc;
+  },
   saveDocument: (path, text) =>
     call("save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, text }) }),
   loadSchema: (docPath) => call(`schema?${q({ doc: docPath })}`),
@@ -33,9 +44,22 @@ export const httpHost: Host = {
     call("vars", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, text }) }),
   renderPdf: (docPath, opts) =>
     call("render", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, text: opts?.text }) }),
-  async pickFolder() {
-    return prompt("Path of a project folder to open:");
+  async pickFolder(purpose) {
+    return prompt(purpose === "new-project" ? "Folder for the new project (made if needed):" : "Path of the project folder to open:");
   },
+  newDocument: (at) => post("new", { at }),
+  async pickSaveAs(from) {
+    return prompt("Save the document as (full path):", from);
+  },
+  async saveDocumentAs(from, to, text) {
+    const r = await post<{ path: string; savedAt: string; copied: string[] }>("save-as", { from, to, text });
+    remember(r.path);
+    return r;
+  },
+  discardUntitled: (path) => post("discard", { path }),
+  listFolder: (path) => call(`list-folder?${q({ path })}`),
+  initProject: (folder) => post("init-project", { folder }),
+  recentDocuments: async () => recent(),
   project: (path) => call(`project?${q({ path })}`),
   addToProject: (path) =>
     call("project-add", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) }),

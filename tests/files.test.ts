@@ -1,0 +1,109 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { configureUntitled, discardUntitled, graphicsIn, isUntitled, listFolder, newDocument, openDocument, saveDocumentAs } from "../host-node/fsHost";
+import { dirName, joinPath } from "../src/core/paths";
+import { score } from "../src/editor/QuickOpen";
+
+let root: string;
+let scratch: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "ymfiles-"));
+  scratch = join(root, "Untitled");
+  configureUntitled(scratch);
+});
+
+describe("new documents", () => {
+  it("numbers untitled documents and marks them untitled", async () => {
+    const a = await newDocument();
+    const b = await newDocument();
+    expect([a, b].map((p) => p.slice(scratch.length + 1))).toEqual(["Untitled-1.yml", "Untitled-2.yml"]);
+    expect((await openDocument(a)).untitled).toBe(true);
+    expect(isUntitled(join(root, "x.yml"))).toBe(false);
+  });
+
+  it("makes a named file, adding .yml and its folders, but never over an existing one", async () => {
+    const p = await newDocument(join(root, "calcs", "beam"));
+    expect(p).toBe(join(root, "calcs", "beam.yml"));
+    expect(readFileSync(p, "utf8")).toBe("");
+    await expect(newDocument(p)).rejects.toThrow(/already exists/);
+  });
+});
+
+describe("Save As", () => {
+  it("finds the _graphics images a document uses", () => {
+    const text = "A:\n  - _img: {source: _graphics/a-01.png}\n  - _img:\n      source: ./_graphics/b 2.png\n  - see _graphics/c.jpg # here\n";
+    expect(graphicsIn(text)).toEqual(["_graphics/a-01.png", "_graphics/b 2.png"]);
+    expect(graphicsIn("not: [valid\n  _img: {source: _graphics/z.png}")).toEqual(["_graphics/z.png"]);
+  });
+
+  it("moves an untitled document with its images, and removes it", async () => {
+    const from = await newDocument();
+    mkdirSync(join(scratch, "_graphics"));
+    writeFileSync(join(scratch, "_graphics", "Untitled-1-01.png"), "png");
+    const text = "Doc:\n  - _img: {source: _graphics/Untitled-1-01.png}\n";
+    const r = await saveDocumentAs(from, join(root, "out", "report"), text);
+    expect(r.path).toBe(join(root, "out", "report.yml"));
+    expect(readFileSync(r.path, "utf8")).toBe(text);
+    expect(r.copied).toEqual(["_graphics/Untitled-1-01.png"]);
+    expect(readFileSync(join(root, "out", "_graphics", "Untitled-1-01.png"), "utf8")).toBe("png");
+    expect(existsSync(from)).toBe(false);
+    expect(existsSync(join(scratch, "_graphics", "Untitled-1-01.png"))).toBe(false);
+  });
+
+  it("keeps a saved document where it was, and an image already at the target", async () => {
+    mkdirSync(join(root, "a", "_graphics"), { recursive: true });
+    mkdirSync(join(root, "b", "_graphics"), { recursive: true });
+    writeFileSync(join(root, "a", "doc.yml"), "x");
+    writeFileSync(join(root, "a", "_graphics", "p.png"), "old");
+    writeFileSync(join(root, "b", "_graphics", "p.png"), "theirs");
+    const r = await saveDocumentAs(join(root, "a", "doc.yml"), join(root, "b", "doc.yml"), "D:\n  - _img: {source: _graphics/p.png}\n");
+    expect(r.copied).toEqual([]);
+    expect(readFileSync(join(root, "b", "_graphics", "p.png"), "utf8")).toBe("theirs");
+    expect(existsSync(join(root, "a", "doc.yml"))).toBe(true);
+  });
+
+  it("discards an empty untitled document but not an image another one uses", async () => {
+    const a = await newDocument();
+    const b = await newDocument();
+    mkdirSync(join(scratch, "_graphics"));
+    writeFileSync(join(scratch, "_graphics", "shared.png"), "png");
+    writeFileSync(a, "A:\n  - _img: {source: _graphics/shared.png}\n");
+    writeFileSync(b, "B:\n  - _img: {source: _graphics/shared.png}\n");
+    writeFileSync(a.replace(/\.yml$/, ".pdf"), "%PDF");
+    await discardUntitled(a);
+    expect(existsSync(a)).toBe(false);
+    expect(existsSync(a.replace(/\.yml$/, ".pdf"))).toBe(false);
+    expect(existsSync(join(scratch, "_graphics", "shared.png"))).toBe(true);
+    await discardUntitled(join(root, "not-untitled.yml")); // Never anything outside the untitled folder.
+  });
+});
+
+describe("folders", () => {
+  it("lists documents, not configs, hidden folders, build output or virtual environments", async () => {
+    for (const f of ["b.yml", "a/c.yaml", "a/x.ymprint.yml", ".git/h.yml", "node_modules/m.yml", "build/r.yml", "_graphics/g.yml", "venv/v.yml", "notes.txt"]) {
+      mkdirSync(join(root, "p", dirName(f)), { recursive: true });
+      writeFileSync(join(root, "p", f), "");
+    }
+    writeFileSync(join(root, "p", "venv", "pyvenv.cfg"), "");
+    const l = await listFolder(join(root, "p"));
+    expect(l.files).toEqual(["a/c.yaml", "b.yml"]);
+    expect(l.truncated).toBe(false);
+  });
+
+  it("joins and splits paths with either separator", () => {
+    expect(joinPath("C:\\work", "a/b.yml")).toBe("C:\\work\\a\\b.yml");
+    expect(joinPath("/work/", "a/b.yml")).toBe("/work/a/b.yml");
+    expect(dirName("C:\\work\\b.yml")).toBe("C:\\work");
+    expect(dirName("/b.yml")).toBe("/");
+  });
+});
+
+describe("Quick Open matching", () => {
+  it("matches characters in order and prefers the file name", () => {
+    expect(score("bm", "calcs/beam.yml")).not.toBeNull();
+    expect(score("mb", "calcs/beam.yml")).toBeNull();
+    expect(score("beam", "x/beam.yml")!).toBeLessThan(score("beam", "beam-notes/zz.yml")!);
+  });
+});

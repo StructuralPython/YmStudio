@@ -65,6 +65,25 @@ createServer(async (req, res) => {
           pageUrls: r.pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
         });
       }
+      case "/api/new": {
+        const { at } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.newDocument(at || undefined));
+      }
+      case "/api/save-as": {
+        const { from, to, text } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.saveDocumentAs(from, to, text));
+      }
+      case "/api/discard": {
+        const { path } = JSON.parse((await body(req)).toString());
+        await fsHost.discardUntitled(path);
+        return json(200, {});
+      }
+      case "/api/list-folder":
+        return json(200, await fsHost.listFolder(p.get("path")!));
+      case "/api/init-project": {
+        const { folder } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.initProject(folder));
+      }
       case "/api/project":
         return json(200, await fsHost.projectInfo(p.get("path")!));
       case "/api/project-add": {

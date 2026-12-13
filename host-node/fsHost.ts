@@ -12,6 +12,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { promisify } from "node:util";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 const run = promisify(execFile);
 
@@ -24,7 +25,170 @@ const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPat
 export const GRAPHICS_DIR = "_graphics";
 
 export async function openDocument(path: string) {
-  return { path: resolve(path), text: await readFile(path, "utf8") };
+  return { path: resolve(path), text: await readFile(path, "utf8"), untitled: isUntitled(path) };
+}
+
+// --- new documents, Save As, folders and new projects -------------------------------
+
+/**
+ * Untitled documents (File > New File) live here until Save As gives them a
+ * place, like an editor's unsaved tabs: they autosave and render like any other
+ * document, and come back after a restart. The desktop app keeps them in its
+ * user-data folder.
+ */
+let untitledDir = join(tmpdir(), "ymstudio-untitled");
+export function configureUntitled(dir: string) {
+  untitledDir = dir;
+}
+export function isUntitled(path: string) {
+  return dirname(resolve(path)) === resolve(untitledDir);
+}
+
+/**
+ * A new, empty document. With 'at', that file (which must not exist yet), its
+ * folder made if needed; without, the next free Untitled-N.yml.
+ */
+export async function newDocument(at?: string): Promise<string> {
+  if (at) {
+    const path = resolve(/\.ya?ml$/i.test(at) ? at : `${at}.yml`);
+    if (existsSync(path)) throw new Error(`${basename(path)} already exists there`);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, "", { encoding: "utf8", flag: "wx" });
+    return path;
+  }
+  await mkdir(untitledDir, { recursive: true });
+  for (let n = 1; ; n++) {
+    const path = join(untitledDir, `Untitled-${n}.yml`);
+    if (!existsSync(path)) {
+      await writeFile(path, "", "utf8");
+      return path;
+    }
+  }
+}
+
+/**
+ * The `_graphics/` files a document's text refers to (the images YmStudio saved
+ * for it): every YAML value that is a path in `_graphics/`.
+ */
+export function graphicsIn(text: string): string[] {
+  const found = new Set<string>();
+  const visit = (v: unknown) => {
+    if (typeof v === "string") {
+      const t = v.trim().replace(/^\.\//, "");
+      if (/^_graphics\/[^\n]+$/.test(t)) found.add(t);
+    } else if (Array.isArray(v)) v.forEach(visit);
+    else if (v && typeof v === "object") Object.values(v).forEach(visit);
+  };
+  try {
+    visit(parseYaml(text));
+  } catch {
+    // Not valid YAML: a path written plainly still counts.
+    for (const m of text.matchAll(/(?:^|[\s"'\[{,:])((?:\.\/)?_graphics\/[^\s"'\]},#]+)/gm)) found.add(m[1].replace(/^\.\//, ""));
+  }
+  return [...found];
+}
+
+/**
+ * Saves 'text' as 'to' (Save As). The images it uses from `_graphics/` beside
+ * 'from' are copied to `_graphics/` beside 'to' (an existing file there is kept).
+ * An untitled document is then removed, with the images only it used.
+ */
+export async function saveDocumentAs(from: string, to: string, text: string) {
+  const target = resolve(/\.ya?ml$/i.test(to) ? to : `${to}.yml`);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, text, "utf8");
+  const src = dirname(resolve(from));
+  const copied: string[] = [];
+  if (src !== dirname(target)) {
+    for (const rel of graphicsIn(text)) {
+      const a = join(src, rel);
+      const b = join(dirname(target), rel);
+      if (existsSync(a) && !existsSync(b)) {
+        await mkdir(dirname(b), { recursive: true });
+        await writeFile(b, await readFile(a));
+        copied.push(rel);
+      }
+    }
+  }
+  if (isUntitled(from) && resolve(from) !== target) await discardUntitled(from, text);
+  return { path: target, savedAt: new Date().toISOString(), copied };
+}
+
+/**
+ * Removes an untitled document (left empty, or saved elsewhere) and the images
+ * in the untitled folder that no other untitled document uses.
+ */
+export async function discardUntitled(path: string, text?: string) {
+  if (!isUntitled(path) || !existsSync(path)) return;
+  const own = graphicsIn(text ?? (await readFile(path, "utf8")));
+  rmSync(path, { force: true });
+  rmSync(path.replace(/\.ya?ml$/i, ".pdf"), { force: true }); // its preview
+  const others = await Promise.all(
+    readdirSync(untitledDir).filter((f) => /\.ya?ml$/i.test(f)).map((f) => readFile(join(untitledDir, f), "utf8").catch(() => "")),
+  );
+  const used = new Set(others.flatMap(graphicsIn));
+  for (const rel of own) if (!used.has(rel)) rmSync(join(untitledDir, rel), { force: true });
+}
+
+const SKIP_DIRS = new Set(["node_modules", "_graphics", "build", "dist", "__pycache__", "site-packages"]);
+const MAX_FILES = 2000;
+
+/**
+ * The YAML documents in a folder and its subfolders (not hidden ones, build
+ * output or virtual environments), as paths relative to it with "/".
+ */
+export async function listFolder(root: string): Promise<{ root: string; files: string[]; truncated: boolean }> {
+  const top = resolve(root);
+  const files: string[] = [];
+  const walk = async (dir: string, depth: number) => {
+    if (files.length >= MAX_FILES || depth > 6) return;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const e of entries) {
+      if (e.name.startsWith(".")) continue;
+      const p = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (SKIP_DIRS.has(e.name) || existsSync(join(p, "pyvenv.cfg"))) continue;
+        await walk(p, depth + 1);
+      } else if (/\.ya?ml$/i.test(e.name) && !/\.ymprint\.ya?ml$/i.test(e.name)) {
+        files.push(relative(top, p).split(/[\\/]/).join("/"));
+        if (files.length >= MAX_FILES) return;
+      }
+    }
+  };
+  await walk(top, 0);
+  return { root: top, files, truncated: files.length >= MAX_FILES };
+}
+
+const INIT_SCRIPT = [
+  "import json, pathlib, sys",
+  "from ymprint.scaffold import ScaffoldError, is_home, start_project",
+  "from ymprint.app import default_app",
+  "folder = pathlib.Path(sys.argv[1])",
+  "if is_home(folder):",
+  "    print(json.dumps({'error': 'That is your home folder: a project there would hold everything under it. Choose or make a folder for the project.'})); sys.exit()",
+  "try:",
+  "    r = start_project(folder, template=getattr(default_app, 'project_template', None))",
+  "except (ScaffoldError, OSError) as e:",
+  "    print(json.dumps({'error': str(e)})); sys.exit()",
+  "print(json.dumps({'config': str(r.config), 'copied': list(r.copied)}))",
+].join("\n");
+
+/**
+ * Starts a ymprint project in 'folder' (made if needed), as `ymproj init FOLDER`
+ * does: a project config named after the folder. Refuses the home folder and a
+ * folder already in a project.
+ */
+export async function initProject(folder: string): Promise<{ config: string; copied: string[] }> {
+  await mkdir(resolve(folder), { recursive: true });
+  const [cmd, ...args] = pythonCommand();
+  const { stdout } = await run(cmd, [...args, "-c", INIT_SCRIPT, resolve(folder)], { env: toolEnv(), cwd: resolve(folder) }).catch((e) => {
+    toolOutput("new project", String(e?.stderr || e?.message || e));
+    throw explainSpawnError(e, `ymprint's Python (${cmd})`);
+  });
+  const r = JSON.parse(stdout.trim().split("\n").pop() || "{}");
+  if (r.error) throw new Error(r.error);
+  return r;
 }
 
 export async function saveDocument(path: string, text: string) {
