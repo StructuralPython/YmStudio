@@ -1,7 +1,6 @@
 import {
   BlockNoteSchema,
   defaultBlockSpecs,
-  defaultStyleSpecs,
   filterSuggestionItems,
   insertOrUpdateBlockForSlashMenu,
   type PartialBlock,
@@ -32,8 +31,13 @@ import { blockDiff, yamlProblems, type Problem } from "../core/sync";
 import { YamlPane } from "./yaml/YamlPane";
 import type { VarsMessage } from "./vars/VarsWindow";
 import { ymBlock } from "./YmBlock";
+import { htmlToMarkdown, markdownMarks, wrapSelection } from "./markdownMarks";
 
-/** Only what a ymprint document can hold: no tables, media, colours or underline. */
+/**
+ * Only what a ymprint document can hold: no tables, media, colours or underline.
+ * No styles, and no links (refused below): inline Markdown stays in the text, as written, and is
+ * styled in place (markdownMarks), so typing `**` never hides it.
+ */
 const schema = BlockNoteSchema.create({
   blockSpecs: {
     paragraph: defaultBlockSpecs.paragraph,
@@ -42,7 +46,7 @@ const schema = BlockNoteSchema.create({
     numberedListItem: defaultBlockSpecs.numberedListItem,
     ym: ymBlock(),
   },
-  styleSpecs: { bold: defaultStyleSpecs.bold, italic: defaultStyleSpecs.italic, code: defaultStyleSpecs.code },
+  styleSpecs: {},
 });
 type Editor = typeof schema.BlockNoteEditor;
 
@@ -180,6 +184,8 @@ export function App({ host }: { host: Host }) {
   const [doc, setDoc] = useState<Omit<EditorDoc, "blocks"> | null>(null);
   const [yaml, setYaml] = useState("");
   const [savedYaml, setSavedYaml] = useState("");
+  const savedRef = useRef(savedYaml);
+  savedRef.current = savedYaml;
   const [status, setStatus] = useState("Opening…");
   const [panel, setPanel] = useState<"yaml" | "pdf" | "vars" | "block" | "settings">("yaml");
   const { blockUi } = useEnvStore();
@@ -204,6 +210,9 @@ export function App({ host }: { host: Host }) {
   const [rendering, setRendering] = useState(false);
   const editor = useCreateBlockNote({
     schema,
+    extensions: [markdownMarks],
+    // No link objects: a URL, or [label](url), stays text as typed.
+    links: { isValidLink: () => false },
     pasteHandler: ({ event, defaultPasteHandler }) => {
       const files = imageFiles(event.clipboardData);
       const { host: h, docPath: d } = getEnv();
@@ -216,7 +225,21 @@ export function App({ host }: { host: Host }) {
       const { schema: si } = getEnv();
       const clip = event.clipboardData && readClipboard(event.clipboardData);
       const guess = clip && si ? classifyPaste(clip, si) : null;
-      if (!guess) return defaultPasteHandler();
+      if (!guess) {
+        // Formatted text (Word, a web page): its bold, italic, code and links as Markdown.
+        const md = htmlToMarkdown(event.clipboardData?.getData("text/html") ?? "");
+        if (md) {
+          event.preventDefault();
+          const [first, ...rest] = md.split("\n");
+          editor.insertInlineContent(first);
+          if (rest.length) {
+            const at = editor.getTextCursorPosition().block;
+            editor.insertBlocks(rest.map((t) => ({ type: "paragraph", content: t })) as any, at, "after");
+          }
+          return true;
+        }
+        return defaultPasteHandler();
+      }
       event.preventDefault();
       smartPasteRef.current(guess, clip!.text);
       return true;
@@ -264,9 +287,18 @@ export function App({ host }: { host: Host }) {
     setPasted({ ...pasted, chosen: i, ids });
   };
 
+  // The file's text as last read, saved or typed in the YAML tab: saving keeps its
+  // comments and the layout of everything that didn't change.
+  const baseText = useRef("");
+  // Autosave: what's typed is saved a moment after typing stops, and before leaving.
+  const edited = useRef(false);
+  const loading = useRef(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flushSaveRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(
     async (path: string) => {
-      if (dirtyRef.current && getEnv().docPath && !confirm(`Discard the unsaved changes to ${baseName(getEnv().docPath!)}?`)) return;
+      // Leaving a document saves what's been typed in it first: nothing to discard.
+      await flushSaveRef.current();
       setStatus("Opening…");
       const [{ text, path: abs }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
       const si = readSchema(sch.schema);
@@ -276,8 +308,11 @@ export function App({ host }: { host: Host }) {
       setDocPath(abs);
       setEnv({ schema: si, host, docPath: abs });
       setDoc({ preamble: parsed.preamble, front: parsed.front });
+      loading.current = true;
       editor.replaceBlocks(editor.document, toEditor(parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] }]) as any);
-      const normalized = serializeYmDocument(parsed, { lineWidth: widthRef.current });
+      setTimeout(() => { loading.current = false; }, 0);
+      baseText.current = text;
+      const normalized = serializeYmDocument(parsed, { lineWidth: widthRef.current, original: text });
       setYaml(normalized);
       setSavedYaml(text === normalized ? text : "\u0000"); // a reformatted file counts as unsaved
       setStatus(`${si.blocks.length} blocks from ${baseName(sch.from)}`);
@@ -310,7 +345,7 @@ export function App({ host }: { host: Host }) {
 
   const current = useCallback(() => {
     if (!doc) return "";
-    return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) }, { lineWidth });
+    return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) }, { lineWidth, original: baseText.current });
   }, [doc, editor, lineWidth]);
 
   // --- variables ------------------------------------------------------------------
@@ -401,8 +436,9 @@ export function App({ host }: { host: Host }) {
     if (!doc) return;
     const next = { ...doc, front };
     setDoc(next);
-    setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) }, { lineWidth }));
+    setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) }, { lineWidth, original: baseText.current }));
     scheduleInspect();
+    scheduleSave();
   };
 
   // The `_vars` editor in its own window, talking to this one with postMessage.
@@ -470,9 +506,11 @@ export function App({ host }: { host: Host }) {
       return;
     }
     setYamlNote(null);
+    baseText.current = text; // comments typed in the YAML tab are kept too
     if (parsed.front !== doc.front || parsed.preamble !== doc.preamble) {
       setDoc({ preamble: parsed.preamble, front: parsed.front });
       scheduleInspect(); // `_vars` and `_data` changed: the values must be recomputed
+      scheduleSave();
     }
     const next = parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] } as EditorBlock];
     const patch = blockDiff(fromEditor(editor.document), next);
@@ -512,8 +550,11 @@ export function App({ host }: { host: Host }) {
 
   const save = useCallback(async () => {
     if (!docPath) return "";
+    clearTimeout(saveTimer.current);
+    edited.current = false;
     const text = current();
     await host.saveDocument(docPath, text);
+    baseText.current = text;
     setSavedYaml(text);
     setYaml(text);
     setStatus(`Saved ${new Date().toLocaleTimeString()}`);
@@ -522,9 +563,9 @@ export function App({ host }: { host: Host }) {
 
   // --- rendering and live preview -----------------------------------------------------
   //
-  // "save" saves, then renders the file (Render PDF, Ctrl Enter, and Ctrl S with Live on);
-  // "file" renders the file as it is (on opening); "text" renders the unsaved text to a
-  // preview copy, a moment after typing stops (Live on, ymprint 0.22+).
+  // "save" saves, then renders the file (autosave with Live on, Render PDF, Ctrl Enter,
+  // Ctrl S); "file" renders the file as it is (on opening). "text" renders unsaved text
+  // to a preview copy (ymprint 0.22+); autosave made it unused here, but the host keeps it.
   type RenderMode = "save" | "file" | "text";
   const [live, setLive] = useState(() => { try { return localStorage.getItem("ym.live") !== "0"; } catch { return true; } });
   const liveRef = useRef(live);
@@ -532,7 +573,6 @@ export function App({ host }: { host: Host }) {
   const canText = useRef(false);
   const renderBusy = useRef(false);
   const renderQueued = useRef<RenderMode | null>(null);
-  const liveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [lastGood, setLastGood] = useState<RenderResult | null>(null);
 
   const markFailedBlock = useCallback((r: RenderResult) => {
@@ -586,21 +626,43 @@ export function App({ host }: { host: Host }) {
 
   const renderPdf = useCallback(async () => {
     setPanel("pdf");
-    clearTimeout(liveTimer.current);
     await runRender("save");
   }, [runRender]);
 
-  /** With Live on: preview the unsaved text a moment after typing stops. */
-  const scheduleLive = useCallback(() => {
-    if (!liveRef.current || !canText.current) return;
-    clearTimeout(liveTimer.current);
-    liveTimer.current = setTimeout(() => runRenderRef.current("text"), LIVE_DELAY_MS);
+  /**
+   * Autosave: a moment after typing stops the document is saved, and with Live on
+   * rendered. A change that leaves the YAML as saved (such as opening a file) isn't saved.
+   */
+  const flushSave = useCallback(async () => {
+    clearTimeout(saveTimer.current);
+    if (!edited.current || !getEnv().docPath) return;
+    if (currentRef.current() === savedRef.current) { edited.current = false; return; }
+    if (liveRef.current) await runRenderRef.current("save");
+    else await save();
+  }, [save]);
+  flushSaveRef.current = flushSave;
+  const scheduleSave = useCallback(() => {
+    if (loading.current) return;
+    edited.current = true;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => flushSaveRef.current(), LIVE_DELAY_MS);
+  }, []);
+  // Closing the window: save first, then close.
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (!edited.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+      flushSaveRef.current().then(() => window.close());
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
   }, []);
 
   const toggleLive = (on: boolean) => {
     setLive(on);
     try { localStorage.setItem("ym.live", on ? "1" : "0"); } catch { /* not kept */ }
-    if (on && getEnv().docPath) runRender(dirtyRef.current && canText.current ? "text" : "file");
+    if (on && getEnv().docPath) runRender(edited.current ? "save" : "file");
   };
 
   // Concept C: Ctrl . in a block opens the Block panel and moves there.
@@ -643,10 +705,9 @@ export function App({ host }: { host: Host }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
-        if (liveRef.current) {
-          clearTimeout(liveTimer.current);
-          runRenderRef.current("save");
-        } else save();
+        // Saving is automatic; Ctrl S saves (and with Live, renders) now.
+        if (liveRef.current) runRenderRef.current("save");
+        else save();
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
@@ -656,8 +717,100 @@ export function App({ host }: { host: Host }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [save, renderPdf]);
-  // Leaving a document: no preview of it may land on the next one.
-  useEffect(() => () => clearTimeout(liveTimer.current), [docPath]);
+  // Tab on a bullet with sub-bullets moves only that line in: its sub-bullets stay at
+  // their depth (BlockNote would take them along, one level deeper). One undo step.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (!target.closest?.(".bn-editor") || target.closest(".ym-card")) return;
+      const pos = editor.getTextCursorPosition();
+      const block = pos.block;
+      if (!/ListItem$/.test(block.type) || !block.children.length || !pos.prevBlock || !editor.canNestBlock()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const kids = block.children;
+      editor.transact(() => {
+        editor.removeBlocks(kids.map((k) => k.id));
+        editor.nestBlock();
+        editor.insertBlocks(kids as any, block.id, "after");
+      });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [editor]);
+
+  // A block (such as _hc) placed inside a list would be saved as list text: it moves
+  // out, to just after the list item it was put under, and keeps the cursor.
+  const liftOutOfLists = useCallback(() => {
+    const moves: { block: any; after: string }[] = [];
+    for (const top of editor.document) {
+      if (!/ListItem$/.test(top.type)) continue;
+      const visit = (bs: any[]) => bs.forEach((b) => (b.type === "ym" ? moves.push({ block: b, after: top.id }) : visit(b.children ?? [])));
+      visit(top.children);
+    }
+    if (!moves.length) return;
+    editor.transact(() => {
+      for (const m of moves.reverse()) {
+        editor.removeBlocks([m.block.id]);
+        editor.insertBlocks([m.block], m.after, "after");
+      }
+    });
+    focusMainSoon(moves[moves.length - 1].block.id);
+  }, [editor]);
+
+  // Focus keys. Ctrl B shows or hides the project pane; Ctrl 8 goes to it. Ctrl 0 goes
+  // to the side pane, and again cycles its tabs; Ctrl 9 returns to the editor where
+  // the cursor was. Captured first, so BlockNote's Ctrl B (bold) never sees it.
+  const sidePanels = (["yaml", "pdf", "vars", ...(blockUi === "inspector" ? ["block" as const] : []), "settings"] as const);
+  const focusKeys = useRef({ showProject, panel, sidePanels: sidePanels as readonly string[] });
+  focusKeys.current = { showProject, panel, sidePanels };
+  const lastInEditor = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const page = wrap.current;
+    const remember = (e: FocusEvent) => { lastInEditor.current = e.target as HTMLElement; };
+    page?.addEventListener("focusin", remember);
+    const after = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
+    const focusPanel = (p: string) => after(() => {
+      const sel = { yaml: ".side .cm-content", pdf: ".side .pages", vars: ".vars-panel input", block: ".block-panel input, .block-panel", settings: ".front textarea" }[p];
+      const el = (sel ? document.querySelector<HTMLElement>(sel) : null) ?? document.querySelector<HTMLElement>(".side .tabs button.on");
+      el?.focus();
+    });
+    const toEditor = () => {
+      const el = lastInEditor.current;
+      if (el?.isConnected && !el.classList.contains("bn-editor")) el.focus();
+      else editor.focus();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const { showProject: shown, panel: now, sidePanels: panels } = focusKeys.current;
+      const inSide = Boolean((document.activeElement as HTMLElement | null)?.closest(".side"));
+      if (e.code === "KeyI") {
+        // Italic is Markdown you can see: Ctrl I wraps the selection in *.
+        const view = (editor as any).prosemirrorView;
+        const t = document.activeElement as HTMLElement | null;
+        if (!view || !t?.closest(".bn-editor") || t.closest(".ym-card")) return;
+        wrapSelection(view, "*");
+      } else if (e.code === "KeyB") {
+        if (shown && document.activeElement?.closest("#project-pane")) toEditor();
+        toggleProject(!shown);
+      } else if (e.code === "Digit8") {
+        if (!shown) toggleProject(true);
+        after(() => (document.querySelector<HTMLElement>("#project-pane .pj-file:not(:disabled)") ?? document.querySelector<HTMLElement>("#project-pane"))?.focus());
+      } else if (e.code === "Digit0") {
+        const next = inSide ? panels[(panels.indexOf(now) + 1) % panels.length] : now;
+        if (next !== now) setPanel(next as typeof now);
+        focusPanel(next);
+      } else if (e.code === "Digit9") {
+        toEditor();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => { window.removeEventListener("keydown", onKey, true); page?.removeEventListener("focusin", remember); };
+  }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   // Dropped image files: saved to _graphics/ and placed after the block under the pointer.
   const wrap = useRef<HTMLDivElement>(null);
@@ -713,8 +866,7 @@ export function App({ host }: { host: Host }) {
             setProjectFolder(f);
             toggleProject(true);
           }} title="Open a project folder: its documents in a sidebar, and ym build">Project</button>
-          <button onClick={save} disabled={!docPath}>Save <kbd>Ctrl S</kbd></button>
-          <label className="live" title="Render a moment after you stop typing, and on every save. Unsaved changes are previewed from a copy; the document's own PDF is written when you save.">
+          <label className="live" title="Render the PDF each time the document is saved: a moment after you stop typing">
             <input type="checkbox" checked={live} onChange={(e) => toggleLive(e.target.checked)} /> Live
           </label>
           <button className="primary" onClick={renderPdf} disabled={!docPath || rendering}>
@@ -731,7 +883,7 @@ export function App({ host }: { host: Host }) {
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
           <BlockNoteView editor={editor} slashMenu={false} theme="light"
-            onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleLive(); }}
+            onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); }}
             onSelectionChange={() => {
               const b = editor.getTextCursorPosition().block;
               setCursorId(b.id);
@@ -815,7 +967,7 @@ function PdfPanel({ render, lastGood, rendering }: { render: RenderResult | null
     <div className="pdf-panel">
       {!render.ok && <pre className="pdf-error" role="alert">{render.log}</pre>}
       {shown && (
-        <div className={["pages", rendering ? "busy" : "", render.ok ? "" : "stale"].join(" ").trim()}>
+        <div className={["pages", rendering ? "busy" : "", render.ok ? "" : "stale"].join(" ").trim()} tabIndex={0} aria-label="PDF pages">
           {shown.pageUrls?.length
             ? shown.pageUrls.map((u, i) => <img key={i} src={u} alt={`PDF page ${i + 1}`} />)
             : <iframe title="PDF" src={shown.pdfUrl} />}

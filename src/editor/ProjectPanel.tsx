@@ -4,7 +4,7 @@
  * document as `ymproj add` does, and `ym build` with each step's result as it
  * finishes. Everything goes through the ym command's daemon (ymprint 0.22+).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { BuildResult, BuildStep, Host, ProjectInfo, ProjectStep } from "../host/host";
 
 type Project = Extract<ProjectInfo, { config: string }>;
@@ -96,7 +96,7 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
   if (!project) {
     if (!note) return null;
     return (
-      <nav className="project" aria-label="Project">
+      <nav className="project" id="project-pane" aria-label="Project" tabIndex={-1}>
         <header><b>Project</b><button className="x" onClick={onClose} title="Hide">×</button></header>
         <p className="pj-note">{note}</p>
       </nav>
@@ -107,18 +107,30 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, onClos
   const statusOf = (s: ProjectStep) => live[s.id]?.status ?? s.status;
   const current = docPath && samePath(docPath);
 
+  // With focus in the pane (Ctrl 8), single letters run its buttons: b, a, n.
+  const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea")) return;
+    const k = e.key.toLowerCase();
+    if (k === "b") build(false);
+    else if (k === "a") build(true);
+    else if (k === "n") setAdding(true);
+    else return;
+    e.preventDefault();
+  };
+
   return (
-    <nav className="project" aria-label="Project">
+    <nav className="project" id="project-pane" aria-label="Project" tabIndex={-1} onKeyDown={onKey}
+      aria-keyshortcuts="B A N">
       <header>
         <b title={project.config}>{project.name.replace(/\.ymprint\.ya?ml$/, "")}</b>
         <button className="x" onClick={onClose} title="Hide the project">×</button>
       </header>
       <div className="pj-actions">
         <button className="primary" onClick={() => build(false)} disabled={building} title="ym build: render what is out of date, in dependency order">
-          {building ? "Building…" : "Build"}
+          {building ? "Building…" : <><u>B</u>uild</>}
         </button>
-        <button onClick={() => build(true)} disabled={building} title="ym build --all: rebuild everything">All</button>
-        <button onClick={() => setAdding((a) => !a)} title="Add a document to the project, as ymproj add">+ New</button>
+        <button onClick={() => build(true)} disabled={building} title="ym build --all: rebuild everything"><u>A</u>ll</button>
+        <button onClick={() => setAdding((a) => !a)} title="Add a document to the project, as ymproj add">+ <u>N</u>ew</button>
         <button onClick={refresh} title="Read the project again">↻</button>
       </div>
       {adding && (

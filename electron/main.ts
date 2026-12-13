@@ -315,7 +315,20 @@ app.whenReady().then(() => {
         ],
       },
       { role: "editMenu" },
-      { role: "viewMenu" },
+      // The usual View menu without Reset Zoom: Ctrl 0 moves focus to the side pane.
+      {
+        label: "View",
+        submenu: [
+          { role: "reload" },
+          { role: "forceReload" },
+          { role: "toggleDevTools" },
+          { type: "separator" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { type: "separator" },
+          { role: "togglefullscreen" },
+        ],
+      },
       { role: "windowMenu" },
       {
         role: "help",

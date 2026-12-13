@@ -5,3 +5,5 @@ demos/out/
 test-results/
 *.pdf
 release/
+.ipynb_checkpoints/
+YmStudio-TODOs.yml

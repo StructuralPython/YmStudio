@@ -1,7 +1,7 @@
 {
   "name": "ymstudio",
   "productName": "YmStudio",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "private": true,
   "description": "A block editor for ymprint documents: slash commands from the schema, YAML as the file format",
   "license": "Apache-2.0",
@@ -51,6 +51,9 @@
     "electron": "45.7.0",
     "electron-builder": "^26.18.0",
     "esbuild": "0.28.2",
+    "prosemirror-model": "1.25.13",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.44.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tsx": "4.23.15",
@@ -80,6 +83,22 @@
       "dist-electron/inspect_vars.py"
     ],
     "extraResources": [
+      {
+        "from": "LICENSE",
+        "to": "licenses/LICENSE"
+      },
+      {
+        "from": "NOTICE",
+        "to": "licenses/NOTICE"
+      },
+      {
+        "from": "licenses",
+        "to": "licenses"
+      },
+      {
+        "from": "dist/THIRD_PARTY_NOTICES.txt",
+        "to": "licenses/THIRD_PARTY_NOTICES.txt"
+      },
       {
         "from": "examples/demo",
         "to": "examples/demo",

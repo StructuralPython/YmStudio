@@ -90,8 +90,9 @@ export function CodeField({ value, language, onChange, onEscape, placeholder, la
           indentOnInput(),
           bracketMatching(),
           closeBrackets(),
-          indentUnit.of("    "),
-          EditorState.tabSize.of(4),
+          // Python indents by four spaces; YAML (_code, beam) by two.
+          indentUnit.of(language === "python" ? "    " : "  "),
+          EditorState.tabSize.of(language === "python" ? 4 : 2),
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           language === "python" ? python() : yamlLang(),
           EditorView.lineWrapping,

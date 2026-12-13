@@ -5,6 +5,8 @@
  * pane shows the YAML as it will be saved.
  */
 import { yaml as yamlLang } from "@codemirror/lang-yaml";
+import { indentWithTab } from "@codemirror/commands";
+import { indentUnit } from "@codemirror/language";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
@@ -67,8 +69,10 @@ export function YamlPane({ value, onEdit, problems, onBlur }: Props) {
           // Wrapped, so a long line doesn't scroll the indentation out of view.
           EditorView.lineWrapping,
           EditorState.tabSize.of(2),
-          // Ctrl+S and Ctrl+Enter belong to the app.
-          keymap.of([{ key: "Mod-s", run: () => false }, { key: "Mod-Enter", run: () => false }]),
+          indentUnit.of("  "),
+          // Ctrl+S and Ctrl+Enter belong to the app. Tab indents and Shift Tab outdents
+          // (Esc, then Tab, still moves focus on, as in any CodeMirror editor).
+          keymap.of([{ key: "Mod-s", run: () => false }, { key: "Mod-Enter", run: () => false }, indentWithTab]),
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !programmatic.current) handlers.current.onEdit(u.state.doc.toString());
           }),

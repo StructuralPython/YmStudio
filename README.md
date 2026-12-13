@@ -54,7 +54,9 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Open a document | **File → Open** (Ctrl O). Recent documents reopen on launch. |
 | Add a block | Type `/` and start typing its name: `/table`, `/img`, `/hc`… |
 | Add a heading or list | `/heading 2`, or type `## `, `- ` or `1. ` at the start of a line |
-| Write a block's code | After `/hc`, `/py` or `/beam` the cursor is in the code. Tab indents, Shift Tab outdents, Esc leaves the block; arrow onto a block and press Enter to go back in. |
+| Write a block's code | After `/hc`, `/py` or `/beam` the cursor is in the code. Tab indents (4 spaces in Python, 2 in YAML), Shift Tab outdents, Esc leaves the block; arrow onto a block and press Enter to go back in. |
+| Format text | Type the Markdown: `**bold**`, `*italic*`, `` `code` ``, `[label](url)`. The markers stay visible, dimmed, and the text between them is styled. Ctrl I wraps the selection in `*`. Formatted text pasted from Word or a web page arrives as Markdown. |
+| Indent a bullet | Tab and Shift Tab move only the current line; the lines around it keep their level. A block such as `/hc` added under a bullet goes after the list item. |
 | Set a block's other fields | Ctrl . (the toolbar's **Block UI** menu picks how they're shown) |
 | Fill in a beam | In `/beam`'s YAML, keys and values from the schema are offered as you type; Enter or Tab takes one, Ctrl Space opens the list |
 | Insert a variable | Type `{{` in text, or `$` in a block's field |
@@ -62,10 +64,12 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Paste a picture | Copy it anywhere, then Ctrl V. It's saved in `_graphics/` next to the document. Dropping image files works too. |
 | Paste a table | Copy cells in Excel or Google Sheets, then Ctrl V in the document or into a table's grid |
 | Edit the YAML | **YAML** tab: type, and the blocks follow when the YAML is valid |
-| Save | Ctrl S |
+| Save | Automatic: a moment after you stop typing, and before switching documents or closing. Ctrl S saves at once. Comments in the file are kept, and parts you didn't change keep their layout. |
 | Render the PDF | Ctrl Enter, or **Render PDF**. It saves, renders, and shows the PDF in the **PDF** tab. With ymprint 0.21 or later, YmStudio keeps `ym daemon` running, so after the first render each one takes a fraction of a second; with an older ymprint it runs `ym convert` each time. |
-| Live preview | **Live** (on by default): the PDF follows your typing a moment after you stop, from a preview copy, so nothing is saved until you save. A block that fails to render is outlined in red with ymprint's message on it. Needs ymprint 0.22 or later; with an older one, Live renders on save. |
-| Projects | If the document is in a ymprint project (a `*.ymprint.yml` at or above it), its documents and scripts are listed on the left with what `ym build` would do to each. **Build** (or **All**) builds the project and shows each step as it finishes; **+ New** adds a document as `ymproj add` does, with the project's naming rules; **Project** in the toolbar opens a project folder. Needs ymprint 0.22 or later. |
+| Live preview | **Live** (on by default): each autosave also renders, so the PDF follows your typing a moment after you stop. A block that fails to render is outlined in red with ymprint's message on it. |
+| Projects | If the document is in a ymprint project (a `*.ymprint.yml` at or above it), its documents and scripts are listed on the left with what `ym build` would do to each. **Build** (or **All**) builds the project and shows each step as it finishes; **+ New** adds a document as `ymproj add` does, with the project's naming rules; **Project** in the toolbar opens a project folder. Ctrl B shows or hides the pane; with it focused, B builds, A builds all and N adds a document. Needs ymprint 0.22 or later. |
+| Move between panes | Ctrl 8: the project pane. Ctrl 0: the YAML/PDF/Variables/Front matter pane; again to cycle its tabs. Ctrl 9: back to the editor, where the cursor was. |
+| Add a variable | In **Variables**, **Add variable**, or Enter after a value, starts a new row with the cursor in its name. |
 
 Ctrl is Cmd on macOS.
 
@@ -99,13 +103,13 @@ The log contains the paths of your documents and tools, and the messages ymprint
 YmStudio writes the YAML the way ymprint reads it:
 
 - a key that isn't a block becomes a heading, and its nesting level is the heading level;
-- strings are paragraphs, and `**bold**`, `*italic*`, `` `code` `` and links become formatting;
+- strings are paragraphs, with their inline Markdown (`**bold**`, `*italic*`, `` `code` ``, links) shown as written;
 - `_ul` and `_ol` are lists;
 - `_doc`, `_style` and the other front matter are kept as written.
 
 Two differences from hand-written YAML:
 
-- **Formatting is normalized.** Comments other than the `yaml-language-server` schema line aren't kept yet, and indentation and line wrapping are YmStudio's own.
+- **What you change is written YmStudio's way.** Comments are kept, and parts you didn't touch keep their layout, but a changed part gets YmStudio's indentation and line wrapping. A file that uses YAML anchors (`&name`, `*name`) is written without its comments.
 - **Anything without a form is kept.** A block YmStudio has no form for, an `_include` for example, becomes a YAML card, so nothing is lost.
 
 ## Develop
@@ -138,3 +142,5 @@ Releases: push a version tag (`git tag v0.1.1 && git push --tags`). The [Build w
 ## License
 
 [Apache License 2.0](LICENSE). Copyright 2026 Connor Ferster.
+
+YmStudio is built on [BlockNote](https://github.com/TypeCellOS/BlockNote) (MPL-2.0), used unmodified. See [NOTICE](NOTICE) for third-party licenses; the installers include every bundled package's license in `licenses/THIRD_PARTY_NOTICES.txt`.

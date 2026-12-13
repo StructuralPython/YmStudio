@@ -3,7 +3,7 @@
  * number stays a number and `[pin, roller]` is a list; each row shows the value
  * ymprint computed for it at the last inspection.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { parseValue, readVars, writeVars, type VarRow } from "../../core/frontVars";
 import type { VarReport } from "../../host/host";
 
@@ -37,6 +37,18 @@ export function VarsEditor({ front, vars, onChange, onPopOut }: Props) {
   };
   const set = (i: number, patch: Partial<VarRow>) => commit(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const computed = (name: string) => vars?.vars.find((v) => v.name === name);
+  // A new row takes the cursor in its Name: from Add variable, or Enter in the last value.
+  const table = useRef<HTMLTableSectionElement>(null);
+  const focusRow = useRef<number | null>(null);
+  useEffect(() => {
+    if (focusRow.current === null) return;
+    table.current?.querySelectorAll<HTMLInputElement>("tr td:first-child input")[focusRow.current]?.focus();
+    focusRow.current = null;
+  });
+  const addRow = (at = rows.length) => {
+    focusRow.current = at;
+    setRows([...rows.slice(0, at), { name: "", text: "" }, ...rows.slice(at)]);
+  };
   const dupes = new Set(rows.map((r) => r.name).filter((n, i, a) => n && a.indexOf(n) !== i));
 
   return (
@@ -47,7 +59,7 @@ export function VarsEditor({ front, vars, onChange, onPopOut }: Props) {
       </div>
       <table>
         <thead><tr><th>Name</th><th>Value (YAML)</th><th>Type</th><th aria-label="Remove" /></tr></thead>
-        <tbody>
+        <tbody ref={table}>
           {rows.map((r, i) => {
             const c = computed(r.name);
             return (
@@ -56,7 +68,8 @@ export function VarsEditor({ front, vars, onChange, onPopOut }: Props) {
                 <td>
                   {r.text.includes("\n")
                     ? <textarea className="mono" rows={r.text.split("\n").length} value={r.text} onChange={(e) => set(i, { text: e.target.value })} />
-                    : <input className="mono" value={r.text} spellCheck={false} onChange={(e) => set(i, { text: e.target.value })} />}
+                    : <input className="mono" value={r.text} spellCheck={false} onChange={(e) => set(i, { text: e.target.value })}
+                        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); addRow(i + 1); } }} />}
                   {errors[i] && <div className="ym-error">{errors[i]}</div>}
                   {c && !errors[i] && !c.children && c.json === undefined && <div className="computed">= {c.repr}</div>}
                 </td>
@@ -68,7 +81,7 @@ export function VarsEditor({ front, vars, onChange, onPopOut }: Props) {
         </tbody>
       </table>
       {dupes.size > 0 && <p className="ym-error">Each name must be different; later rows win.</p>}
-      <button className="ym-add" onClick={() => setRows([...rows, { name: "", text: "" }])}>Add variable</button>
+      <button className="ym-add" onClick={() => addRow()}>Add variable</button>
     </div>
   );
 }

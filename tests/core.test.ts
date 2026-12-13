@@ -260,6 +260,10 @@ describe.runIf(ymls.length)("ymprint examples keep their values", () => {
         const data = new Document(blocksToValue(doc.blocks, doc.front ? parse(doc.front) : {})).toJSON();
         expect(strip(parse(once))).toEqual(strip(data));
         expect(serializeYmDocument(parseYmDocument(once, schema), { lineWidth: width })).toBe(once);
+        // Saved over the original file (keeping its comments and layout): the same values.
+        const text = readFileSync(path, "utf8");
+        const kept = serializeYmDocument(parseYmDocument(text, schema), { lineWidth: width, original: text });
+        expect(strip(parse(kept))).toEqual(strip(data));
       });
     }
   }
