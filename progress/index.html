@@ -111,7 +111,7 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 8: files and projects by keyboard, configuration with a schema, a Traceback tab (built, not yet released)</span>
+    <span class="status">v0.1.13: files and projects by keyboard, configuration with a schema, a Traceback tab</span>
     <h1 style="margin-top:14px">YmStudio: a block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. The PDF beside the editor follows your typing, and a project's documents sit in a sidebar.</p>
   </div>
@@ -313,7 +313,7 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
   <div class="log">
     <div class="set"><h3>Set 7 · Files, configuration, includes</h3><span>New and Open by keyboard, schemas for front matter and project files, a Traceback tab, include discovery</span></div>
 
-    <div class="entry"><div class="when">Dec 13<span>branch, unreleased</span></div><div>
+    <div class="entry"><div class="when">Dec 13<span>v0.1.13</span></div><div>
       <p><b>Files and projects, the VS Code way.</b> New File, Open File, Open Project (a folder) and New Project, all on keys, plus a start page when nothing is open. An untitled document lives in the app's data folder until Save As gives it a place. Save As copies the <code>_graphics/</code> images the document uses, and an untitled document left empty is dropped. A folder that isn't a project lists its documents with <b>+ New</b> and <b>Make it a project</b>. A real project's pane also lists the documents its build doesn't make. A render that finishes after you've moved to another document no longer lands on it.</p>
       <p><b>Configuration with a schema.</b> <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> come from ymprint's own schema. <code>_vars</code>, <code>_data</code> (both forms), <code>_export</code>, <code>_build</code>, <code>_add</code> and <code>_render</code> are written from ymprint's guides, since ymprint checks them in code. The checks raise no false alarms on the 47 config examples in ymprint's guides and bundled files, and they accept both <code>page-size</code> and <code>page_size</code>, as ymprint does.</p>
       <p><b>Traceback tab</b>, as asked: errors on the block, tracebacks in their own tab, the PDF left alone.</p>
