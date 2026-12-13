@@ -6,6 +6,10 @@ JSON on stdout:
      "creates": [{name, where}], "data": [names], "includes": [paths],
      "headings": [text], "about": text | null, "error": text | null}
 
+With ymprint 0.23 or later, ymprint reads the partial itself (ymprint.partials, as
+`ym partial --json` does); this file's own reader is the fallback for older versions,
+and `--own` forces it. "reader" says which one answered.
+
 Run in the environment ymprint renders in:
 
     python partial_info.py partial.yml [--names a,b,...]
@@ -348,7 +352,46 @@ def data_names(doc: pathlib.Path) -> dict[str, pathlib.Path | None]:
     return found
 
 
+def from_ymprint(argv: list[str]) -> dict | None:
+    """
+    The same, read by ymprint itself (ymprint.partials, in ymprint 0.23 and later), so
+    partials are read the way the installed ymprint renders them. None with an older
+    ymprint: then this file's own reader is used.
+    """
+    try:
+        from ymprint.partials import catalog_for, describe, partials_in
+    except ImportError:
+        return None
+    if not argv or argv[0] != "--doc":
+        return None
+    doc, ref = pathlib.Path(argv[1]).resolve(), argv[2] if len(argv) > 2 else ""
+    out: dict = {"partials": [], "error": None, "reader": "ymprint"}
+    try:
+        catalog = catalog_for(doc, doc)
+        out["partials"] = list(partials_in(catalog))
+        if not ref:
+            return out
+        source = catalog.sources.get(ref)
+        if source is not None and source.path is not None:
+            path = source.path
+        elif pathlib.Path(ref).is_absolute():
+            path = pathlib.Path(ref)
+        else:
+            raise ValueError(f"`{ref}` isn't a data name of this document or its project (a relative path isn't allowed)")
+        out.update(describe(path, known=catalog.names()).to_dict())
+    except Exception as e:  # noqa: BLE001 - reported to the editor
+        out["error"] = str(e) if isinstance(e, ValueError) or type(e).__module__.startswith("ymprint") else f"{type(e).__name__}: {e}"
+    return out
+
+
 def main(argv: list[str]) -> int:
+    if "--own" in argv:
+        argv = [a for a in argv if a != "--own"]
+    else:
+        result = from_ymprint(argv)
+        if result is not None:
+            json.dump(result, sys.stdout, default=str)
+            return 0
     names: set[str] = set()
     partials: list[str] = []
     if "--names" in argv:
@@ -362,7 +405,7 @@ def main(argv: list[str]) -> int:
             names |= set(data)
             partials = sorted(n for n, p in data.items() if p and p.suffix.lower() in (".yml", ".yaml") and not p.name.endswith(".ymprint.yml") and _looks_partial(p))
             if not ref:
-                json.dump({"partials": partials, "error": None}, sys.stdout)
+                json.dump({"partials": partials, "error": None, "reader": "own"}, sys.stdout)
                 return 0
             if ref in data and data[ref]:
                 path = data[ref]
@@ -376,6 +419,7 @@ def main(argv: list[str]) -> int:
     except Exception as e:  # noqa: BLE001 - reported to the editor
         result = {"error": f"{e}" if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"}
     result["partials"] = partials
+    result["reader"] = "own"
     json.dump(result, sys.stdout, default=str)
     return 0
 
