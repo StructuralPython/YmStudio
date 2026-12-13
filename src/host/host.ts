@@ -2,8 +2,8 @@
  * What the editor needs from the machine. The desktop app provides it over
  * Electron IPC; the dev server provides it over HTTP, for working in a browser.
  */
-import type { BuildResult, BuildStep, ProjectInfo, RenderErrorAt } from "../../host-node/fsHost";
-export type { BuildResult, BuildStep, ProjectInfo, ProjectStep, RenderErrorAt } from "../../host-node/fsHost";
+import type { BuildResult, BuildStep, PartialInfo, ProjectInfo, RenderErrorAt } from "../../host-node/fsHost";
+export type { BuildResult, BuildStep, ProjectInfo, ProjectStep, RenderErrorAt, PartialInfo } from "../../host-node/fsHost";
 
 export interface RenderResult {
   ok: boolean;
@@ -61,6 +61,8 @@ export interface Host {
   saveImageFromUrl(docPath: string, url: string): Promise<{ source: string }>;
   /** Renders the unsaved text once and reports its variables. */
   inspectVars(docPath: string, text: string): Promise<VarReport>;
+  /** What the partial an `_include` names takes and gives; "" lists the document's partials only. */
+  partialInfo(docPath: string, ref: string): Promise<PartialInfo>;
 }
 
 export interface VarInfo {

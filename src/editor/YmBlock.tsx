@@ -16,6 +16,9 @@ import type { VarInfo } from "../host/host";
 import { CodeField } from "./code/CodeField";
 import { asObject, ObjectBody } from "./blockui/ObjectBody";
 import { leaveBlock } from "./blockui/focus";
+import { IncludeBody } from "./blockui/IncludeBody";
+
+const INCLUDE_KEY = /^_include(_.+)?$/;
 
 export const ymBlock = createReactBlockSpec(
   {
@@ -57,6 +60,19 @@ function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; bloc
   if (blockKey === TABLE_KEY) return <RecordsCard rows={value} onChange={onChange} />;
   const hit = schema?.match(blockKey);
   const spec = hit ? schema!.byCode.get(hit.code) : undefined;
+  if (INCLUDE_KEY.test(blockKey)) {
+    return (
+      <div className={`ym-card ym-include${failed ? " ym-failed" : ""}`} contentEditable={false} data-ym-key={blockKey}>
+        <div className="ym-head">
+          <code className="ym-key">{blockKey}</code>
+          <span className="ym-title">Include</span>
+          <span className="ym-desc">A partial document, built here with these values.</span>
+        </div>
+        {failed && <pre className="ym-render-error" role="alert" title="From the last render">{failed}</pre>}
+        <IncludeBody value={value} onChange={onChange} available={available} raw={<YamlField value={value} onChange={onChange} />} />
+      </div>
+    );
+  }
   return (
     <div className={`ym-card ym-${hit?.code.slice(1) ?? "raw"}${failed ? " ym-failed" : ""}`} contentEditable={false} data-ym-key={blockKey}>
       <div className="ym-head">

@@ -42,6 +42,8 @@ export const httpHost: Host = {
     call("image-url", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, url }) }),
   inspectVars: (docPath, text) =>
     call("vars", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, text }) }),
+  partialInfo: (docPath, ref) =>
+    call("partial", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, ref }) }),
   renderPdf: (docPath, opts) =>
     call("render", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, text: opts?.text }) }),
   async pickFolder(purpose) {

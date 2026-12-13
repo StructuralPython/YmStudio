@@ -612,3 +612,42 @@ export function inspectVars(docPath: string, text: string): Promise<unknown> {
     child.stdin.end(text);
   });
 }
+
+/** What a partial takes and gives, read without running it (partial_info.py). */
+export interface PartialInfo {
+  path?: string;
+  about?: string | null;
+  params?: { name: string; default: unknown; note: string | null }[];
+  needs?: { name: string; where: string }[];
+  creates?: { name: string; where: string }[];
+  headings?: string[];
+  includes?: string[];
+  /** The document's data names that are partials, to offer as `path` */
+  partials: string[];
+  error: string | null;
+}
+
+/** 'ref' is an `_include` path: a data name or an absolute path; "" lists the partials only. */
+export function partialInfo(docPath: string, ref: string): Promise<PartialInfo> {
+  const script = [
+    join(here.replace(/app\.asar(?=[\\/]|$)/, "app.asar.unpacked"), "partial_info.py"),
+    join(here, "partial_info.py"),
+    join(here, "../host-node/partial_info.py"),
+  ].find((p) => existsSync(p))!;
+  const [cmd, ...args] = pythonCommand();
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(cmd, [...args, script, "--doc", resolve(docPath), ref], { cwd: dirname(resolve(docPath)), env: toolEnv() });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("error", (e) => reject(explainSpawnError(e, `ymprint's Python (${cmd})`)));
+    child.on("close", (code) => {
+      try {
+        resolvePromise(JSON.parse(out));
+      } catch {
+        reject(new Error(`The partial could not be read (exit ${code}): ${err.trim().split("\n").slice(-2).join(" ")}`));
+      }
+    });
+  });
+}

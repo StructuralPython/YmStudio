@@ -20,7 +20,7 @@
     "dev:web": "vite",
     "dev:host": "tsx server/dev-host.ts",
     "build": "vite build && npm run build:electron",
-    "build:electron": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=dist-electron --out-extension:.js=.cjs && cp host-node/inspect_vars.py dist-electron/",
+    "build:electron": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=dist-electron --out-extension:.js=.cjs && cp host-node/inspect_vars.py host-node/partial_info.py dist-electron/",
     "electron": "npm run build && electron .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
@@ -80,7 +80,8 @@
       "package.json"
     ],
     "asarUnpack": [
-      "dist-electron/inspect_vars.py"
+      "dist-electron/inspect_vars.py",
+      "dist-electron/partial_info.py"
     ],
     "extraResources": [
       {

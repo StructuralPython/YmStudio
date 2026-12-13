@@ -99,6 +99,10 @@ createServer(async (req, res) => {
         const { doc, text } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.inspectVars(doc, text));
       }
+      case "/api/partial": {
+        const { doc, ref } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.partialInfo(doc, ref));
+      }
       case "/api/file": {
         const path = resolve(p.get("path")!);
         if (!path.endsWith(".pdf") && !path.startsWith(pagesRoot)) return json(403, { error: "not served" });
