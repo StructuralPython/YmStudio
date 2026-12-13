@@ -613,7 +613,7 @@ export function inspectVars(docPath: string, text: string): Promise<unknown> {
   });
 }
 
-/** What a partial takes and gives, read without running it (partial_info.py). */
+/** What a partial takes and gives, read without running it: by ymprint when it can (partial_info.py). */
 export interface PartialInfo {
   path?: string;
   about?: string | null;
@@ -625,6 +625,8 @@ export interface PartialInfo {
   /** The document's data names that are partials, to offer as `path` */
   partials: string[];
   error: string | null;
+  /** Who read it: the installed ymprint (ymprint.partials, 0.23+), or YmStudio's own reader */
+  reader?: "ymprint" | "own";
 }
 
 /** 'ref' is an `_include` path: a data name or an absolute path; "" lists the partials only. */

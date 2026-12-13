@@ -74,6 +74,7 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Configure a document | **Front matter** tab: `_doc`, `_style`, `_tablestyle`, `_vars`, `_data`, `_export` as YAML. Keys and values are offered as you type (Ctrl Space lists them), from the installed ymprint's own settings; a setting ymprint would ignore (a typo such as `landscpe`) is underlined, with the nearest real one. |
 | Configure a project | **Config** in the project pane opens the project's `*.ymprint.yml` the same way, with its `_data`, `_build`, `_add` and `_render` as well as the house style. |
 | Projects | If the document is in a ymprint project (a `*.ymprint.yml` at or above it), its documents and scripts are listed on the left with what `ym build` would do to each. **Build** (or **All**) builds the project and shows each step as it finishes; **+ New** adds a document as `ymproj add` does, with the project's naming rules. Documents the build doesn't make are listed under **Not in the build**. Ctrl B shows or hides the pane; with it focused, B builds, A builds all and N adds a document. Needs ymprint 0.22 or later. |
+| Include a partial | An `_include` block is a form: pick the partial, read what it is, and fill in its parameters, with their defaults and notes (the comments on its `_vars`). It lists what the partial needs from the document, and whether the document has it yet, and what a namespace gives (`b1.M_f`). The partial is read, not run, by ymprint itself with ymprint 0.23 or later (as `ym partial` does), or by YmStudio's own reader with older versions. |
 | Move between panes | Ctrl 8: the project pane. Ctrl 0: the YAML/PDF/Variables/Front matter pane; again to cycle its tabs. Ctrl 9: back to the editor, where the cursor was. |
 | Add a variable | In **Variables**, **Add variable**, or Enter after a value, starts a new row with the cursor in its name. |
 
@@ -116,7 +117,7 @@ YmStudio writes the YAML the way ymprint reads it:
 Two differences from hand-written YAML:
 
 - **What you change is written YmStudio's way.** Comments are kept, and parts you didn't touch keep their layout, but a changed part gets YmStudio's indentation and line wrapping. A file that uses YAML anchors (`&name`, `*name`) is written without its comments.
-- **Anything without a form is kept.** A block YmStudio has no form for, an `_include` for example, becomes a YAML card, so nothing is lost.
+- **Anything without a form is kept.** A block YmStudio has no form for becomes a YAML card, so nothing is lost.
 
 ## Develop
 
