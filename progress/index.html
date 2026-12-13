@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ymprint editor progress</title>
-<meta name="claude:search" content="A progress log for an exploratory desktop editor that authors ymprint YAML documents with the BlockNote block editor. Slash commands come from ymprint's JSON Schema, pasted images are saved beside the document, and the PDF beside the editor previews as you type, with a sidebar for a project's documents. Includes demo videos, design notes and a dated log. A development journal or project status page.">
+<meta name="claude:search" content="A progress log for an exploratory desktop editor that authors ymprint YAML documents with the BlockNote block editor. Slash commands come from ymprint's JSON Schema, pasted images are saved beside the document, and the document saves itself and the PDF beside the editor follows as you type, with a sidebar for a project's documents. Includes demo videos, design notes and a dated log. A development journal or project status page.">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE work: a lab notebook for an exploration, read by its owner
@@ -111,33 +111,38 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 6: live preview and projects, in v0.1.11</span>
+    <span class="status">Milestone 7: autosave, kept comments and visible Markdown, in v0.1.12</span>
     <h1 style="margin-top:14px">YmStudio: a block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. The PDF beside the editor follows your typing, and a project's documents sit in a sidebar.</p>
   </div>
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
-    <div><b>51 ms</b><span>edit to previewed PDF, once warm</span></div>
-    <div><b>146 / 146</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>54 ms</b><span>edit to saved and rendered PDF, once warm</span></div>
+    <div><b>157 / 157</b><span>tests, incl. every ymprint example</span></div>
     <div><b>4</b><span>data features: variables, grids, paste, raw YAML</span></div>
   </div>
 </div></section>
 
 <section class="band hero"><div class="wrap clips">
   <div class="clip">
-    <video src="media/live.webm" poster="media/live.jpg" autoplay muted loop playsinline controls aria-label="Changing w and L in an _hc block: the PDF beside it updates within a moment, then Ctrl S saves and renders"></video>
-    <div><span class="step">1 · Live preview</span><h3>The PDF follows what you type</h3>
-      <p>Tick <b>Live</b> and, 0.7 s after you stop typing, ymprint renders the editor's unsaved text. The status reads "Previewed in 51 ms". The preview goes to a temporary PDF, so the document's own PDF changes only when you save: <kbd>Ctrl S</kbd> saves and renders it.</p></div>
+    <video src="media/autosave.webm" poster="media/autosave.jpg" autoplay muted loop playsinline controls aria-label="Changing w in an _hc block: a moment later the document is saved and rendered; the YAML tab shows the file's comments still in place"></video>
+    <div><span class="step">1 · Autosave</span><h3>No Save button, and the comments stay</h3>
+      <p>A moment after you stop typing the document is saved and, with <b>Live</b> on, rendered: "Rendered in 54 ms". Switching documents or closing saves first, so nothing asks about unsaved changes. The YAML tab shows the file's own comments still in place: only what changed is rewritten.</p></div>
+  </div>
+  <div class="clip">
+    <video src="media/markdown.webm" poster="media/markdown.jpg" autoplay muted loop playsinline controls aria-label="Typing **W310x39** and *Grade 350W*: the stars stay visible, dimmed, around bold and italic text; Ctrl I wraps a selection in stars; the PDF shows the styling"></video>
+    <div><span class="step">2 · Markdown as written</span><h3>The markers stay on screen</h3>
+      <p>Type <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code> or a link and the markers stay, dimmed, around text styled in place. What you see is what is saved. <kbd>Ctrl I</kbd> wraps the selection in <code>*</code>, and formatted text pasted from Word arrives as Markdown.</p></div>
   </div>
   <div class="clip">
     <video src="media/errors.webm" poster="media/errors.jpg" autoplay muted loop playsinline controls aria-label="A NameError in the second _hc block: that card gets a red outline and the error, the PDF keeps its last good pages dimmed, and fixing the line clears the mark"></video>
-    <div><span class="step">2 · Errors on the block</span><h3>The block that failed is marked</h3>
+    <div><span class="step">3 · Errors on the block</span><h3>The block that failed is marked</h3>
       <p>When a render fails, the card that caused it gets a red outline and ymprint's short message, even when several blocks share a key: ymprint now says it was the second <code>_hc</code>. The PDF tab keeps the last good pages, dimmed, under the full traceback. Fix the line and the mark clears.</p></div>
   </div>
   <div class="clip">
     <video src="media/project.webm" poster="media/project.jpg" autoplay muted loop playsinline controls aria-label="The project sidebar lists overview, beam and column as stale; Build turns them to built in 0.4 s; + New adds 2-design/slab and opens it"></video>
-    <div><span class="step">3 · Projects</span><h3>A sidebar for the whole project</h3>
-      <p>Open a document inside a ymprint project and its documents are listed by folder, each marked stale or built. <b>Build</b> and <b>All</b> run <code>ym build</code>, updating each file as it finishes. <b>+ New</b> adds a document the way <code>ymproj add</code> or <code>des add</code> does, with the project's naming rules, and opens it.</p></div>
+    <div><span class="step">4 · Projects</span><h3>A sidebar for the whole project</h3>
+      <p>Open a document inside a ymprint project and its documents are listed by folder, each marked stale or built. <b>Build</b> and <b>All</b> run <code>ym build</code>, updating each file as it finishes. <b>+ New</b> adds a document the way <code>ymproj add</code> or <code>des add</code> does, with the project's naming rules, and opens it. <kbd>Ctrl B</kbd> shows or hides the pane.</p></div>
   </div>
 </div></section>
 
@@ -180,7 +185,7 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
     <div class="idea"><h3>Variables in context <span class="tag">built</span></h3><p>Complete <code>$var</code> and <code>{{ }}</code> from <code>_vars</code>, <code>_data</code> and what earlier <code>_py</code> blocks define; show each value on hover.</p></div>
     <div class="idea"><h3>Tables as grids <span class="tag">built</span></h3><p><code>_table</code> data edited as a spreadsheet grid; paste cells from Excel to create one.</p></div>
     <div class="idea"><h3>Paste anything <span class="tag">built</span></h3><p>Paste a table from Excel as <code>_table</code>, Python as <code>_py</code>, a calc as <code>_hc</code>, a URL to an image as a downloaded <code>_img</code>.</p></div>
-    <div class="idea"><h3>Keep comments</h3><p>Edit the parsed YAML document in place rather than regenerating it, so comments and styling survive.</p></div>
+    <div class="idea"><h3>Keep comments <span class="tag">released</span></h3><p>Edit the parsed YAML document in place rather than regenerating it, so comments and styling survive.</p></div>
     <div class="idea"><h3>Project aware <span class="tag">released</span></h3><p>Open a ymproj project: its documents in a sidebar, <code>ymproj add</code> from the app, <code>ym build</code> with progress.</p></div>
     <div class="idea"><h3>Click to source</h3><p>Click on a PDF page to jump to the block that made it, and back.</p></div>
   </div>
@@ -309,10 +314,20 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
 <section class="band" style="padding-top:0"><div class="wrap">
   <h2>Log</h2>
   <div class="log">
+    <div class="set"><h3>Set 6 · Your TODO list</h3><span>keep comments, autosave, Markdown as written, focus keys, lists, notices</span></div>
+
+    <div class="entry"><div class="when">Dec 13<span>v0.1.12</span></div><div>
+      <p><b>Keep comments came first, then autosave.</b> Saving merges the new YAML with the file as last read: parts that didn't change are written exactly as they were, and changed parts keep their comments. A merge that would change any value falls back to the plain output, and a file with YAML anchors is written as before. With that in place, autosave was safe: 0.7 s after typing stops, and before switching documents or closing.</p>
+      <p><b>Markdown as written.</b> Paragraphs, list items and headings hold their Markdown as typed. BlockNote's hidden bold and italic, and its link objects, are off, because they would turn a typed <code>**x**</code> back into hidden styling.</p>
+      <p><b>Keys.</b> <kbd>Ctrl B</kbd> shows or hides the project pane and <kbd>Ctrl 8</kbd> focuses it, where <kbd>B</kbd>, <kbd>A</kbd> and <kbd>N</kbd> run Build, All and New. <kbd>Ctrl 0</kbd> goes to the YAML, PDF, Variables and Front matter tabs, and again cycles them; <kbd>Ctrl 9</kbd> returns to the editor where the cursor was. <kbd>Tab</kbd> indents in the YAML tab; code fields indent 4 spaces in Python and 2 in YAML. In Variables, <kbd>Enter</kbd> after a value starts a new row.</p>
+      <p><b>Lists and layout.</b> <kbd>Tab</kbd> on a bullet moves only that line. A block added under a bullet moves out of the list. The window no longer scrolls as a whole, and the active block has an outline but no fill.</p>
+      <p class="muted">Also in this release: the installers now carry the third-party license notices, including BlockNote's MPL source link.</p>
+    </div></div>
+
     <div class="set"><h3>Set 5 · Speed and projects</h3><span>a render daemon, live preview, errors on the block, the project sidebar</span></div>
 
     <div class="entry"><div class="when">Dec 12<span>v0.1.11</span></div><div>
-      <p><b>Live preview, errors on the block, and projects</b>, the clips at the top. They need ymprint 0.22, released alongside: its daemon now renders text it is sent, as if it were the file, reports which occurrence of a repeated key failed, and lists, adds and builds project documents. With ymprint 0.21, Live renders on save and the sidebar asks for the upgrade.</p>
+      <p><b>Live preview, errors on the block, and projects</b>; the last two are in the clips at the top. They need ymprint 0.22, released alongside: its daemon now renders text it is sent, as if it were the file, reports which occurrence of a repeated key failed, and lists, adds and builds project documents. With ymprint 0.21, Live renders on save and the sidebar asks for the upgrade.</p>
       <p><b>Fixed: the field palette (<kbd>Ctrl .</kbd>) didn't scroll.</b> Arrowing past the visible items moved the highlight out of sight. It now stays in view, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> move five, and the <code>{{ }}</code> menu got the same fix.</p>
       <p class="muted">Checked against ymprint 0.22 on a Windows runner: 1,081 ms for the first render, then 27 ms, and unsaved text in 28 ms.</p>
     </div></div>
@@ -322,7 +337,7 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
       <p class="muted">Windows CI: 1,138 ms for the first render, then 32 and 31 ms.</p>
     </div></div>
 
-    <p class="muted" style="margin:14px 0 0">The clips from sets 1 to 4 have been taken off this page to keep it small; earlier versions of the page still have them.</p>
+    <p class="muted" style="margin:14px 0 0">The clips from sets 1 to 5 have been taken off this page to keep it small; earlier versions of the page still have them.</p>
 
     <div class="set"><h3>Set 4 · Keyboard-first blocks</h3><span>three concepts for review, and a fix from the AppImage</span></div>
 
