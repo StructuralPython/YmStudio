@@ -12,6 +12,8 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* The window never scrolls: the editor, the side pane and the project list each do. */
+html, body { overflow: hidden; }
 body { background: var(--desk); }
 code, kbd, .mono, pre { font-family: "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace; }
 
@@ -29,7 +31,7 @@ code, kbd, .mono, pre { font-family: "JetBrains Mono", ui-monospace, "DejaVu San
 .actions button:disabled { opacity: .55; cursor: default; }
 kbd { font-size: 11px; opacity: .7; }
 
-.split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); min-height: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .page { overflow: auto; padding: 32px 0 120px; }
 .page .bn-container { max-width: 820px; margin: 0 auto; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; min-height: calc(100% - 20px); padding: 36px 0; }
 .side { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--paper); border-left: 1px solid var(--line); }
@@ -295,7 +297,7 @@ kbd { font-size: 11px; opacity: .7; }
 /* --- project sidebar --- */
 .split.with-project { grid-template-columns: auto minmax(0, 1.25fr) minmax(320px, 1fr); }
 .split.with-project:not(:has(> nav.project)) { grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); }
-.project { width: 250px; overflow: auto; border-right: 1px solid var(--line); background: var(--paper); padding: 10px 10px 40px; font-size: 13px; }
+.project { width: 250px; min-height: 0; overflow: auto; border-right: 1px solid var(--line); background: var(--paper); padding: 10px 10px 40px; font-size: 13px; }
 .project header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .project header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project .x { border: 0; background: none; font-size: 16px; color: var(--mute); cursor: pointer; padding: 0 4px; }
@@ -320,3 +322,7 @@ kbd { font-size: 11px; opacity: .7; }
 .pj-error { grid-column: 1 / -1; margin: 2px 0 6px; padding: 6px; background: #fdecea; color: #8a1c14; border-radius: 5px; font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; max-height: 200px; overflow: auto; }
 .pj-build { margin: 0 0 8px; font-size: 12.5px; }
 .pj-build.ok { color: #1e6b3a; } .pj-build.bad { color: #8a1c14; } .pj-build.busy { color: var(--mute); }
+
+/* The active (selected) block keeps BlockNote's outline but not its blue fill. */
+.bn-container .bn-block-content.ProseMirror-selectednode > ::after,
+.bn-container .ProseMirror-selectednode > .bn-block-content > ::after { background-color: transparent; }

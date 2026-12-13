@@ -656,6 +656,52 @@ export function App({ host }: { host: Host }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [save, renderPdf]);
+  // Focus keys. Ctrl B shows or hides the project pane; Ctrl 8 goes to it. Ctrl 0 goes
+  // to the side pane, and again cycles its tabs; Ctrl 9 returns to the editor where
+  // the cursor was. Captured first, so BlockNote's Ctrl B (bold) never sees it.
+  const sidePanels = (["yaml", "pdf", "vars", ...(blockUi === "inspector" ? ["block" as const] : []), "settings"] as const);
+  const focusKeys = useRef({ showProject, panel, sidePanels: sidePanels as readonly string[] });
+  focusKeys.current = { showProject, panel, sidePanels };
+  const lastInEditor = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const page = wrap.current;
+    const remember = (e: FocusEvent) => { lastInEditor.current = e.target as HTMLElement; };
+    page?.addEventListener("focusin", remember);
+    const after = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
+    const focusPanel = (p: string) => after(() => {
+      const sel = { yaml: ".side .cm-content", pdf: ".side .pages", vars: ".vars-panel input", block: ".block-panel input, .block-panel", settings: ".front textarea" }[p];
+      const el = (sel ? document.querySelector<HTMLElement>(sel) : null) ?? document.querySelector<HTMLElement>(".side .tabs button.on");
+      el?.focus();
+    });
+    const toEditor = () => {
+      const el = lastInEditor.current;
+      if (el?.isConnected && !el.classList.contains("bn-editor")) el.focus();
+      else editor.focus();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const { showProject: shown, panel: now, sidePanels: panels } = focusKeys.current;
+      const inSide = Boolean((document.activeElement as HTMLElement | null)?.closest(".side"));
+      if (e.code === "KeyB") {
+        if (shown && document.activeElement?.closest("#project-pane")) toEditor();
+        toggleProject(!shown);
+      } else if (e.code === "Digit8") {
+        if (!shown) toggleProject(true);
+        after(() => (document.querySelector<HTMLElement>("#project-pane .pj-file:not(:disabled)") ?? document.querySelector<HTMLElement>("#project-pane"))?.focus());
+      } else if (e.code === "Digit0") {
+        const next = inSide ? panels[(panels.indexOf(now) + 1) % panels.length] : now;
+        if (next !== now) setPanel(next as typeof now);
+        focusPanel(next);
+      } else if (e.code === "Digit9") {
+        toEditor();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => { window.removeEventListener("keydown", onKey, true); page?.removeEventListener("focusin", remember); };
+  }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Leaving a document: no preview of it may land on the next one.
   useEffect(() => () => clearTimeout(liveTimer.current), [docPath]);
 
@@ -815,7 +861,7 @@ function PdfPanel({ render, lastGood, rendering }: { render: RenderResult | null
     <div className="pdf-panel">
       {!render.ok && <pre className="pdf-error" role="alert">{render.log}</pre>}
       {shown && (
-        <div className={["pages", rendering ? "busy" : "", render.ok ? "" : "stale"].join(" ").trim()}>
+        <div className={["pages", rendering ? "busy" : "", render.ok ? "" : "stale"].join(" ").trim()} tabIndex={0} aria-label="PDF pages">
           {shown.pageUrls?.length
             ? shown.pageUrls.map((u, i) => <img key={i} src={u} alt={`PDF page ${i + 1}`} />)
             : <iframe title="PDF" src={shown.pdfUrl} />}
