@@ -16,7 +16,8 @@ import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
 import { ProjectPanel } from "./ProjectPanel";
 import { DEFAULT_LINE_WIDTH, locateBlock, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
 import { availableAt, complete } from "../core/vars";
-import { baseName } from "../core/paths";
+import { baseName, dirName, joinPath } from "../core/paths";
+import { QuickOpen, type QuickItem } from "./QuickOpen";
 import { focusMain, focusMainSoon, focusFirst, setLeaveEditor } from "./blockui/focus";
 import { BlockInspector } from "./blockui/Inspector";
 import { BLOCK_UIS, setBlockUi, setEnv as setEnvStore, useEnv as useEnvStore, type BlockUi } from "./store";
@@ -200,9 +201,25 @@ export function App({ host }: { host: Host }) {
   const [render, setRender] = useState<RenderResult | null>(null);
   const dirtyRef = useRef(false);
   // The project sidebar: shown when the document is in a project (or a project folder was opened).
-  const [projectFolder, setProjectFolder] = useState<string | null>(null);
+  // A project opened with Open Project (any folder: one that isn't a project yet lists its
+  // documents); kept for the next start, as an editor keeps its open folder.
+  const [projectFolder, setFolderState] = useState<string | null>(() => { try { return localStorage.getItem("ym.folder"); } catch { return null; } });
+  const setProjectFolder = (f: string | null) => {
+    setFolderState(f);
+    try { if (f) localStorage.setItem("ym.folder", f); else localStorage.removeItem("ym.folder"); } catch { /* not kept */ }
+  };
+  // A New File that Save As hasn't given a place yet.
+  const [untitled, setUntitled] = useState(false);
+  const untitledRef = useRef(false);
+  untitledRef.current = untitled;
+  // Quick Open (Ctrl P): its starting text ("" or ">" for commands), null when closed.
+  const [quick, setQuick] = useState<string | null>(null);
+  const [quickFiles, setQuickFiles] = useState<QuickItem[]>([]);
+  const [recentDocs, setRecentDocs] = useState<string[]>([]);
   const [showProject, setShowProject] = useState(() => { try { return localStorage.getItem("ym.project") !== "0"; } catch { return true; } });
   const [projectTick, setProjectTick] = useState(0);
+  // Bumped to move focus to the pane's first document once it has loaded (Open Project).
+  const [focusPane, setFocusPane] = useState(0);
   const toggleProject = (on: boolean) => {
     setShowProject(on);
     try { localStorage.setItem("ym.project", on ? "1" : "0"); } catch { /* not kept */ }
@@ -297,10 +314,17 @@ export function App({ host }: { host: Host }) {
   const flushSaveRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(
     async (path: string) => {
-      // Leaving a document saves what's been typed in it first: nothing to discard.
-      await flushSaveRef.current();
+      // Leaving a document saves what's been typed in it first: nothing to discard. An
+      // untitled document left empty is removed instead, as an editor drops an empty tab.
+      const leaving = getEnv().docPath;
+      if (leaving && untitledRef.current && leaving !== path && /^\s*(\{\})?\s*$/.test(currentRef.current())) {
+        clearTimeout(saveTimer.current);
+        edited.current = false;
+        await host.discardUntitled(leaving).catch(() => {});
+      } else await flushSaveRef.current();
       setStatus("Opening…");
-      const [{ text, path: abs }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
+      const [{ text, path: abs, untitled: isNew }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
+      setUntitled(!!isNew);
       const si = readSchema(sch.schema);
       const parsed = parseYmDocument(text, si);
       setInfo(si);
@@ -321,7 +345,8 @@ export function App({ host }: { host: Host }) {
       setLastGood(null);
       scheduleInspect(0);
       // Live: show the PDF straight away (and learn whether unsaved text can be previewed).
-      if (liveRef.current) {
+      // A new, empty document has nothing to render yet.
+      if (liveRef.current && text.trim()) {
         setPanel("pdf");
         runRenderRef.current("file");
       }
@@ -330,17 +355,13 @@ export function App({ host }: { host: Host }) {
   );
 
   useEffect(() => {
-    window.ymBridge?.onMenu(async (action) => {
-      if (action === "open") {
-        const p = await host.pickDocument();
-        if (p) load(p);
-      }
-    });
-  }, [host, load]);
+    window.ymBridge?.onMenu((action) => runCommand(action));
+  }, [host, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setEnv({ host });
-    host.initialDocument().then((p) => (p ? load(p) : setStatus("Open a document to start"))).catch((e) => setStatus(String(e.message)));
+    host.recentDocuments().then(setRecentDocs).catch(() => {});
+    host.initialDocument().then((p) => (p ? load(p) : setStatus(""))).catch((e) => setStatus(String(e.message)));
   }, [host, load]);
 
   const current = useCallback(() => {
@@ -598,6 +619,8 @@ export function App({ host }: { host: Host }) {
         setProjectTick((t) => t + 1);
       }
       const r = await host.renderPdf(d, mode === "text" ? { text: currentRef.current() } : undefined);
+      // Another document was opened meanwhile: this PDF isn't its.
+      if (getEnv().docPath !== d) return;
       if (r.unsupported) {
         canText.current = false;
         setStatus("Live preview of unsaved changes needs ymprint 0.22: save to render");
@@ -703,12 +726,6 @@ export function App({ host }: { host: Host }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
-        e.preventDefault();
-        // Saving is automatic; Ctrl S saves (and with Live, renders) now.
-        if (liveRef.current) runRenderRef.current("save");
-        else save();
-      }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         renderPdf();
@@ -837,10 +854,122 @@ export function App({ host }: { host: Host }) {
     };
   }, [editor]);
 
+  // --- files and projects: New File, Open File, Open Project, New Project, Save As -----
+
+  const openFolder = (f: string) => {
+    setProjectFolder(f);
+    toggleProject(true);
+    setProjectTick((t) => t + 1);
+    setFocusPane((n) => n + 1);
+  };
+  const fail = (e: any) => setStatus(String(e?.message ?? e));
+  const saveAs = async () => {
+    const from = getEnv().docPath;
+    if (!from) return;
+    const to = await host.pickSaveAs(from, projectFolder);
+    if (!to) return;
+    clearTimeout(saveTimer.current);
+    const r = await host.saveDocumentAs(from, to, currentRef.current());
+    edited.current = false;
+    await load(r.path);
+    setRecentDocs((list) => [r.path, ...list.filter((p) => p !== r.path)]);
+    setStatus(`Saved as ${baseName(r.path)}${r.copied.length ? `, with ${r.copied.length} image${r.copied.length === 1 ? "" : "s"}` : ""}`);
+  };
+  const commandList: { id: string; label: string; keys?: string; run: () => unknown }[] = [
+    { id: "new", label: "New File", keys: "Ctrl N", run: async () => load(await host.newDocument()) },
+    { id: "open", label: "Open File…", keys: "Ctrl O", run: async () => { const p = await host.pickDocument(); if (p) await load(p); } },
+    { id: "open-folder", label: "Open Project…", keys: "Ctrl K Ctrl O", run: async () => { const f = await host.pickFolder("open"); if (f) openFolder(f); } },
+    { id: "new-project", label: "New Project…", run: async () => {
+      const f = await host.pickFolder("new-project");
+      if (!f) return;
+      const r = await host.initProject(f);
+      openFolder(f);
+      setStatus(`Started the project ${baseName(r.config)}`);
+    } },
+    { id: "quick-open", label: "Quick Open", keys: "Ctrl P", run: () => setQuick("") },
+    { id: "save", label: "Save", keys: "Ctrl S", run: async () => {
+      if (!getEnv().docPath) return;
+      if (untitledRef.current) return saveAs();
+      // Saving is automatic; Ctrl S saves (and with Live, renders) now.
+      if (liveRef.current) await runRenderRef.current("save");
+      else await save();
+    } },
+    { id: "save-as", label: "Save As…", keys: "Ctrl Shift S", run: saveAs },
+    { id: "render", label: "Render PDF", keys: "Ctrl Enter", run: () => renderPdf() },
+    { id: "toggle-project", label: "Show or Hide the Project Pane", keys: "Ctrl B", run: () => toggleProject(!showProject) },
+    { id: "close-folder", label: "Close Project", run: () => { setProjectFolder(null); setProjectTick((t) => t + 1); } },
+  ];
+  const commandsRef = useRef(commandList);
+  commandsRef.current = commandList;
+  // The menu's accelerator and the page's key handler may both see a key: run once.
+  const lastRun = useRef({ id: "", at: 0 });
+  const runCommand = (id: string) => {
+    if (id === "commands") return setQuick(">");
+    const now = Date.now();
+    if (lastRun.current.id === id && now - lastRun.current.at < 400) return;
+    lastRun.current = { id, at: now };
+    const c = commandsRef.current.find((x) => x.id === id);
+    if (c) Promise.resolve(c.run()).catch(fail);
+  };
+  const runCommandRef = useRef(runCommand);
+  runCommandRef.current = runCommand;
+
+  // File keys, as in VS Code: Ctrl N, Ctrl O, Ctrl K Ctrl O (or Ctrl Shift O), Ctrl S,
+  // Ctrl Shift S, Ctrl P, Ctrl Shift P. Captured first, ahead of the editor's own keys.
+  useEffect(() => {
+    let chord = 0;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      // Ctrl itself (pressed again for the chord's second key) changes nothing.
+      if (["Control", "Meta", "Shift", "Alt"].includes(e.key)) return;
+      let id: string | null = null;
+      if (Date.now() - chord < 2000 && e.code === "KeyO" && !e.shiftKey) id = "open-folder";
+      else if (e.code === "KeyK" && !e.shiftKey) {
+        chord = Date.now();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      } else if (e.code === "KeyN" && !e.shiftKey) id = "new";
+      else if (e.code === "KeyO") id = e.shiftKey ? "open-folder" : "open";
+      else if (e.code === "KeyS") id = e.shiftKey ? "save-as" : "save";
+      else if (e.code === "KeyP") id = e.shiftKey ? "commands" : "quick-open";
+      chord = 0;
+      if (!id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      runCommandRef.current(id);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  // Quick Open's documents: those recently opened, then the open project's (or the
+  // document's folder's).
+  useEffect(() => {
+    if (quick === null) return;
+    let gone = false;
+    (async () => {
+      const recent = await host.recentDocuments().catch(() => [] as string[]);
+      const root = projectFolder ?? (docPath && !untitled ? dirName(docPath) : null);
+      const listed = root ? await host.listFolder(root).catch(() => null) : null;
+      const seen = new Set<string>();
+      const items: QuickItem[] = [];
+      const add = (path: string, detail: string) => {
+        if (seen.has(path)) return;
+        seen.add(path);
+        items.push({ label: baseName(path), detail, run: () => { load(path).catch(fail); } });
+      };
+      for (const p of recent) add(p, `recent · ${dirName(p)}`);
+      for (const f of listed?.files ?? []) add(joinPath(listed!.root, f), f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : ".");
+      if (!gone) setQuickFiles(items);
+    })();
+    return () => { gone = true; };
+  }, [quick !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const dirty = yaml !== savedYaml;
   dirtyRef.current = dirty;
   const items = useMemo(() => (q: string) => Promise.resolve(filterSuggestionItems(slashItems(editor, info), q)), [editor, info]);
-  const name = (docPath ? baseName(docPath) : "No document");
+  const name = (docPath ? baseName(docPath).replace(untitled ? /\.ya?ml$/i : /$^/, "") : "No document");
 
   return (
     <div className="shell">
@@ -848,6 +977,11 @@ export function App({ host }: { host: Host }) {
         <div className="doc">
           <span className="name">{name}</span>
           <span className={dirty ? "dot on" : "dot"} title={dirty ? "Unsaved changes" : "Saved"} />
+          {untitled && (
+            <button className="save-as" onClick={() => runCommand("save-as")} title="Not saved anywhere yet: choose where (Ctrl S or Ctrl Shift S)">
+              Save… <kbd>Ctrl S</kbd>
+            </button>
+          )}
           <span className="status">{status}</span>
         </div>
         <div className="actions">
@@ -857,15 +991,9 @@ export function App({ host }: { host: Host }) {
               {BLOCK_UIS.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </label>
-          <button onClick={async () => { const p = await host.pickDocument(); if (p) load(p); }}>Open</button>
-          <button onClick={async () => {
-            const f = await host.pickFolder();
-            if (!f) return;
-            const p = await host.project(f);
-            if (!p.root) return setStatus("unsupported" in p && p.unsupported ? p.unsupported : "No ymprint project (*.ymprint.yml) in or above that folder");
-            setProjectFolder(f);
-            toggleProject(true);
-          }} title="Open a project folder: its documents in a sidebar, and ym build">Project</button>
+          <button onClick={() => runCommand("new")} title="New File (Ctrl N): an untitled document; Save As (Ctrl Shift S) gives it a place">New</button>
+          <button onClick={() => runCommand("open")} title="Open File (Ctrl O): any document, in a project or not">Open</button>
+          <button onClick={() => runCommand("open-folder")} title="Open Project (Ctrl K Ctrl O): its documents in a sidebar, and ym build. A folder that isn't a project yet lists its documents.">Project</button>
           <label className="live" title="Render the PDF each time the document is saved: a moment after you stop typing">
             <input type="checkbox" checked={live} onChange={(e) => toggleLive(e.target.checked)} /> Live
           </label>
@@ -877,11 +1005,12 @@ export function App({ host }: { host: Host }) {
       <main className={showProject ? "split with-project" : "split"}>
         {showProject && (
           <ProjectPanel host={host} docPath={docPath} folder={projectFolder} onOpen={(p) => load(p)}
-            refreshKey={projectTick} onClose={() => toggleProject(false)} />
+            refreshKey={projectTick} focusRequest={focusPane} onClose={() => toggleProject(false)} />
         )}
         <section className="page" ref={wrap}>
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
+          {!docPath && <Welcome recent={recentDocs} onCommand={runCommand} onOpen={(p) => load(p).catch(fail)} />}
           <BlockNoteView editor={editor} slashMenu={false} theme="light"
             onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); }}
             onSelectionChange={() => {
@@ -952,6 +1081,10 @@ export function App({ host }: { host: Host }) {
           )}
         </aside>
       </main>
+      {quick !== null && (
+        <QuickOpen initial={quick} files={quickFiles} onClose={() => { setQuick(null); requestAnimationFrame(() => editor.focus()); }}
+          commands={commandList.map((c) => ({ label: c.label, detail: c.keys, run: () => runCommand(c.id) }))} />
+      )}
     </div>
   );
 }
@@ -973,6 +1106,49 @@ function PdfPanel({ render, lastGood, rendering }: { render: RenderResult | null
             : <iframe title="PDF" src={shown.pdfUrl} />}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * What shows with no document open: the ways to start, with their keys, and the
+ * recent documents. Arrow keys move between them; Enter runs one.
+ */
+function Welcome({ recent, onCommand, onOpen }: { recent: string[]; onCommand: (id: string) => void; onOpen: (path: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.querySelector<HTMLElement>("button")?.focus(); }, []);
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const all = Array.from(box.current?.querySelectorAll<HTMLElement>("button") ?? []);
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+    e.preventDefault();
+  };
+  const start: [string, string, string][] = [
+    ["new", "New File", "Ctrl N"],
+    ["open", "Open File…", "Ctrl O"],
+    ["open-folder", "Open Project…", "Ctrl K Ctrl O"],
+    ["new-project", "New Project…", ""],
+  ];
+  return (
+    <div className="welcome" ref={box} onKeyDown={onKey}>
+      <h2>Start</h2>
+      <ul>
+        {start.map(([id, label, keys]) => (
+          <li key={id}><button onClick={() => onCommand(id)}>{label}</button>{keys && <kbd>{keys}</kbd>}</li>
+        ))}
+      </ul>
+      {recent.length > 0 && (
+        <>
+          <h2>Recent</h2>
+          <ul>
+            {recent.slice(0, 8).map((p) => (
+              <li key={p}><button onClick={() => onOpen(p)} title={p}>{baseName(p)}</button><span className="w-dir">{dirName(p)}</span></li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="w-hint"><kbd>Ctrl P</kbd> finds a document by name; <kbd>Ctrl Shift P</kbd> lists every command.</p>
     </div>
   );
 }

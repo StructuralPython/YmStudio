@@ -51,7 +51,10 @@ Start with **Help → Open example document**. It puts a sample report (variable
 
 | To | Do |
 |---|---|
-| Open a document | **File → Open** (Ctrl O). Recent documents reopen on launch. |
+| Start a document | **New** (Ctrl N): an untitled document that autosaves and renders like any other. **Save…** beside its name (Ctrl S, or Ctrl Shift S for Save As on any document) gives it a place; the images it uses go along into `_graphics/` there. An untitled document left empty is dropped. |
+| Open a document | **Open** (Ctrl O): any `.yml`, in a project or not. The last document reopens on launch. |
+| Open a project | **Project** (Ctrl K Ctrl O, or Ctrl Shift O): its documents in the pane on the left. A folder that isn't a ymprint project yet lists its documents, with **Make it a project** (P). **File → New Project…** chooses or makes a folder and starts a project in it, as `ymproj init`. The project reopens on launch; **File → Close Project** closes it. |
+| Find a document | Ctrl P: type part of its name; recent documents and the project's are listed. Ctrl Shift P (or `>` in the same box) lists every command with its keys. With no document open, the start page lists the same ways to begin; ↑ ↓ and Enter work there and in the project pane. |
 | Add a block | Type `/` and start typing its name: `/table`, `/img`, `/hc`… |
 | Add a heading or list | `/heading 2`, or type `## `, `- ` or `1. ` at the start of a line |
 | Write a block's code | After `/hc`, `/py` or `/beam` the cursor is in the code. Tab indents (4 spaces in Python, 2 in YAML), Shift Tab outdents, Esc leaves the block; arrow onto a block and press Enter to go back in. |
@@ -67,7 +70,7 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Save | Automatic: a moment after you stop typing, and before switching documents or closing. Ctrl S saves at once. Comments in the file are kept, and parts you didn't change keep their layout. |
 | Render the PDF | Ctrl Enter, or **Render PDF**. It saves, renders, and shows the PDF in the **PDF** tab. With ymprint 0.21 or later, YmStudio keeps `ym daemon` running, so after the first render each one takes a fraction of a second; with an older ymprint it runs `ym convert` each time. |
 | Live preview | **Live** (on by default): each autosave also renders, so the PDF follows your typing a moment after you stop. A block that fails to render is outlined in red with ymprint's message on it. |
-| Projects | If the document is in a ymprint project (a `*.ymprint.yml` at or above it), its documents and scripts are listed on the left with what `ym build` would do to each. **Build** (or **All**) builds the project and shows each step as it finishes; **+ New** adds a document as `ymproj add` does, with the project's naming rules; **Project** in the toolbar opens a project folder. Ctrl B shows or hides the pane; with it focused, B builds, A builds all and N adds a document. Needs ymprint 0.22 or later. |
+| Projects | If the document is in a ymprint project (a `*.ymprint.yml` at or above it), its documents and scripts are listed on the left with what `ym build` would do to each. **Build** (or **All**) builds the project and shows each step as it finishes; **+ New** adds a document as `ymproj add` does, with the project's naming rules. Documents the build doesn't make are listed under **Not in the build**. Ctrl B shows or hides the pane; with it focused, B builds, A builds all and N adds a document. Needs ymprint 0.22 or later. |
 | Move between panes | Ctrl 8: the project pane. Ctrl 0: the YAML/PDF/Variables/Front matter pane; again to cycle its tabs. Ctrl 9: back to the editor, where the cursor was. |
 | Add a variable | In **Variables**, **Add variable**, or Enter after a value, starts a new row with the cursor in its name. |
 

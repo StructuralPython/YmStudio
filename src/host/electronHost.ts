@@ -9,7 +9,14 @@ export interface YmBridge {
   schema(doc: string): Promise<{ schema: any; from: string }>;
   image(doc: string, bytes: Uint8Array, mime: string, name?: string): Promise<{ source: string }>;
   render(doc: string, text?: string): Promise<any>;
-  pickFolder(): Promise<string | null>;
+  pickFolder(purpose?: string): Promise<string | null>;
+  newDoc(at?: string): Promise<string>;
+  pickSaveAs(from: string, folder?: string | null): Promise<string | null>;
+  saveAs(from: string, to: string, text: string): Promise<any>;
+  discard(path: string): Promise<void>;
+  listFolder(path: string): Promise<any>;
+  initProject(folder: string): Promise<any>;
+  recent(): Promise<string[]>;
   project(path: string): Promise<any>;
   projectAdd(path: string): Promise<any>;
   projectBuild(path: string, all: boolean, onStep: (s: any) => void): Promise<any>;
@@ -53,7 +60,14 @@ export function electronHost(b: YmBridge): Host {
     saveImage: async (d, blob, name) => b.image(d, new Uint8Array(await blob.arrayBuffer()), blob.type, name),
     assetUrl: (d, source) => `ymasset://file/?${new URLSearchParams({ doc: d, source })}`,
     renderPdf: (d, o) => b.render(d, o?.text),
-    pickFolder: () => b.pickFolder(),
+    pickFolder: (purpose) => b.pickFolder(purpose),
+    newDocument: (at) => b.newDoc(at),
+    pickSaveAs: (from, folder) => b.pickSaveAs(from, folder),
+    saveDocumentAs: (from, to, text) => b.saveAs(from, to, text),
+    discardUntitled: (p) => b.discard(p),
+    listFolder: (p) => b.listFolder(p),
+    initProject: (f) => b.initProject(f),
+    recentDocuments: () => b.recent(),
     project: (p) => b.project(p),
     addToProject: (p) => b.projectAdd(p),
     buildProject: (p, onStep, all) => b.projectBuild(p, !!all, onStep),

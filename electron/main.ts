@@ -9,7 +9,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { release as osRelease } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fsHost from "../host-node/fsHost";
 import { logFile, startLog, stopLog } from "./log";
@@ -222,6 +222,9 @@ function runSmoke(win: BrowserWindow) {
   });
 }
 
+/** A File menu command, for the focused window's page to carry out. */
+const menu = (action: string) => BrowserWindow.getFocusedWindow()?.webContents.send("ym:menu", action);
+
 function handle<A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R> | R) {
   ipcMain.handle(`ym:${name}`, (_e, ...args) => fn(...(args as A)));
 }
@@ -274,10 +277,33 @@ handle("render", async (doc: string, text?: string) => {
   const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}&v=${Date.now()}`;
   return { ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
 });
-handle("pick-folder", async () => {
-  const r = await dialog.showOpenDialog({ properties: ["openDirectory"], title: "Open a project folder" });
+handle("pick-folder", async (purpose?: string) => {
+  const r = purpose === "new-project"
+    ? await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory", "promptToCreate"], title: "Choose or make a folder for the new project", buttonLabel: "Start project here" })
+    : await dialog.showOpenDialog({ properties: ["openDirectory"], title: "Open a project (its folder)", buttonLabel: "Open project" });
   return r.canceled ? null : r.filePaths[0];
 });
+handle("new", (at?: string) => fsHost.newDocument(at));
+handle("pick-save-as", async (from: string, folder?: string | null) => {
+  const untitled = fsHost.isUntitled(from);
+  const dir = untitled ? folder ?? app.getPath("documents") : dirname(from);
+  const r = await dialog.showSaveDialog({
+    title: "Save the document as",
+    defaultPath: join(dir, basename(from)),
+    filters: [{ name: "ymprint documents", extensions: ["yml", "yaml"] }],
+    properties: ["createDirectory", "showOverwriteConfirmation"],
+  });
+  return r.canceled || !r.filePath ? null : r.filePath;
+});
+handle("save-as", async (from: string, to: string, text: string) => {
+  const r = await fsHost.saveDocumentAs(from, to, text);
+  remember(r.path);
+  return r;
+});
+handle("discard", (path: string) => fsHost.discardUntitled(path));
+handle("list-folder", (path: string) => fsHost.listFolder(path));
+handle("init-project", (folder: string) => fsHost.initProject(folder));
+handle("recent", () => recent().filter((p) => existsSync(p)));
 handle("project", (path: string) => fsHost.projectInfo(path));
 handle("project-add", (path: string) => fsHost.addToProject(path));
 ipcMain.handle("ym:project-build", (e, path: string, all: boolean, token: string) =>
@@ -294,6 +320,7 @@ app.on("open-file", (e, path) => {
 
 app.whenReady().then(() => {
   fsHost.configureTools(readSettings());
+  fsHost.configureUntitled(join(app.getPath("userData"), "Untitled"));
   applyLogSetting();
   protocol.handle("ymasset", (req) => {
     const u = new URL(req.url);
@@ -306,8 +333,20 @@ app.whenReady().then(() => {
       {
         label: "File",
         submenu: [
-          { label: "Open…", accelerator: "CmdOrCtrl+O", click: () => BrowserWindow.getFocusedWindow()?.webContents.send("ym:menu", "open") },
-          { label: "New window", accelerator: "CmdOrCtrl+Shift+N", click: () => createWindow() },
+          { label: "New File", accelerator: "CmdOrCtrl+N", click: () => menu("new") },
+          { label: "New Project…", click: () => menu("new-project") },
+          { label: "New Window", accelerator: "CmdOrCtrl+Shift+N", click: () => createWindow() },
+          { type: "separator" },
+          { label: "Open File…", accelerator: "CmdOrCtrl+O", click: () => menu("open") },
+          // Also Ctrl K Ctrl O, as in VS Code (the page handles the chord).
+          { label: "Open Project…", accelerator: "CmdOrCtrl+Shift+O", click: () => menu("open-folder") },
+          { label: "Quick Open…", accelerator: "CmdOrCtrl+P", click: () => menu("quick-open") },
+          { label: "Commands…", accelerator: "CmdOrCtrl+Shift+P", click: () => menu("commands") },
+          { type: "separator" },
+          { label: "Save", accelerator: "CmdOrCtrl+S", click: () => menu("save") },
+          { label: "Save As…", accelerator: "CmdOrCtrl+Shift+S", click: () => menu("save-as") },
+          { type: "separator" },
+          { label: "Close Project", click: () => menu("close-folder") },
           { type: "separator" },
           { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings },
           { type: "separator" },
