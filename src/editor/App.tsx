@@ -180,6 +180,8 @@ export function App({ host }: { host: Host }) {
   const [doc, setDoc] = useState<Omit<EditorDoc, "blocks"> | null>(null);
   const [yaml, setYaml] = useState("");
   const [savedYaml, setSavedYaml] = useState("");
+  const savedRef = useRef(savedYaml);
+  savedRef.current = savedYaml;
   const [status, setStatus] = useState("Opening…");
   const [panel, setPanel] = useState<"yaml" | "pdf" | "vars" | "block" | "settings">("yaml");
   const { blockUi } = useEnvStore();
@@ -264,9 +266,18 @@ export function App({ host }: { host: Host }) {
     setPasted({ ...pasted, chosen: i, ids });
   };
 
+  // The file's text as last read, saved or typed in the YAML tab: saving keeps its
+  // comments and the layout of everything that didn't change.
+  const baseText = useRef("");
+  // Autosave: what's typed is saved a moment after typing stops, and before leaving.
+  const edited = useRef(false);
+  const loading = useRef(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flushSaveRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(
     async (path: string) => {
-      if (dirtyRef.current && getEnv().docPath && !confirm(`Discard the unsaved changes to ${baseName(getEnv().docPath!)}?`)) return;
+      // Leaving a document saves what's been typed in it first: nothing to discard.
+      await flushSaveRef.current();
       setStatus("Opening…");
       const [{ text, path: abs }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
       const si = readSchema(sch.schema);
@@ -276,8 +287,11 @@ export function App({ host }: { host: Host }) {
       setDocPath(abs);
       setEnv({ schema: si, host, docPath: abs });
       setDoc({ preamble: parsed.preamble, front: parsed.front });
+      loading.current = true;
       editor.replaceBlocks(editor.document, toEditor(parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] }]) as any);
-      const normalized = serializeYmDocument(parsed, { lineWidth: widthRef.current });
+      setTimeout(() => { loading.current = false; }, 0);
+      baseText.current = text;
+      const normalized = serializeYmDocument(parsed, { lineWidth: widthRef.current, original: text });
       setYaml(normalized);
       setSavedYaml(text === normalized ? text : "\u0000"); // a reformatted file counts as unsaved
       setStatus(`${si.blocks.length} blocks from ${baseName(sch.from)}`);
@@ -310,7 +324,7 @@ export function App({ host }: { host: Host }) {
 
   const current = useCallback(() => {
     if (!doc) return "";
-    return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) }, { lineWidth });
+    return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) }, { lineWidth, original: baseText.current });
   }, [doc, editor, lineWidth]);
 
   // --- variables ------------------------------------------------------------------
@@ -401,8 +415,9 @@ export function App({ host }: { host: Host }) {
     if (!doc) return;
     const next = { ...doc, front };
     setDoc(next);
-    setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) }, { lineWidth }));
+    setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) }, { lineWidth, original: baseText.current }));
     scheduleInspect();
+    scheduleSave();
   };
 
   // The `_vars` editor in its own window, talking to this one with postMessage.
@@ -470,9 +485,11 @@ export function App({ host }: { host: Host }) {
       return;
     }
     setYamlNote(null);
+    baseText.current = text; // comments typed in the YAML tab are kept too
     if (parsed.front !== doc.front || parsed.preamble !== doc.preamble) {
       setDoc({ preamble: parsed.preamble, front: parsed.front });
       scheduleInspect(); // `_vars` and `_data` changed: the values must be recomputed
+      scheduleSave();
     }
     const next = parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] } as EditorBlock];
     const patch = blockDiff(fromEditor(editor.document), next);
@@ -512,8 +529,11 @@ export function App({ host }: { host: Host }) {
 
   const save = useCallback(async () => {
     if (!docPath) return "";
+    clearTimeout(saveTimer.current);
+    edited.current = false;
     const text = current();
     await host.saveDocument(docPath, text);
+    baseText.current = text;
     setSavedYaml(text);
     setYaml(text);
     setStatus(`Saved ${new Date().toLocaleTimeString()}`);
@@ -522,9 +542,9 @@ export function App({ host }: { host: Host }) {
 
   // --- rendering and live preview -----------------------------------------------------
   //
-  // "save" saves, then renders the file (Render PDF, Ctrl Enter, and Ctrl S with Live on);
-  // "file" renders the file as it is (on opening); "text" renders the unsaved text to a
-  // preview copy, a moment after typing stops (Live on, ymprint 0.22+).
+  // "save" saves, then renders the file (autosave with Live on, Render PDF, Ctrl Enter,
+  // Ctrl S); "file" renders the file as it is (on opening). "text" renders unsaved text
+  // to a preview copy (ymprint 0.22+); autosave made it unused here, but the host keeps it.
   type RenderMode = "save" | "file" | "text";
   const [live, setLive] = useState(() => { try { return localStorage.getItem("ym.live") !== "0"; } catch { return true; } });
   const liveRef = useRef(live);
@@ -532,7 +552,6 @@ export function App({ host }: { host: Host }) {
   const canText = useRef(false);
   const renderBusy = useRef(false);
   const renderQueued = useRef<RenderMode | null>(null);
-  const liveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [lastGood, setLastGood] = useState<RenderResult | null>(null);
 
   const markFailedBlock = useCallback((r: RenderResult) => {
@@ -586,21 +605,43 @@ export function App({ host }: { host: Host }) {
 
   const renderPdf = useCallback(async () => {
     setPanel("pdf");
-    clearTimeout(liveTimer.current);
     await runRender("save");
   }, [runRender]);
 
-  /** With Live on: preview the unsaved text a moment after typing stops. */
-  const scheduleLive = useCallback(() => {
-    if (!liveRef.current || !canText.current) return;
-    clearTimeout(liveTimer.current);
-    liveTimer.current = setTimeout(() => runRenderRef.current("text"), LIVE_DELAY_MS);
+  /**
+   * Autosave: a moment after typing stops the document is saved, and with Live on
+   * rendered. A change that leaves the YAML as saved (such as opening a file) isn't saved.
+   */
+  const flushSave = useCallback(async () => {
+    clearTimeout(saveTimer.current);
+    if (!edited.current || !getEnv().docPath) return;
+    if (currentRef.current() === savedRef.current) { edited.current = false; return; }
+    if (liveRef.current) await runRenderRef.current("save");
+    else await save();
+  }, [save]);
+  flushSaveRef.current = flushSave;
+  const scheduleSave = useCallback(() => {
+    if (loading.current) return;
+    edited.current = true;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => flushSaveRef.current(), LIVE_DELAY_MS);
+  }, []);
+  // Closing the window: save first, then close.
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (!edited.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+      flushSaveRef.current().then(() => window.close());
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
   }, []);
 
   const toggleLive = (on: boolean) => {
     setLive(on);
     try { localStorage.setItem("ym.live", on ? "1" : "0"); } catch { /* not kept */ }
-    if (on && getEnv().docPath) runRender(dirtyRef.current && canText.current ? "text" : "file");
+    if (on && getEnv().docPath) runRender(edited.current ? "save" : "file");
   };
 
   // Concept C: Ctrl . in a block opens the Block panel and moves there.
@@ -643,10 +684,9 @@ export function App({ host }: { host: Host }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
-        if (liveRef.current) {
-          clearTimeout(liveTimer.current);
-          runRenderRef.current("save");
-        } else save();
+        // Saving is automatic; Ctrl S saves (and with Live, renders) now.
+        if (liveRef.current) runRenderRef.current("save");
+        else save();
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
@@ -702,8 +742,6 @@ export function App({ host }: { host: Host }) {
     return () => { window.removeEventListener("keydown", onKey, true); page?.removeEventListener("focusin", remember); };
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Leaving a document: no preview of it may land on the next one.
-  useEffect(() => () => clearTimeout(liveTimer.current), [docPath]);
 
   // Dropped image files: saved to _graphics/ and placed after the block under the pointer.
   const wrap = useRef<HTMLDivElement>(null);
@@ -759,8 +797,7 @@ export function App({ host }: { host: Host }) {
             setProjectFolder(f);
             toggleProject(true);
           }} title="Open a project folder: its documents in a sidebar, and ym build">Project</button>
-          <button onClick={save} disabled={!docPath}>Save <kbd>Ctrl S</kbd></button>
-          <label className="live" title="Render a moment after you stop typing, and on every save. Unsaved changes are previewed from a copy; the document's own PDF is written when you save.">
+          <label className="live" title="Render the PDF each time the document is saved: a moment after you stop typing">
             <input type="checkbox" checked={live} onChange={(e) => toggleLive(e.target.checked)} /> Live
           </label>
           <button className="primary" onClick={renderPdf} disabled={!docPath || rendering}>
@@ -777,7 +814,7 @@ export function App({ host }: { host: Host }) {
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
           <BlockNoteView editor={editor} slashMenu={false} theme="light"
-            onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleLive(); }}
+            onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); }}
             onSelectionChange={() => {
               const b = editor.getTextCursorPosition().block;
               setCursorId(b.id);

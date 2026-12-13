@@ -11,7 +11,7 @@
  * blocks, and anything the editor cannot show natively stays a raw YAML block, so
  * a document always saves back to an equivalent one.
  */
-import { Document, isMap, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, type Node as YNode } from "yaml";
+import { Document, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, type Node as YNode } from "yaml";
 import { fromMarkdown, plainText, toMarkdown, type Inline } from "./inline";
 import type { SchemaInfo } from "./schema";
 
@@ -431,12 +431,106 @@ function styleStrings(body: Document, lineWidth: number) {
   });
 }
 
-export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number } = {}): string {
+// --- keeping the file's comments and style -------------------------------------
+
+/** A value with trailing whitespace dropped from strings: ymprint ignores it. */
+function normalized(v: unknown): unknown {
+  if (typeof v === "string") return v.replace(/\s+$/, "");
+  if (Array.isArray(v)) return v.map(normalized);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normalized(x)]));
+  return v;
+}
+const fingerprint = (n: unknown): string => JSON.stringify(normalized(isNode(n) ? n.toJSON() : n));
+const keyText = (k: unknown): string => String(isScalar(k) ? k.value : k);
+
+type Commented = { commentBefore?: string | null; comment?: string | null; spaceBefore?: boolean };
+function carry(to: unknown, from: unknown, opts: { before?: boolean } = {}) {
+  if (!isNode(to) || !isNode(from)) return;
+  const t = to as Commented, f = from as Commented;
+  if (opts.before !== false && f.commentBefore && !t.commentBefore) t.commentBefore = f.commentBefore;
+  if (f.comment && !t.comment) t.comment = f.comment;
+  if (f.spaceBefore) t.spaceBefore = true;
+}
+
+/** Matching positions of two lists (longest common subsequence of equal items). */
+function alignment(a: string[], b: string[]): [number, number][] {
+  const L = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out: [number, number][] = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (a[i] === b[j]) { out.push([i, j]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) i++;
+    else j++;
+  }
+  return out;
+}
+
+/**
+ * The node to write: 'old' itself (cloned) where the content is unchanged, so its
+ * comments, quoting and layout stay as the file had them; otherwise 'fresh', with
+ * the comments of the old node it replaces, and its parts merged the same way.
+ */
+function merge(fresh: unknown, old: unknown, root = false): unknown {
+  if (!isNode(fresh) || !isNode(old)) return fresh;
+  if (!root && fingerprint(fresh) === fingerprint(old)) return old.clone();
+  carry(fresh, old);
+  if (isMap(fresh) && isMap(old)) {
+    const olds = new Map(old.items.map((p) => [keyText(p.key), p]));
+    const first = old.items[0];
+    for (const pair of fresh.items) {
+      const was = olds.get(keyText(pair.key));
+      if (!was || !isPair(was)) continue;
+      if (!isNode(pair.key)) pair.key = new Scalar(pair.key);
+      // The comment lines above the document's first key are its preamble, written apart.
+      carry(pair.key, was.key, { before: !(root && was === first) });
+      pair.value = merge(pair.value, was.value) as any;
+    }
+  } else if (isSeq(fresh) && isSeq(old)) {
+    const a = fresh.items.map(fingerprint), b = old.items.map(fingerprint);
+    const pairs = [...alignment(a, b), [a.length, b.length] as [number, number]];
+    let i = 0, j = 0;
+    for (const [mi, mj] of pairs) {
+      // Between equal items, changed ones are paired by position.
+      for (let k = 0; k < Math.min(mi - i, mj - j); k++) fresh.items[i + k] = merge(fresh.items[i + k], old.items[j + k]) as any;
+      if (mi < a.length) fresh.items[mi] = merge(fresh.items[mi], old.items[mj]) as any;
+      i = mi + 1; j = mj + 1;
+    }
+  }
+  return fresh;
+}
+
+/** Brings the original file's comments and unchanged parts into the new document. */
+function keepFormatting(body: Document, original: string) {
+  const old = parseDocument(original);
+  if (old.errors.length || !isNode(old.contents)) return;
+  // Anchors and aliases point across the tree; merging around them could change values.
+  let aliased = false;
+  visit(old, { Alias: () => { aliased = true; return visit.BREAK; } });
+  if (aliased || /(^|[\s[{,])&[^\s]/m.test(original)) return;
+  const before = fingerprint(body.contents);
+  const fresh = (body.contents as YNode).clone() as any; // merge() edits in place
+  body.contents = merge(body.contents, old.contents, true) as any;
+  // Never at the cost of a value: if anything reads differently, write it without.
+  if (fingerprint(body.contents) !== before) {
+    body.contents = fresh;
+    return;
+  }
+  // The file's last comment lines: on the top-level collection they follow it directly,
+  // as written; on the document they would get a blank line first.
+  if (old.comment) {
+    if (isNode(body.contents) && !isScalar(body.contents)) (body.contents as Commented).comment = old.comment;
+    else body.comment = old.comment;
+  }
+}
+
+export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number; original?: string } = {}): string {
   const lineWidth = opts.lineWidth ?? DEFAULT_LINE_WIDTH;
   const front = doc.front.trim() ? (parseDocument(doc.front).toJSON() ?? {}) : {};
   const value = blocksToValue(doc.blocks, front);
   const body = new Document(value);
   styleStrings(body, lineWidth);
+  if (opts.original) keepFormatting(body, opts.original);
   const text = body.toString({ lineWidth, minContentWidth: 20 });
   return (doc.preamble ? doc.preamble + "\n" : "") + text;
 }
