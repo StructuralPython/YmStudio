@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discovering what an _include takes and gives</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Same voice and palette as the YmStudio progress page: a lab note, findings first. */
+:root{color-scheme:light dark;--bg:#fff;--ink:#0b0b10;--mute:#555a60;--line:#dfe3e1;--green:#00a862;--gink:#006b3e;--band:#00a862;--mist:#eafaf2;--code:#f4f6f5;--warn:#a04b00}
+@media(prefers-color-scheme:dark){:root{--bg:#07130d;--ink:#e8f1ec;--mute:#9fb2a8;--line:#1f3329;--band:#0b2a1c;--mist:#0e2117;--code:#0e1d16;--gink:#7fe0b0;--warn:#f0b070}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,46px);max-width:22ch}
+h2{font-size:26px;margin-bottom:12px}
+h3{font-size:18px;margin-bottom:6px}
+p{max-width:70ch;margin:0 0 12px}
+code{font:14px "JetBrains Mono",ui-monospace,monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{font:13.5px/1.5 "JetBrains Mono",ui-monospace,monospace;background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;margin:0 0 12px}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 48px;align-items:end}
+.lede{font-size:17px;margin-top:14px}
+.status{display:inline-block;background:var(--mist);color:var(--gink);padding:2px 10px;border-radius:999px;font-weight:600;font-size:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));border-top:2px solid var(--ink)}
+.facts div{padding:10px 12px 4px 0}
+.facts b{display:block;font:600 clamp(22px,3vw,30px)/1.1 "Space Grotesk",sans-serif}
+.facts span{font-size:13px;color:var(--mute)}
+.hero{background:var(--band);color:#fff}
+.clip{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:16px 28px;align-items:start}
+.clip video,.clip img{width:100%;border-radius:8px;background:#000;display:block;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.clip h3{font-size:22px;margin-bottom:8px}
+.clip p{font-size:15px;opacity:.95}
+.clip code{background:rgba(0,0,0,.22);color:#fff}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+td:first-child{font-weight:600}
+.sure{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.exact{background:var(--mist);color:var(--gink)}
+.likely{background:#fff1dd;color:#8a4b00}
+@media(prefers-color-scheme:dark){.likely{background:#2b1d0c;color:#f0b070}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px 56px}
+ol,ul{padding-left:1.3em;margin:0 0 12px}
+li{margin-bottom:8px;max-width:68ch}
+.steps li b{display:block}
+.muted{color:var(--mute);font-size:14px}
+.pick{background:var(--mist);border-radius:8px;padding:16px 20px}
+.pick p{margin:0;max-width:85ch}
+figure{margin:0}
+figure img{width:100%;border-radius:8px;border:1px solid var(--line);display:block}
+figcaption{font-size:13px;color:var(--mute);margin-top:6px}
+@media(max-width:800px){.clip,.top .wrap,.two{grid-template-columns:minmax(0,1fr)}table{font-size:13.5px}}
+</style>
+</head>
+<body>
+
+<section class="band top"><div class="wrap">
+  <div>
+    <span class="status">Explored and prototyped · 13 Dec 2026 · on a branch, not merged</span>
+    <h1 style="margin-top:14px">Discovering what an <code style="font-size:.8em">_include</code> takes and gives</h1>
+    <p class="lede">An <code>_include</code> block in YmStudio was a raw YAML box: nothing said what its partial wants in <code>with</code>, or what it leaves behind. Most of it can be read straight from the partial, without running it and with no change to ymprint. A prototype turns the block into a form built from that reading.</p>
+  </div>
+  <div class="facts">
+    <div><b>6 of 8</b><span>questions answered by reading the partial</span></div>
+    <div><b>2</b><span>need a run, which YmStudio already does</span></div>
+    <div><b>0</b><span>ymprint changes for the prototype</span></div>
+    <div><b>~0.1 s</b><span>to read a partial</span></div>
+  </div>
+</div></section>
+
+<section class="band hero"><div class="wrap clip">
+  <video src="media/include-form.webm" poster="media/include-form.jpg" autoplay muted loop playsinline controls aria-label="An _include block shown as a form: the partial beam_check with its description, parameters span, w, section and caption with defaults and notes, F_y marked as coming from the document, namespace b1, and the names it gives, b1.M_f and so on. Typing a section updates the YAML; renaming the namespace to b2 updates the names; a second include picks sign_off from the list and its parameters appear."></video>
+  <div>
+    <h3>The prototype</h3>
+    <p>The partial <code>beam_check</code> is read when it's named. Its <code>_vars</code> become the fields, with their defaults as placeholders and their comments as notes. <code>F_y</code> isn't declared, but its code uses it. The form finds it in the document's <code>_vars</code>, so it says “from the document”.</p>
+    <p>The line at the bottom lists what the include leaves behind, under its namespace. It changes as you rename the namespace. The partial field offers the project's partials as you type.</p>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>What can be found, and how sure it is</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Question</th><th>Where the answer is</th><th>How it's read</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>What it is</td><td>The comment lines at the top of the partial</td><td>Text before the first key</td><td><span class="sure exact">exact</span></td></tr>
+      <tr><td>Its parameters and defaults</td><td><code>_vars</code></td><td>Parsed with ymprint's YAML reader</td><td><span class="sure exact">exact</span></td></tr>
+      <tr><td>What each parameter means</td><td>A comment beside or above each <code>_vars</code> key: <code>span: 6.0  # m, the clear span</code></td><td>Read from the text (YAML parsers drop comments)</td><td><span class="sure exact">when written</span></td></tr>
+      <tr><td>What else it needs</td><td>Names its code and text use before setting them</td><td>Python's <code>ast</code> on <code>_py</code> and <code>_hc</code> (inline or a <code>path:</code> file), scope-aware. Jinja's own parser for <code>{{ }}</code> and <code>{% %}</code>. <code>$name</code> values. Its <code>_data</code>, the project's data names and builtins don't count</td><td><span class="sure likely">very likely</span></td></tr>
+      <tr><td>Whether the document has it</td><td>The variables before the include</td><td>The Variables tab's last run of the document</td><td><span class="sure exact">from the run</span></td></tr>
+      <tr><td>What it creates</td><td>Names its code sets at top level, in order (imports aside)</td><td>The same <code>ast</code> pass</td><td><span class="sure likely">very likely</span></td></tr>
+      <tr><td>What it exports</td><td>A partial can't <code>_export</code>. With a <code>namespace</code>, the namespace is its export: what it created or rebound, parameters included (ymprint's <code>scope_results</code>). Without one, the same names land in the document</td><td>Created names plus parameters, under the namespace</td><td><span class="sure likely">very likely</span></td></tr>
+      <tr><td>Values and types of what it gives</td><td>The run</td><td>The variables report already shows <code>b1</code> and its members after a render, so <code>{{ b1.</code> completes</td><td><span class="sure exact">from the run</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted" style="margin-top:10px">“Very likely”: reading can't see names made at run time, through <code>globals()[…] =</code>, <code>exec</code> or <code>from x import *</code>. These are rare in calculations, and the run has the last word. Tested on comprehensions, nested functions and defaults, lambdas, <code>+=</code>, loops and <code>{% set %}</code>.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap two">
+  <div>
+    <h2>Two layers</h2>
+    <p><b>Reading</b> works before the first render and while the document fails to render. That matters most when the include fails because an input is missing, which is when the form is needed. It also costs nothing to repeat as you type a partial's name.</p>
+    <p><b>The run</b> YmStudio already does for the Variables tab says whether the document meets each need, and what the results really are. One gap turned up: ymprint's variables report has no entry for an <code>_include</code>, since it's structural rather than a block. The prototype gives an include whatever the block before it left.</p>
+    <pre>_include:
+  path: beam_check     # offered from the project's partials
+  namespace: b1        # gives b1.M_f, b1.V_f, b1.M_r…
+  with:
+    span: 6.0          # m, the clear span
+    w: 12.5            # kN/m, factored
+                       # F_y: from the document</pre>
+  </div>
+  <figure>
+    <img src="media/include-second.jpg" alt="A second include picked as sign_off: its parameters designer and checker, with notes 'initials', and date marked as from the document (used in text). It adds the heading Sign-off.">
+    <figcaption>Picking <code>sign_off</code>: its parameters, a <code>date</code> it uses in text and the document provides, and the heading it adds.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>What it would take</h2>
+  <ol class="steps">
+    <li><b>YmStudio only (prototyped).</b> <code>partial_info.py</code> reads the partial, run in ymprint's Python like the variables inspector, using only ymprint's own dependencies. The form is built on it. Before merging: tests on real partial libraries, a keyboard path through the form (it's all fields, so Tab already works), and the Inspector and Palette block UIs.</li>
+    <li><b>Move the reading into ymprint (recommended next).</b> Something like <code>ymprint.includes.describe(path)</code> or <code>ym partial PATH --json</code>. It sits beside the rules it describes (what a partial may hold, how <code>_data</code> and <code>_vars</code> scope), so they can't drift apart, and other tools can use it.</li>
+    <li><b>Per-partial schema for VS Code.</b> <code>ym schema</code> could add, for each partial in a project's <code>_data</code>, an <code>if path = beam_check then with: {span, w, …}</code> branch with the notes as descriptions. VS Code would then complete <code>with:</code> too. This needs a project-aware schema, which ymprint already writes per project (<code>&lt;app&gt;.schema.json</code>).</li>
+    <li><b>Checks at render (optional).</b> ymprint could warn about a <code>with</code> key the partial never uses (usually a typo), and say “needs <code>F_y</code>” before running, rather than a NameError from inside the partial.</li>
+    <li><b>A richer declaration, only if needed.</b> Comments carry notes and units today with no new syntax. A typed <code>_params</code> section (type, units, required) would be a ymprint language change. It's worth it only if comments prove too loose.</li>
+  </ol>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="pick">
+    <p><b>Recommendation.</b> Keep the reading approach, and make comments on <code>_vars</code> the documented way to describe a parameter. Next, move <code>partial_info</code> into ymprint as a small public function (step 2), then build the per-partial schema on it (step 3). Merge the YmStudio form once it reads from ymprint rather than from its own copy.</p>
+  </div>
+  <p class="muted" style="margin-top:16px">Branch <code>explore/include-discovery</code> in ymprint-editor: <code>host-node/partial_info.py</code>, <code>src/editor/blockui/IncludeBody.tsx</code>, browser check <code>demos/check-include.mjs</code>.</p>
+</div></section>
+
+</body>
+</html>

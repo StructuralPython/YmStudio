@@ -118,12 +118,14 @@ export function IncludeBody({ value, onChange, available, raw }: {
           {needs.map((n) => {
             const given = n.name in withs;
             const fromDoc = !given && available?.has(n.name);
+            // Before the first run, whether the document sets it isn't known yet.
+            const unknown = !given && !available;
             return (
-              <label key={n.name} className={`ym-row inc-param ${given || fromDoc ? "" : "inc-missing"}`}>
+              <label key={n.name} className={`ym-row inc-param ${given || fromDoc || unknown ? "" : "inc-missing"}`}>
                 <span>{n.name}</span>
-                <input {...stop} value={show(withs[n.name])} placeholder={fromDoc ? "the document's" : "needed"} onChange={(e) => setWith(n.name, e.target.value)} />
+                <input {...stop} value={show(withs[n.name])} placeholder={fromDoc ? "the document's" : unknown ? "" : "needed"} onChange={(e) => setWith(n.name, e.target.value)} />
                 <small className="inc-note">
-                  {given ? `used in ${n.where}` : fromDoc ? `from the document (used in ${n.where})` : `not set: give it here, or set it before this block (used in ${n.where})`}
+                  {given ? `used in ${n.where}` : unknown ? `used in ${n.where}: give it here, or the document may set it` : fromDoc ? `from the document (used in ${n.where})` : `not set: give it here, or set it before this block (used in ${n.where})`}
                 </small>
               </label>
             );

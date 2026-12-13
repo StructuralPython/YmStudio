@@ -20,7 +20,7 @@ const fy = card.locator(".inc-param:has(> span:text-is('F_y')) .inc-note");
 await p.waitForFunction(() => [...document.querySelectorAll(".ym-include .inc-note")].some((n) => n.textContent.startsWith("from the document")), null, { timeout: 30000 }).catch(() => {});
 ok((await fy.textContent()).startsWith("from the document"), "F_y, which the partial needs, is found in the document's _vars: " + await fy.textContent());
 ok((await card.locator(".inc-gives").first().textContent()).includes("b1.M_f"), "gives b1.M_f");
-await card.scrollIntoViewIfNeeded(); await slow(1200);
+await card.scrollIntoViewIfNeeded(); await slow(2500);
 await p.screenshot({ path: shots + "/include-form.png" });
 
 // Type a section: the form writes the YAML.
