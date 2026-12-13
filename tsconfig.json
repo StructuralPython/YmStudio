@@ -8,7 +8,8 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "host-node", "electron", "tests", "demos"]
+  "include": ["src", "server", "host-node", "electron", "tests", "demos", "scripts/notices.ts", "vite.config.ts"]
 }

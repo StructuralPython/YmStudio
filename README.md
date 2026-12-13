@@ -138,3 +138,5 @@ Releases: push a version tag (`git tag v0.1.1 && git push --tags`). The [Build w
 ## License
 
 [Apache License 2.0](LICENSE). Copyright 2026 Connor Ferster.
+
+YmStudio is built on [BlockNote](https://github.com/TypeCellOS/BlockNote) (MPL-2.0), used unmodified. See [NOTICE](NOTICE) for third-party licenses; the installers include every bundled package's license in `licenses/THIRD_PARTY_NOTICES.txt`.
