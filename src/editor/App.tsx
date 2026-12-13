@@ -1,7 +1,6 @@
 import {
   BlockNoteSchema,
   defaultBlockSpecs,
-  defaultStyleSpecs,
   filterSuggestionItems,
   insertOrUpdateBlockForSlashMenu,
   type PartialBlock,
@@ -32,8 +31,13 @@ import { blockDiff, yamlProblems, type Problem } from "../core/sync";
 import { YamlPane } from "./yaml/YamlPane";
 import type { VarsMessage } from "./vars/VarsWindow";
 import { ymBlock } from "./YmBlock";
+import { htmlToMarkdown, markdownMarks, wrapSelection } from "./markdownMarks";
 
-/** Only what a ymprint document can hold: no tables, media, colours or underline. */
+/**
+ * Only what a ymprint document can hold: no tables, media, colours or underline.
+ * No styles, and no links (refused below): inline Markdown stays in the text, as written, and is
+ * styled in place (markdownMarks), so typing `**` never hides it.
+ */
 const schema = BlockNoteSchema.create({
   blockSpecs: {
     paragraph: defaultBlockSpecs.paragraph,
@@ -42,7 +46,7 @@ const schema = BlockNoteSchema.create({
     numberedListItem: defaultBlockSpecs.numberedListItem,
     ym: ymBlock(),
   },
-  styleSpecs: { bold: defaultStyleSpecs.bold, italic: defaultStyleSpecs.italic, code: defaultStyleSpecs.code },
+  styleSpecs: {},
 });
 type Editor = typeof schema.BlockNoteEditor;
 
@@ -206,6 +210,9 @@ export function App({ host }: { host: Host }) {
   const [rendering, setRendering] = useState(false);
   const editor = useCreateBlockNote({
     schema,
+    extensions: [markdownMarks],
+    // No link objects: a URL, or [label](url), stays text as typed.
+    links: { isValidLink: () => false },
     pasteHandler: ({ event, defaultPasteHandler }) => {
       const files = imageFiles(event.clipboardData);
       const { host: h, docPath: d } = getEnv();
@@ -218,7 +225,21 @@ export function App({ host }: { host: Host }) {
       const { schema: si } = getEnv();
       const clip = event.clipboardData && readClipboard(event.clipboardData);
       const guess = clip && si ? classifyPaste(clip, si) : null;
-      if (!guess) return defaultPasteHandler();
+      if (!guess) {
+        // Formatted text (Word, a web page): its bold, italic, code and links as Markdown.
+        const md = htmlToMarkdown(event.clipboardData?.getData("text/html") ?? "");
+        if (md) {
+          event.preventDefault();
+          const [first, ...rest] = md.split("\n");
+          editor.insertInlineContent(first);
+          if (rest.length) {
+            const at = editor.getTextCursorPosition().block;
+            editor.insertBlocks(rest.map((t) => ({ type: "paragraph", content: t })) as any, at, "after");
+          }
+          return true;
+        }
+        return defaultPasteHandler();
+      }
       event.preventDefault();
       smartPasteRef.current(guess, clip!.text);
       return true;
@@ -764,7 +785,13 @@ export function App({ host }: { host: Host }) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       const { showProject: shown, panel: now, sidePanels: panels } = focusKeys.current;
       const inSide = Boolean((document.activeElement as HTMLElement | null)?.closest(".side"));
-      if (e.code === "KeyB") {
+      if (e.code === "KeyI") {
+        // Italic is Markdown you can see: Ctrl I wraps the selection in *.
+        const view = (editor as any).prosemirrorView;
+        const t = document.activeElement as HTMLElement | null;
+        if (!view || !t?.closest(".bn-editor") || t.closest(".ym-card")) return;
+        wrapSelection(view, "*");
+      } else if (e.code === "KeyB") {
         if (shown && document.activeElement?.closest("#project-pane")) toEditor();
         toggleProject(!shown);
       } else if (e.code === "Digit8") {

@@ -326,3 +326,10 @@ kbd { font-size: 11px; opacity: .7; }
 /* The active (selected) block keeps BlockNote's outline but not its blue fill. */
 .bn-container .bn-block-content.ProseMirror-selectednode > ::after,
 .bn-container .ProseMirror-selectednode > .bn-block-content > ::after { background-color: transparent; }
+
+/* Inline Markdown, shown as written: markers dimmed, the text between them styled. */
+.bn-editor .md-mark, .bn-editor .md-url { color: #9aa1a9; font-weight: 400; font-style: normal; }
+.bn-editor .md-bold { font-weight: 700; }
+.bn-editor .md-italic { font-style: italic; }
+.bn-editor .md-code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .92em; background: #f1f3f4; border-radius: 3px; }
+.bn-editor .md-link { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }

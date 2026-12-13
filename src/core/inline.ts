@@ -1,6 +1,10 @@
 /**
  * ymprint text is inline Markdown: *italic*, **bold**, `code` and [label](url).
- * These convert it to and from BlockNote's styled inline content.
+ *
+ * The editor shows it as written, markers included (`literal`), and styles it in
+ * place (`markdownRanges`), so what is on screen is what is in the YAML.
+ * `fromMarkdown` and `toMarkdown` convert to and from styled runs: styled text that
+ * still arrives (a paste) is written back with its markers.
  */
 
 export interface Styles {
@@ -107,8 +111,58 @@ export function fromMarkdown(src: string): Inline[] {
   return out;
 }
 
-function escape(text: string): string {
-  return text.replace(/([*`\\[\]])/g, "\\$1");
+/** Text as the editor holds it: the Markdown as written, unstyled. */
+export function literal(src: string): Inline[] {
+  return src ? [{ type: "text", text: src, styles: {} }] : [];
+}
+
+export type MdClass = "mark" | "bold" | "italic" | "code" | "link" | "url";
+export interface MdRange {
+  from: number;
+  to: number;
+  cls: MdClass;
+}
+
+/**
+ * Where the Markdown in a line of text is, by the rules ymprint reads it with:
+ * the markers (`**`, `*`, backticks, a link's brackets and URL) and the text they
+ * style. Ranges may nest (bold inside a link).
+ */
+export function markdownRanges(src: string): MdRange[] {
+  const out: MdRange[] = [];
+  const add = (from: number, to: number, cls: MdClass) => { if (to > from) out.push({ from, to, cls }); };
+  const scan = (start: number, end: number) => {
+    let i = start;
+    while (i < end) {
+      const c = src[i];
+      if (c === "\\" && i + 1 < end) { add(i, i + 1, "mark"); i += 2; continue; }
+      if (c === "`") {
+        const e = src.indexOf("`", i + 1);
+        if (e > i && e < end) { add(i, i + 1, "mark"); add(i + 1, e, "code"); add(e, e + 1, "mark"); i = e + 1; continue; }
+      }
+      if (c === "[") {
+        const m = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(src.slice(i, end));
+        if (m) {
+          const labelEnd = i + 1 + m[1].length;
+          add(i, i + 1, "mark"); add(i + 1, labelEnd, "link"); scan(i + 1, labelEnd);
+          add(labelEnd, i + m[0].length, "url");
+          i += m[0].length;
+          continue;
+        }
+      }
+      if (src.startsWith("**", i)) {
+        const e = src.indexOf("**", i + 2);
+        if (e > i + 2 && e + 2 <= end) { add(i, i + 2, "mark"); add(i + 2, e, "bold"); scan(i + 2, e); add(e, e + 2, "mark"); i = e + 2; continue; }
+      }
+      if (c === "*" && src[i + 1] !== " ") {
+        const e = findSingleStar(src.slice(0, end), i + 1);
+        if (e > i + 1) { add(i, i + 1, "mark"); add(i + 1, e, "italic"); scan(i + 1, e); add(e, e + 1, "mark"); i = e + 1; continue; }
+      }
+      i++;
+    }
+  };
+  scan(0, src.length);
+  return out;
 }
 
 
@@ -145,7 +199,8 @@ function runsToMarkdown(runs: StyledText[]): string {
       open.push(m);
       out += MARK[m];
     }
-    out += escape(r.text.slice(lead.length));
+    // Plain text is Markdown as typed: written as it is, never escaped.
+    out += r.text.slice(lead.length);
   }
   closeTo(0);
   return out;

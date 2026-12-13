@@ -12,7 +12,7 @@
  * a document always saves back to an equivalent one.
  */
 import { Document, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, type Node as YNode } from "yaml";
-import { fromMarkdown, plainText, toMarkdown, type Inline } from "./inline";
+import { literal, plainText, toMarkdown, type Inline } from "./inline";
 import type { SchemaInfo } from "./schema";
 
 export const FRONT_MATTER = ["_vars", "_doc", "_style", "_tablestyle", "_data", "_export"];
@@ -54,7 +54,7 @@ function paragraphs(v: unknown): EditorBlock[] {
     .split("\n")
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((p) => ({ type: "paragraph", content: fromMarkdown(p) }));
+    .map((p) => ({ type: "paragraph", content: literal(p) }));
 }
 
 function ymBlock(key: string, value: unknown): EditorBlock {
@@ -70,7 +70,7 @@ function ymBlock(key: string, value: unknown): EditorBlock {
 function listItems(node: YNode | null, ordered: boolean, schema: SchemaInfo): EditorBlock[] {
   const type = ordered ? "numberedListItem" : "bulletListItem";
   const item = (text: unknown, children: EditorBlock[] = []): EditorBlock =>
-    ({ type, content: fromMarkdown(scalarText(text).replace(/\s*\n\s*/g, " ")), children });
+    ({ type, content: literal(scalarText(text).replace(/\s*\n\s*/g, " ")), children });
   // ymprint also numbers a mapping's values (keys ignored), for older documents.
   if (ordered && isMap(node)) return listItems({ items: node.items.map((p) => p.value) } as any, ordered, schema);
   if (!isSeq(node) && !(node as any)?.items) return [ymBlock(ordered ? "_ol" : "_ul", (node as any)?.toJSON?.() ?? null)];
@@ -139,7 +139,7 @@ function nodeToBlocks(node: YNode | null | undefined, depth: number, schema: Sch
       out.push(ymBlock(key, value ? (value as any).toJSON() : null));
       continue;
     }
-    out.push({ type: "heading", props: { level: Math.min(depth, MAX_LEVEL) }, content: fromMarkdown(key) });
+    out.push({ type: "heading", props: { level: Math.min(depth, MAX_LEVEL) }, content: literal(key) });
     out.push(...nodeToBlocks(value, depth + 1, schema));
   }
   return out;
