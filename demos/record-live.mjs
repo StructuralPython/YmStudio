@@ -1,7 +1,7 @@
 /**
- * Records the v0.1.11 clips (live preview, errors on the block, the project sidebar):
+ * Records the progress page's clips (autosave, Markdown, errors on the block, projects):
  *
- *   YM=/path/to/ym node demos/record-live.mjs [live|errors|project]   (dev servers running)
+ *   YM=/path/to/ym node demos/record-live.mjs [autosave|markdown|errors|project]   (dev servers running)
  *
  * Each clip starts from a fresh small project in demos/out/work-live/, with its
  * schema from `ym schema`. The dev host must run ymprint 0.22 or later.
@@ -25,8 +25,12 @@ const files = {
   "1-intro/overview.yml": head + "Overview:\n  - >\n    Design of the level 2 floor framing: one beam line and its supporting columns.\n",
   "2-design/column.yml": head + "Column C1:\n  - _hc: |-\n      P = 2 * 13.5\n      A = 0.2 * 0.2\n      sigma = P / A\n",
   "2-design/beam.yml": head + [
+    "_vars:",
+    "  span: 6 # m, grid C1 to C2",
+    "# Level 2 floor framing",
     "Beam B1:",
     "  - The beam spans between columns C1 and C2 and carries the floor.",
+    "  # Midspan moment",
     "  - _hc: |-",
     "      L = 6",
     "      w = 4.5",
@@ -120,29 +124,49 @@ function helpers(page) {
   };
 }
 
-// 1. Live preview: typing re-renders the unsaved text; Ctrl S saves and renders the file.
-await clip("live", async (page, h) => {
-  await h.caption("Live is on: the PDF follows the unsaved text", 2200);
-  await page.waitForTimeout(1800);
+// 1. Autosave: a pause in typing saves and renders; the file's comments stay.
+await clip("autosave", async (page, h) => {
+  await h.caption("No Save button: typing is saved a moment after you stop", 2400);
+  await page.waitForTimeout(2000);
   await h.codeLine(0, "w = 4.5");
   await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace");
   await h.type("6.5", 160);
-  await h.status("Previewed");
-  await h.caption("Previewed from the editor, in tens of milliseconds", 2200);
-  await page.waitForTimeout(2200);
-  await h.codeLine(0, "L = 6");
-  await page.keyboard.press("Backspace");
-  await h.type("8", 160);
-  await h.status("Previewed");
-  await page.waitForTimeout(1400);
-  await h.caption("Ctrl S saves and renders the real PDF", 2000);
-  await page.waitForTimeout(500);
-  await page.keyboard.press("Control+s");
+  await page.waitForTimeout(300);
   await h.status("Rendered");
-  await page.waitForTimeout(1600);
+  await page.waitForFunction(() => !document.querySelector(".dot.on"), null, { timeout: 15000 });
+  await h.caption("Saved and rendered", 1800);
+  await page.waitForTimeout(1800);
+  await page.keyboard.press("Control+0");
+  await page.waitForTimeout(300);
+  for (let i = 0; i < 4 && (await page.textContent(".tabs button.on")) !== "YAML"; i++) { await page.keyboard.press("Control+0"); await page.waitForTimeout(350); }
+  await h.caption("The file keeps its comments", 2600);
+  await page.waitForTimeout(2800);
 });
 
-// 2. Errors on the block: the second _hc fails; its card is marked, the old pages stay.
+// 2. Inline Markdown shown as written.
+await clip("markdown", async (page, h) => {
+  const para = page.locator(".bn-block-content[data-content-type=paragraph]").first();
+  await h.moveTo(para, 0.98);
+  await para.click();
+  await page.keyboard.press("End");
+  await h.caption("Markdown stays visible as you type", 2000);
+  await h.type(" It is a **W310x39** in *Grade 350W* steel", 75);
+  await page.waitForTimeout(900);
+  await h.caption("Ctrl I wraps the selection in *", 2000);
+  await h.type(" with ", 75);
+  await h.type("lateral support", 75);
+  for (let i = 0; i < "lateral support".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+i");
+  await page.keyboard.press("End");
+  await h.type(".", 75);
+  await h.status("Rendered");
+  await page.waitForTimeout(600);
+  await h.caption("Saved exactly as shown, styled in the PDF", 2400);
+  await page.waitForTimeout(2600);
+});
+
+// 3. Errors on the block: the second _hc fails; its card is marked, the old pages stay.
 await clip("errors", async (page, h) => {
   await h.codeLine(1, "M_r = phi * 75");
   await page.keyboard.press("Enter");
@@ -156,15 +180,15 @@ await clip("errors", async (page, h) => {
   await h.codeLine(1, "ratio = M / M_rr");
   await page.keyboard.press("Backspace");
   await page.waitForFunction(() => !document.querySelector(".ym-card.ym-failed"), null, { timeout: 30000 });
-  await h.status("Previewed");
-  await h.caption("Fixed: the mark clears and the preview catches up", 2200);
+  await h.status("Rendered");
+  await h.caption("Fixed: the mark clears and the PDF catches up", 2200);
   await page.waitForTimeout(2200);
 });
 
-// 3. The project sidebar: statuses, Build with progress, + New.
+// 4. The project sidebar: statuses, Build with progress, + New.
 await clip("project", async (page, h) => {
   await h.moveTo(page.locator(".project header"));
-  await h.caption("The project's documents, with what needs building", 2400);
+  await h.caption("The project's documents, with what needs building (Ctrl B)", 2400);
   await page.waitForTimeout(2400);
   const build = page.locator(".pj-actions button", { hasText: "Build" }).first();
   await h.moveTo(build);
