@@ -696,6 +696,48 @@ export function App({ host }: { host: Host }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [save, renderPdf]);
+  // Tab on a bullet with sub-bullets moves only that line in: its sub-bullets stay at
+  // their depth (BlockNote would take them along, one level deeper). One undo step.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (!target.closest?.(".bn-editor") || target.closest(".ym-card")) return;
+      const pos = editor.getTextCursorPosition();
+      const block = pos.block;
+      if (!/ListItem$/.test(block.type) || !block.children.length || !pos.prevBlock || !editor.canNestBlock()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const kids = block.children;
+      editor.transact(() => {
+        editor.removeBlocks(kids.map((k) => k.id));
+        editor.nestBlock();
+        editor.insertBlocks(kids as any, block.id, "after");
+      });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [editor]);
+
+  // A block (such as _hc) placed inside a list would be saved as list text: it moves
+  // out, to just after the list item it was put under, and keeps the cursor.
+  const liftOutOfLists = useCallback(() => {
+    const moves: { block: any; after: string }[] = [];
+    for (const top of editor.document) {
+      if (!/ListItem$/.test(top.type)) continue;
+      const visit = (bs: any[]) => bs.forEach((b) => (b.type === "ym" ? moves.push({ block: b, after: top.id }) : visit(b.children ?? [])));
+      visit(top.children);
+    }
+    if (!moves.length) return;
+    editor.transact(() => {
+      for (const m of moves.reverse()) {
+        editor.removeBlocks([m.block.id]);
+        editor.insertBlocks([m.block], m.after, "after");
+      }
+    });
+    focusMainSoon(moves[moves.length - 1].block.id);
+  }, [editor]);
+
   // Focus keys. Ctrl B shows or hides the project pane; Ctrl 8 goes to it. Ctrl 0 goes
   // to the side pane, and again cycles its tabs; Ctrl 9 returns to the editor where
   // the cursor was. Captured first, so BlockNote's Ctrl B (bold) never sees it.
@@ -814,7 +856,7 @@ export function App({ host }: { host: Host }) {
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
           <BlockNoteView editor={editor} slashMenu={false} theme="light"
-            onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); }}
+            onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); }}
             onSelectionChange={() => {
               const b = editor.getTextCursorPosition().block;
               setCursorId(b.id);
