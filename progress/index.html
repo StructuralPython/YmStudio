@@ -111,38 +111,33 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 7: autosave, kept comments and visible Markdown, in v0.1.12</span>
+    <span class="status">Milestone 8: files and projects by keyboard, configuration with a schema, a Traceback tab (built, not yet released)</span>
     <h1 style="margin-top:14px">YmStudio: a block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. The PDF beside the editor follows your typing, and a project's documents sit in a sidebar.</p>
   </div>
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
     <div><b>54 ms</b><span>edit to saved and rendered PDF, once warm</span></div>
-    <div><b>157 / 157</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>184 / 184</b><span>tests, incl. every ymprint example</span></div>
     <div><b>4</b><span>data features: variables, grids, paste, raw YAML</span></div>
   </div>
 </div></section>
 
 <section class="band hero"><div class="wrap clips">
   <div class="clip">
-    <video src="media/autosave.webm" poster="media/autosave.jpg" autoplay muted loop playsinline controls aria-label="Changing w in an _hc block: a moment later the document is saved and rendered; the YAML tab shows the file's comments still in place"></video>
-    <div><span class="step">1 · Autosave</span><h3>No Save button, and the comments stay</h3>
-      <p>A moment after you stop typing the document is saved and, with <b>Live</b> on, rendered: "Rendered in 54 ms". Switching documents or closing saves first, so nothing asks about unsaved changes. The YAML tab shows the file's own comments still in place: only what changed is rewritten.</p></div>
+    <video src="media/files.webm" poster="media/files.jpg" autoplay muted loop playsinline controls aria-label="With nothing open, the start page; Ctrl N makes Untitled-1 and a heading and line are typed; Ctrl S asks where to save it; Ctrl K Ctrl O opens the folder as a project and its documents are listed, chosen with the arrow keys; Ctrl P finds footing.yml by name; Ctrl Shift P lists the commands with their keys"></video>
+    <div><span class="step">1 · Files and projects</span><h3>New, Open and Open Project, without the mouse</h3>
+      <p>With nothing open there's a start page. <kbd>Ctrl N</kbd> starts an untitled document that autosaves and renders like any other; <kbd>Ctrl S</kbd> then asks where it goes, and its images go along. <kbd>Ctrl K</kbd> <kbd>Ctrl O</kbd> opens any folder as a project, even one that isn't a ymprint project yet (<b>Make it a project</b> does <code>ymproj init</code>). <kbd>Ctrl P</kbd> finds a document by name and <kbd>Ctrl Shift P</kbd> lists every command with its keys.</p></div>
   </div>
   <div class="clip">
-    <video src="media/markdown.webm" poster="media/markdown.jpg" autoplay muted loop playsinline controls aria-label="Typing **W310x39** and *Grade 350W*: the stars stay visible, dimmed, around bold and italic text; Ctrl I wraps a selection in stars; the PDF shows the styling"></video>
-    <div><span class="step">2 · Markdown as written</span><h3>The markers stay on screen</h3>
-      <p>Type <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code> or a link and the markers stay, dimmed, around text styled in place. What you see is what is saved. <kbd>Ctrl I</kbd> wraps the selection in <code>*</code>, and formatted text pasted from Word arrives as Markdown.</p></div>
+    <video src="media/config.webm" poster="media/config.jpg" autoplay muted loop playsinline controls aria-label="In the Front matter tab, Ctrl Space lists _doc, _style and the other keys; after _doc its settings landscape and page-size are offered; typing landscpe is underlined with 'Did you mean landscape?'; Config in the project pane opens the project file, where _add documents offers name, data, template and notes, and nmae is flagged"></video>
+    <div><span class="step">2 · Configuration</span><h3>Front matter and project files, with a schema</h3>
+      <p>The <b>Front matter</b> tab is now a YAML editor that offers keys and values as you type, from the installed ymprint's own settings. ymprint silently ignores a setting it doesn't know, so a typo like <code>landscpe</code> did nothing; now it's underlined with the nearest real setting. <b>Config</b> in the project pane opens the <code>*.ymprint.yml</code> the same way, with <code>_data</code>, <code>_build</code>, <code>_add</code> and <code>_render</code>.</p></div>
   </div>
   <div class="clip">
-    <video src="media/errors.webm" poster="media/errors.jpg" autoplay muted loop playsinline controls aria-label="A NameError in the second _hc block: that card gets a red outline and the error, the PDF keeps its last good pages dimmed, and fixing the line clears the mark"></video>
-    <div><span class="step">3 · Errors on the block</span><h3>The block that failed is marked</h3>
-      <p>When a render fails, the card that caused it gets a red outline and ymprint's short message, even when several blocks share a key: ymprint now says it was the second <code>_hc</code>. The PDF tab keeps the last good pages, dimmed, under the full traceback. Fix the line and the mark clears.</p></div>
-  </div>
-  <div class="clip">
-    <video src="media/project.webm" poster="media/project.jpg" autoplay muted loop playsinline controls aria-label="The project sidebar lists overview, beam and column as stale; Build turns them to built in 0.4 s; + New adds 2-design/slab and opens it"></video>
-    <div><span class="step">4 · Projects</span><h3>A sidebar for the whole project</h3>
-      <p>Open a document inside a ymprint project and its documents are listed by folder, each marked stale or built. <b>Build</b> and <b>All</b> run <code>ym build</code>, updating each file as it finishes. <b>+ New</b> adds a document the way <code>ymproj add</code> or <code>des add</code> does, with the project's naming rules, and opens it. <kbd>Ctrl B</kbd> shows or hides the pane.</p></div>
+    <video src="media/traceback.webm" poster="media/traceback.jpg" autoplay muted loop playsinline controls aria-label="A NameError typed into an _hc block: the card shows the short error, the PDF keeps its last good pages with a one-line note, the Traceback tab gets a count; opening it shows the full traceback, Go to the block returns to the card, and removing the mistake clears it"></video>
+    <div><span class="step">3 · Traceback tab</span><h3>Errors stay on the block</h3>
+      <p>A failed render no longer puts its traceback over the PDF. The block shows what went wrong, and the PDF keeps its last good pages under a one-line note. The full traceback goes to a new <b>Traceback</b> tab beside Front matter. It keeps every failed render of the document, newest first, counts repeats and links back to the block.</p></div>
   </div>
 </div></section>
 
@@ -158,10 +153,12 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
         <tr><td><code>_ul</code>, <code>_ol</code></td><td>Bullet and numbered lists, nested lists included</td></tr>
         <tr><td><code>_img</code>, <code>_hc</code>, <code>_info</code>, …</td><td>A block card with a form generated from the schema</td></tr>
         <tr><td><code>_vars</code></td><td>The Variables tab: a name and value table, docked or in its own window</td></tr>
-        <tr><td><code>_doc</code>, <code>_style</code>, <code>_data</code>…</td><td>The front matter tab, kept as YAML</td></tr>
+        <tr><td><code>_doc</code>, <code>_style</code>, <code>_data</code>…</td><td>The Front matter tab: YAML with completion and checks from the schema</td></tr>
+        <tr><td>A project's <code>*.ymprint.yml</code></td><td>The same editor, full width, with <code>_build</code>, <code>_add</code> and <code>_render</code></td></tr>
         <tr><td>A list of records (<code>_table</code> data)</td><td>A spreadsheet grid, or a <code>$var</code> with its rows previewed</td></tr>
         <tr><td>The whole file</td><td>The YAML tab, now editable: valid edits update the blocks</td></tr>
-        <tr><td>Anything else (<code>_include</code>, unknown keys)</td><td>A raw YAML card, so nothing is lost</td></tr>
+        <tr><td><code>_include</code></td><td>A raw YAML card; a form built from the partial is prototyped on a branch</td></tr>
+        <tr><td>Anything else (unknown keys)</td><td>A raw YAML card, so nothing is lost</td></tr>
       </tbody>
     </table></div>
   </div>
@@ -314,6 +311,23 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
 <section class="band" style="padding-top:0"><div class="wrap">
   <h2>Log</h2>
   <div class="log">
+    <div class="set"><h3>Set 7 · Files, configuration, includes</h3><span>New and Open by keyboard, schemas for front matter and project files, a Traceback tab, include discovery</span></div>
+
+    <div class="entry"><div class="when">Dec 13<span>branch, unreleased</span></div><div>
+      <p><b>Files and projects, the VS Code way.</b> New File, Open File, Open Project (a folder) and New Project, all on keys, plus a start page when nothing is open. An untitled document lives in the app's data folder until Save As gives it a place. Save As copies the <code>_graphics/</code> images the document uses, and an untitled document left empty is dropped. A folder that isn't a project lists its documents with <b>+ New</b> and <b>Make it a project</b>. A real project's pane also lists the documents its build doesn't make. A render that finishes after you've moved to another document no longer lands on it.</p>
+      <p><b>Configuration with a schema.</b> <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> come from ymprint's own schema. <code>_vars</code>, <code>_data</code> (both forms), <code>_export</code>, <code>_build</code>, <code>_add</code> and <code>_render</code> are written from ymprint's guides, since ymprint checks them in code. The checks raise no false alarms on the 47 config examples in ymprint's guides and bundled files, and they accept both <code>page-size</code> and <code>page_size</code>, as ymprint does.</p>
+      <p><b>Traceback tab</b>, as asked: errors on the block, tracebacks in their own tab, the PDF left alone.</p>
+      <p><b>Include discovery: explored, with a prototype.</b> Reading a partial, without running it, gives:</p>
+      <ul>
+        <li>its parameters and their defaults;</li>
+        <li>notes taken from the comments beside each <code>_vars</code> key;</li>
+        <li>the names its code and text need but never declare;</li>
+        <li>what it creates, and so what a namespace gives;</li>
+        <li>its description, from the comment at the top.</li>
+      </ul>
+      <p>The prototype turns an <code>_include</code> block into a form built from that. The findings and a clip are on their own page, sent separately.</p>
+    </div></div>
+
     <div class="set"><h3>Set 6 · Your TODO list</h3><span>keep comments, autosave, Markdown as written, focus keys, lists, notices</span></div>
 
     <div class="entry"><div class="when">Dec 13<span>v0.1.12</span></div><div>
@@ -337,7 +351,7 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
       <p class="muted">Windows CI: 1,138 ms for the first render, then 32 and 31 ms.</p>
     </div></div>
 
-    <p class="muted" style="margin:14px 0 0">The clips from sets 1 to 5 have been taken off this page to keep it small; earlier versions of the page still have them.</p>
+    <p class="muted" style="margin:14px 0 0">The clips from sets 1 to 6 have been taken off this page to keep it small; earlier versions of the page still have them.</p>
 
     <div class="set"><h3>Set 4 · Keyboard-first blocks</h3><span>three concepts for review, and a fix from the AppImage</span></div>
 
