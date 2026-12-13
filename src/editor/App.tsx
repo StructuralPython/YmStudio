@@ -26,6 +26,9 @@ import { getEnv, setEnv, useEnv } from "./store";
 import { Inspector } from "./vars/Inspector";
 import { VarHover } from "./vars/VarHover";
 import { VarsEditor } from "./vars/VarsEditor";
+import { ConfigEditor } from "./ConfigEditor";
+import { TracebackPanel, addTrace, errorPlace, type TraceEntry } from "./TracebackPanel";
+import { frontMatterSchema, isProjectConfig, projectConfigSchema } from "../core/frontSchema";
 import { classifyPaste, type PasteChoice } from "../core/paste";
 import { PasteToast, readClipboard, type PasteState } from "./paste/smartPaste";
 import { blockDiff, yamlProblems, type Problem } from "../core/sync";
@@ -61,7 +64,7 @@ function toEditor(blocks: EditorBlock[]): PartialBlock<any, any, any>[] {
 
 /**
  * ymprint's account of a failed block, short enough for the block's card: up to
- * the traceback, plus its last line (the exception). The PDF tab has all of it.
+ * the traceback, plus its last line (the exception). The Traceback tab has all of it.
  */
 export function briefError(log: string): string {
   const lines = log.trimEnd().split("\n");
@@ -182,13 +185,26 @@ export function App({ host }: { host: Host }) {
   const [docPath, setDocPath] = useState<string | null>(null);
   const [info, setInfo] = useState<SchemaInfo | null>(null);
   const [schemaFrom, setSchemaFrom] = useState("");
+  /** ymprint's document schema as `ym schema` gives it, for the front matter and config schemas. */
+  const [rawSchema, setRawSchema] = useState<any>(null);
+  const frontSchema = useMemo(() => frontMatterSchema(rawSchema ?? {}), [rawSchema]);
+  const configSchema = useMemo(() => projectConfigSchema(rawSchema ?? {}), [rawSchema]);
+  /** The text of an open project config (`*.ymprint.yml`), edited as YAML; null for a document. */
+  const [configText, setConfigText] = useState<string | null>(null);
+  const configRef = useRef<string | null>(null);
   const [doc, setDoc] = useState<Omit<EditorDoc, "blocks"> | null>(null);
   const [yaml, setYaml] = useState("");
   const [savedYaml, setSavedYaml] = useState("");
   const savedRef = useRef(savedYaml);
   savedRef.current = savedYaml;
   const [status, setStatus] = useState("Opening…");
-  const [panel, setPanel] = useState<"yaml" | "pdf" | "vars" | "block" | "settings">("yaml");
+  const [panel, setPanel] = useState<"yaml" | "pdf" | "vars" | "block" | "settings" | "traceback">("yaml");
+  /** Failed renders of this document, newest first (the Traceback tab), and how many came since it was looked at. */
+  const [traces, setTraces] = useState<TraceEntry[]>([]);
+  const [tracesUnseen, setTracesUnseen] = useState(0);
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
+  useEffect(() => { if (panel === "traceback") setTracesUnseen(0); }, [panel]);
   const { blockUi } = useEnvStore();
   const { vars } = useEnv();
   const [varsBusy, setVarsBusy] = useState(false);
@@ -325,6 +341,24 @@ export function App({ host }: { host: Host }) {
       setStatus("Opening…");
       const [{ text, path: abs, untitled: isNew }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
       setUntitled(!!isNew);
+      setRawSchema(sch.schema);
+      if (isProjectConfig(abs)) {
+        // A project config is configuration, not a document: edited as YAML against its schema.
+        configRef.current = text;
+        setConfigText(text);
+        setSchemaFrom(sch.from);
+        setDocPath(abs);
+        setEnv({ host, docPath: abs, vars: null, blockError: null });
+        baseText.current = text;
+        setSavedYaml(text);
+        setYaml(text);
+        setRender(null);
+        setLastGood(null);
+        setStatus("Project config: keys and values are offered as you type");
+        return;
+      }
+      configRef.current = null;
+      setConfigText(null);
       const si = readSchema(sch.schema);
       const parsed = parseYmDocument(text, si);
       setInfo(si);
@@ -343,6 +377,8 @@ export function App({ host }: { host: Host }) {
       setEnv({ vars: null, blockError: null });
       setRender(null);
       setLastGood(null);
+      setTraces([]);
+      setTracesUnseen(0);
       scheduleInspect(0);
       // Live: show the PDF straight away (and learn whether unsaved text can be previewed).
       // A new, empty document has nothing to render yet.
@@ -365,6 +401,7 @@ export function App({ host }: { host: Host }) {
   }, [host, load]);
 
   const current = useCallback(() => {
+    if (configRef.current !== null) return configRef.current;
     if (!doc) return "";
     return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) }, { lineWidth, original: baseText.current });
   }, [doc, editor, lineWidth]);
@@ -598,14 +635,18 @@ export function App({ host }: { host: Host }) {
 
   const markFailedBlock = useCallback((r: RenderResult) => {
     const at = r.error;
-    if (r.ok || !at?.block || !at.occurrence || at.include_chain?.length || !doc) return setEnv({ blockError: null });
+    if (r.ok || !at?.block || !at.occurrence || at.include_chain?.length || !doc) {
+      setEnv({ blockError: null });
+      return null;
+    }
     const id = locateBlock({ ...doc, blocks: fromEditor(editor.document) }, at.block, at.occurrence);
     setEnv({ blockError: id ? { id, message: briefError(r.log) } : null });
+    return id;
   }, [doc, editor]);
 
   const runRender = useCallback(async (mode: RenderMode) => {
     const d = getEnv().docPath;
-    if (!d) return;
+    if (!d || configRef.current !== null) return;
     if (renderBusy.current) {
       // One render at a time; the latest request wins, and a save beats a preview.
       if (renderQueued.current !== "save") renderQueued.current = mode;
@@ -631,7 +672,12 @@ export function App({ host }: { host: Host }) {
         setLastGood(r);
       }
       setRender(r);
-      markFailedBlock(r);
+      const failedId = markFailedBlock(r);
+      if (!r.ok) {
+        // The block shows the short message; the whole traceback goes to the Traceback tab.
+        setTraces((list) => addTrace(list, { at: new Date(), log: r.log, brief: briefError(r.log), where: errorPlace(r.error), blockId: failedId }));
+        setTracesUnseen((n) => (panelRef.current === "traceback" ? 0 : n + 1));
+      }
       const took = r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`;
       setStatus(r.ok ? `${mode === "text" ? "Previewed" : "Rendered"} in ${took}` : "Render failed");
     } catch (e: any) {
@@ -660,7 +706,7 @@ export function App({ host }: { host: Host }) {
     clearTimeout(saveTimer.current);
     if (!edited.current || !getEnv().docPath) return;
     if (currentRef.current() === savedRef.current) { edited.current = false; return; }
-    if (liveRef.current) await runRenderRef.current("save");
+    if (liveRef.current && configRef.current === null) await runRenderRef.current("save");
     else await save();
   }, [save]);
   flushSaveRef.current = flushSave;
@@ -779,7 +825,7 @@ export function App({ host }: { host: Host }) {
   // Focus keys. Ctrl B shows or hides the project pane; Ctrl 8 goes to it. Ctrl 0 goes
   // to the side pane, and again cycles its tabs; Ctrl 9 returns to the editor where
   // the cursor was. Captured first, so BlockNote's Ctrl B (bold) never sees it.
-  const sidePanels = (["yaml", "pdf", "vars", ...(blockUi === "inspector" ? ["block" as const] : []), "settings"] as const);
+  const sidePanels = (["yaml", "pdf", "vars", ...(blockUi === "inspector" ? ["block" as const] : []), "settings", "traceback"] as const);
   const focusKeys = useRef({ showProject, panel, sidePanels: sidePanels as readonly string[] });
   focusKeys.current = { showProject, panel, sidePanels };
   const lastInEditor = useRef<HTMLElement | null>(null);
@@ -789,7 +835,7 @@ export function App({ host }: { host: Host }) {
     page?.addEventListener("focusin", remember);
     const after = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
     const focusPanel = (p: string) => after(() => {
-      const sel = { yaml: ".side .cm-content", pdf: ".side .pages", vars: ".vars-panel input", block: ".block-panel input, .block-panel", settings: ".front textarea" }[p];
+      const sel = { yaml: ".side .cm-content", pdf: ".side .pages", vars: ".vars-panel input", block: ".block-panel input, .block-panel", settings: ".front .cm-content", traceback: ".traceback-panel summary" }[p];
       const el = (sel ? document.querySelector<HTMLElement>(sel) : null) ?? document.querySelector<HTMLElement>(".side .tabs button.on");
       el?.focus();
     });
@@ -891,7 +937,7 @@ export function App({ host }: { host: Host }) {
       if (!getEnv().docPath) return;
       if (untitledRef.current) return saveAs();
       // Saving is automatic; Ctrl S saves (and with Live, renders) now.
-      if (liveRef.current) await runRenderRef.current("save");
+      if (liveRef.current && configRef.current === null) await runRenderRef.current("save");
       else await save();
     } },
     { id: "save-as", label: "Save As…", keys: "Ctrl Shift S", run: saveAs },
@@ -1002,7 +1048,7 @@ export function App({ host }: { host: Host }) {
           </button>
         </div>
       </header>
-      <main className={showProject ? "split with-project" : "split"}>
+      <main className={`${showProject ? "split with-project" : "split"}${configText !== null ? " config-mode" : ""}`}>
         {showProject && (
           <ProjectPanel host={host} docPath={docPath} folder={projectFolder} onOpen={(p) => load(p)}
             refreshKey={projectTick} focusRequest={focusPane} onClose={() => toggleProject(false)} />
@@ -1010,8 +1056,16 @@ export function App({ host }: { host: Host }) {
         <section className="page" ref={wrap}>
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
+          {configText !== null && (
+            <div className="config-page">
+              <h2>Project config</h2>
+              <p className="hint">Its <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> are the house style of every document under this folder; <code>_data</code>, <code>_build</code>, <code>_add</code> and <code>_render</code> say what the project holds and how <code>ym build</code> makes it.</p>
+              <ConfigEditor key={docPath ?? ""} value={configText} schema={configSchema} label="Project config"
+                onChange={(t) => { configRef.current = t; setConfigText(t); setYaml(t); scheduleSave(); }} />
+            </div>
+          )}
           {!docPath && <Welcome recent={recentDocs} onCommand={runCommand} onOpen={(p) => load(p).catch(fail)} />}
-          <BlockNoteView editor={editor} slashMenu={false} theme="light"
+          <BlockNoteView editor={editor} slashMenu={false} theme="light" className={configText !== null ? "hidden-editor" : undefined}
             onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); }}
             onSelectionChange={() => {
               const b = editor.getTextCursorPosition().block;
@@ -1024,9 +1078,10 @@ export function App({ host }: { host: Host }) {
         </section>
         <aside className="side">
           <nav className="tabs">
-            {(["yaml", "pdf", "vars", ...(blockUi === "inspector" ? ["block" as const] : []), "settings"] as const).map((p) => (
+            {sidePanels.map((p) => (
               <button key={p} className={panel === p ? "on" : ""} onClick={() => setPanel(p)}>
-                {{ yaml: "YAML", pdf: "PDF", vars: "Variables", block: "Block", settings: "Front matter" }[p]}
+                {{ yaml: "YAML", pdf: "PDF", vars: "Variables", block: "Block", settings: "Front matter", traceback: "Traceback" }[p]}
+                {p === "traceback" && panel !== "traceback" && tracesUnseen > 0 && <span className="tab-badge" aria-label={`${tracesUnseen} new`}>{tracesUnseen}</span>}
               </button>
             ))}
             {panel === "yaml" && (
@@ -1050,7 +1105,11 @@ export function App({ host }: { host: Host }) {
               <pre className="yaml-text" data-testid="yaml" aria-hidden>{yaml}</pre>
             </div>
           )}
-          {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} />}
+          {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} onTraceback={() => setPanel("traceback")} />}
+          {panel === "traceback" && (
+            <TracebackPanel entries={traces} onClear={() => { setTraces([]); setTracesUnseen(0); }}
+              onGoTo={(id) => focusMain(id)} />
+          )}
           {panel === "block" && (
             <div className="block-panel" ref={inspectorRef}>
               <BlockInspector
@@ -1074,9 +1133,8 @@ export function App({ host }: { host: Host }) {
           )}
           {panel === "settings" && doc && (
             <div className="front">
-              <p>Front matter (<code>_doc</code>, <code>_vars</code>, <code>_style</code>…) is kept as YAML. Schema: <code>{schemaFrom}</code></p>
-              <textarea className="mono" value={doc.front} rows={18}
-                onChange={(e) => applyFront(e.target.value)} />
+              <p>This document's own configuration: <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> override the project's, beside its <code>_vars</code>, <code>_data</code> and <code>_export</code>. Schema: <code>{schemaFrom}</code></p>
+              <ConfigEditor key={docPath ?? ""} value={doc.front} schema={frontSchema} label="Front matter" onChange={applyFront} />
             </div>
           )}
         </aside>
@@ -1090,15 +1148,22 @@ export function App({ host }: { host: Host }) {
 }
 
 /**
- * The PDF tab. A failed render shows its error above the last good pages (dimmed),
+ * The PDF tab. After a failed render it keeps the last good pages (dimmed), with a
+ * quiet note: the error is on its block, and its traceback in the Traceback tab,
  * so a half-typed block doesn't blank the preview.
  */
-function PdfPanel({ render, lastGood, rendering }: { render: RenderResult | null; lastGood: RenderResult | null; rendering: boolean }) {
+function PdfPanel({ render, lastGood, rendering, onTraceback }: { render: RenderResult | null; lastGood: RenderResult | null; rendering: boolean; onTraceback: () => void }) {
   if (!render) return <p className="hint">{rendering ? "Rendering…" : "Render the PDF to preview it here."}</p>;
   const shown = render.ok ? render : lastGood;
   return (
     <div className="pdf-panel">
-      {!render.ok && <pre className="pdf-error" role="alert">{render.log}</pre>}
+      {/* An error is the block's to show; here, only a quiet note that these pages are older. */}
+      {!render.ok && (
+        <p className="pdf-note" role="status">
+          {shown ? "Showing the last good render: the latest stopped at an error." : "Nothing to show yet: the render stopped at an error."}{" "}
+          <button className="link" onClick={onTraceback}>Traceback</button>
+        </p>
+      )}
       {shown && (
         <div className={["pages", rendering ? "busy" : "", render.ok ? "" : "stale"].join(" ").trim()} tabIndex={0} aria-label="PDF pages">
           {shown.pageUrls?.length

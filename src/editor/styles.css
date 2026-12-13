@@ -359,3 +359,39 @@ kbd { font-size: 11px; opacity: .7; }
 .quick .q-none { color: var(--mute); cursor: default; }
 .project .pj-file:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .project .pj-others { margin: 14px 10px 2px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+
+/* Configuration: front matter and project config files */
+.hidden-editor { display: none; }
+.config-page { padding: 18px 24px; }
+.config-page h2 { margin: 0 0 4px; font-size: 18px; }
+.config-page .hint { padding: 0 0 12px; }
+.config-editor { display: flex; flex-direction: column; gap: 8px; }
+.front .config-editor { margin: 0 18px 18px; }
+.config-editor .cfg-code { border: 1px solid var(--line, #ddd); border-radius: 6px; min-height: 160px; }
+.config-editor .cfg-code .cm-editor { min-height: 160px; font: 13px/1.5 "JetBrains Mono", ui-monospace, monospace; }
+.cfg-problems { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.cfg-problems button { all: unset; cursor: pointer; display: block; padding: 3px 6px; border-radius: 4px; color: #8a4b00; }
+.cfg-problems button:hover, .cfg-problems button:focus-visible { background: #fff4e0; outline: 1px solid #f0c27a; }
+.cfg-line { color: var(--mute); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.cfg-ok { color: var(--mute); font-size: 13px; margin: 0; }
+.cfg-ok code { font-size: 12px; }
+.split.config-mode > aside.side { display: none; }
+.split.config-mode { grid-template-columns: minmax(0, 1fr); }
+.split.config-mode.with-project:has(> nav.project) { grid-template-columns: auto minmax(0, 1fr); }
+.config-page { max-width: 900px; }
+
+/* Traceback tab: errors kept out of the PDF preview */
+.pdf-note { margin: 0 0 8px; padding: 4px 2px; color: var(--mute); font-size: 12.5px; }
+.pdf-note .link { all: unset; cursor: pointer; color: inherit; text-decoration: underline; }
+.pdf-note .link:focus-visible { outline: 2px solid #9ad; border-radius: 3px; }
+.tab-badge { display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #c0392b; color: white; font-size: 11px; line-height: 16px; text-align: center; }
+.traceback-panel { padding: 10px 14px; overflow: auto; height: 100%; box-sizing: border-box; }
+.tb-head { display: flex; justify-content: space-between; align-items: center; color: var(--mute); font-size: 13px; margin-bottom: 8px; }
+.tb-entry { border: 1px solid var(--line, #e3e3e3); border-radius: 6px; margin-bottom: 8px; background: white; }
+.tb-entry summary { cursor: pointer; padding: 6px 10px; display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.tb-entry summary time { color: var(--mute); font-variant-numeric: tabular-nums; }
+.tb-where { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; background: #f1f3f5; padding: 0 5px; border-radius: 4px; }
+.tb-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a1c14; }
+.tb-count { color: var(--mute); }
+.tb-go { margin: 0 10px 6px; }
+.tb-entry pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--line, #eee); font: 12px/1.45 "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; max-height: 60vh; overflow: auto; }

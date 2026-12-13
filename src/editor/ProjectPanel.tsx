@@ -239,6 +239,7 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
         </button>
         <button onClick={() => build(true)} disabled={building} title="ym build --all: rebuild everything"><u>A</u>ll</button>
         <button onClick={() => setAdding((a) => !a)} title="Add a document to the project, as ymproj add">+ <u>N</u>ew</button>
+        <button onClick={() => onOpen(project.config)} title="Edit the project config: house style, data sources, build">Config</button>
         <button onClick={refresh} title="Read the project again">↻</button>
       </div>
       {adding && (

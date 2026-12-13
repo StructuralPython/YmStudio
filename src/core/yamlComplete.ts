@@ -192,7 +192,7 @@ function siblingKeys(lines: string[], lineNo: number, col: number): Set<string> 
  * What fits at `offset` in `text`, a YAML value whose schema is `root`.
  * Null when nothing does (inside a block scalar, a comment, a flow value…).
  */
-export function complete(text: string, offset: number, root: Json, defs: Json = {}, unit = "    "): CompletionResult | null {
+export function complete(text: string, offset: number, root: Json, defs: Json = {}, unit = "    ", underscored = false): CompletionResult | null {
   const before = text.slice(0, offset);
   const lineStart = before.lastIndexOf("\n") + 1;
   const lineNo = before.slice(0, lineStart).split("\n").length - 1;
@@ -229,7 +229,7 @@ export function complete(text: string, offset: number, root: Json, defs: Json = 
     const options: Suggestion[] = [];
     for (const b of here.flatMap((s) => branches(s, defs))) {
       for (const [key, value] of Object.entries<Json>(b.properties ?? {})) {
-        if (seen.has(key) || taken.has(key) || value?.deprecated || key.startsWith("_")) continue;
+        if (seen.has(key) || taken.has(key) || value?.deprecated || (key.startsWith("_") && !underscored)) continue;
         // An alias ("Another name for node_labels") only doubles the list.
         if (/^another name for /i.test(String(value?.description ?? ""))) continue;
         seen.add(key);

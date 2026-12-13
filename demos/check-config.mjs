@@ -1,0 +1,43 @@
+// Checks front matter and project config editing in the running dev app:
+//   node demos/check-config.mjs <document in a project> <shots dir>
+import { chromium } from "@playwright/test";
+const [doc, shots] = process.argv.slice(2);
+const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 860 } });
+p.on("pageerror", (e) => console.log("pageerror:", e.message));
+const ok = (c, m) => console.log(c ? "PASS" : "FAIL", m);
+await p.addInitScript(() => { localStorage.setItem("ym.project", "1"); localStorage.setItem("ym.live", "0"); });
+await p.goto("http://127.0.0.1:5173/?doc=" + encodeURIComponent(doc)); await p.waitForSelector(".ym-card");
+await p.click(".side .tabs button:has-text('Front matter')");
+const cm = p.locator(".front .cm-content");
+await cm.click(); await p.keyboard.press("Control+End"); await p.keyboard.press("Enter");
+await p.keyboard.press("Control+Space"); await p.waitForSelector(".cm-tooltip-autocomplete");
+const opts = await p.$$eval(".cm-tooltip-autocomplete li", (ls) => ls.map((l) => l.textContent));
+ok(opts.some((o) => o.startsWith("_doc")) && opts.some((o) => o.startsWith("_style")), "Ctrl Space at the top offers _doc, _style: " + opts.join(" | ").slice(0, 120));
+await p.keyboard.type("_do"); await p.waitForTimeout(300); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+const inner = await p.$$eval(".cm-tooltip-autocomplete li", (ls) => ls.map((l) => l.textContent));
+ok(inner.some((o) => o.startsWith("landscape")), "after _doc its settings are offered: " + inner.join(" | ").slice(0, 120));
+await p.keyboard.press("Escape");
+await p.keyboard.type("landscpe: true"); await p.waitForTimeout(900);
+const probs = await p.$$eval(".front .cfg-problems li", (ls) => ls.map((l) => l.textContent));
+ok(probs.some((t) => t.includes("Did you mean `landscape`")), "a misspelt setting is flagged: " + probs.join(" / "));
+await p.screenshot({ path: shots + "/front.png" });
+await p.keyboard.press("Home"); await p.keyboard.press("Shift+End"); await p.keyboard.type("landscape: true"); await p.waitForTimeout(900);
+ok((await p.$$(".front .cfg-problems li")).length === 0, "fixed: no problems");
+await p.waitForTimeout(2500);
+// The project config
+await p.click("#project-pane button:has-text('Config')"); await p.waitForSelector(".config-page .cm-content");
+ok(await p.isVisible(".config-page") && !(await p.isVisible(".bn-editor")), "Config opens the project config as YAML");
+const c2 = p.locator(".config-page .cm-content");
+await c2.click(); await p.keyboard.press("Control+End"); await p.keyboard.press("Enter");
+await p.keyboard.type("_ad"); await p.waitForTimeout(400);
+await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+const add = await p.$$eval(".cm-tooltip-autocomplete li", (ls) => ls.map((l) => l.textContent));
+ok(add.some((o) => o.startsWith("documents")), "_add offers documents: " + add.join(" | "));
+await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+const rules = await p.$$eval(".cm-tooltip-autocomplete li", (ls) => ls.map((l) => l.textContent));
+ok(["name", "data", "template", "notes"].every((k) => rules.some((o) => o.startsWith(k))), "then its rules: " + rules.join(" | "));
+await p.keyboard.press("Escape"); await p.keyboard.type('name: "DN{n:02d}-{name}"');
+await p.waitForTimeout(2500);
+await p.screenshot({ path: shots + "/config.png" });
+console.log("status:", await p.textContent(".doc"));
+await b.close();
