@@ -395,3 +395,17 @@ kbd { font-size: 11px; opacity: .7; }
 .tb-count { color: var(--mute); }
 .tb-go { margin: 0 10px 6px; }
 .tb-entry pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--line, #eee); font: 12px/1.45 "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; max-height: 60vh; overflow: auto; }
+
+/* _include as a form */
+.inc { display: flex; flex-direction: column; gap: 4px; }
+.inc-about { margin: 2px 0 4px; color: var(--mute); font-size: 13px; }
+.inc-h { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; }
+.inc-param { grid-template-columns: 120px minmax(0, 1fr); }
+.inc-param > span { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13px; }
+.inc-note { grid-column: 2; color: var(--mute); font-size: 12px; margin-top: -2px; }
+.inc-missing > span, .inc-missing .inc-note { color: #a04b00; }
+.inc-missing input { border-color: #f0c27a; }
+.inc-extra .inc-note { color: #a04b00; }
+.inc-gives { margin: 4px 0 0; font-size: 13px; color: var(--mute); display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.inc-gives code { background: #eef6f1; color: #1d6b45; padding: 0 5px; border-radius: 4px; font-size: 12px; }
+.inc-raw summary { cursor: pointer; color: var(--mute); font-size: 12px; margin-top: 4px; }

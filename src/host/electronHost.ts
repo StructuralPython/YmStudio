@@ -21,6 +21,7 @@ export interface YmBridge {
   projectAdd(path: string): Promise<any>;
   projectBuild(path: string, all: boolean, onStep: (s: any) => void): Promise<any>;
   vars(doc: string, text: string): Promise<any>;
+  partial(doc: string, ref: string): Promise<any>;
   imageUrl(doc: string, url: string): Promise<{ source: string }>;
   settingsGet(): Promise<SettingsState>;
   settingsSet(s: { ymCommand?: string; ymPython?: string }): Promise<SettingsState>;
@@ -72,6 +73,7 @@ export function electronHost(b: YmBridge): Host {
     addToProject: (p) => b.projectAdd(p),
     buildProject: (p, onStep, all) => b.projectBuild(p, !!all, onStep),
     inspectVars: (d, t) => b.vars(d, t),
+    partialInfo: (d, r) => b.partial(d, r),
     saveImageFromUrl: (d, url) => b.imageUrl(d, url),
   };
 }

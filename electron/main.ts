@@ -252,6 +252,7 @@ handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
 );
 handle("image-url", (doc: string, url: string) => fsHost.saveImageFromUrl(doc, url));
 handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
+handle("partial", (doc: string, ref: string) => fsHost.partialInfo(doc, ref));
 const settingsState = async () => {
   const detected = await detect();
   if (detected.error) console.error(`Settings check: ${detected.error}`);

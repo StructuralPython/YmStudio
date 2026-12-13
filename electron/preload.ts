@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
     return invoke("project-build", path, all, token).finally(() => ipcRenderer.removeListener("ym:build-step", listener));
   },
   vars: (doc: string, text: string) => invoke("vars", doc, text),
+  partial: (doc: string, ref: string) => invoke("partial", doc, ref),
   imageUrl: (doc: string, url: string) => invoke("image-url", doc, url),
   settingsGet: () => invoke("settings-get"),
   settingsSet: (s: { ymCommand?: string; ymPython?: string }) => invoke("settings-set", s),
