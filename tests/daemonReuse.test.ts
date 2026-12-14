@@ -2,16 +2,22 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { daemonFeatures, projectInfo, stopWorkers } from "../host-node/fsHost";
+import { commandName, daemonFeatures, inspectVars, projectInfo, stopWorkers } from "../host-node/fsHost";
+import { LineWorker } from "../host-node/workers";
 
 // A stand-in `ym daemon` that logs each start (with its folder) and answers `project`.
 const FAKE = `
 const fs = require("fs"), readline = require("readline");
 fs.appendFileSync(process.env.YM_FAKE_LOG, process.cwd() + "\\n");
-console.log(JSON.stringify({ event: "ready", protocol: 1, features: ["text", "project", "add", "build", "remove", "rename"] }));
+const extra = (process.env.YM_FAKE_FEATURES || "").split(",").filter(Boolean);
+const start = () => console.log(JSON.stringify({ event: "ready", protocol: 1, app: "des", ymprint: "0.25.2",
+  features: ["text", "project", "add", "build", "remove", "rename", ...extra] }));
+setTimeout(start, Number(process.env.YM_FAKE_START_MS || 0));
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const r = JSON.parse(line);
-  console.log(JSON.stringify({ event: "project", id: r.id, root: process.env.YM_FAKE_ROOT, steps: [] }));
+  if (r.cmd === "inspect") console.log(JSON.stringify({ event: "inspected", id: r.id, vars: [{ name: "d", repr: "4", source: "_py" }], blocks: [], templates: {}, error: null, cwd: process.cwd() }));
+  else if (r.cmd === "hang") {}
+  else console.log(JSON.stringify({ event: "project", id: r.id, root: process.env.YM_FAKE_ROOT, steps: [] }));
 });
 `;
 
@@ -55,5 +61,62 @@ describe("one ym daemon for renders and the project pane", () => {
     await daemonFeatures(join(root, "job", "calcs"));
     await daemonFeatures(join(root, "job"));
     expect(starts()).toHaveLength(2);
+  });
+});
+
+describe("a daemon that serves any folder (ymprint 0.25.2+)", () => {
+  beforeEach(() => { process.env.YM_FAKE_FEATURES = "any_folder,inspect"; });
+
+  it("is kept when a render needs another folder", async () => {
+    await daemonFeatures(join(root, "job", "calcs"));
+    await daemonFeatures(join(root, "job"));
+    await daemonFeatures(join(root, "job", "calcs"));
+    expect(starts()).toHaveLength(1);
+  });
+
+  it("at launch, the pane's and the first render's are one", async () => {
+    process.env.YM_FAKE_START_MS = "300"; // still starting when the render asks
+    const [pane, render] = await Promise.all([projectInfo(join(root, "job")), daemonFeatures(join(root, "job", "calcs"))]);
+    expect(pane.root).toBe(join(root, "job"));
+    expect(render).not.toBeNull();
+    expect(starts()).toHaveLength(1);
+  });
+
+  it("inspects the document's variables through it", async () => {
+    const doc = join(root, "job", "calcs", "beam.yml");
+    writeFileSync(doc, "Notes:\n  - hello\n");
+    const r: any = await inspectVars(doc, "Notes:\n  - hello\n");
+    expect(r.vars[0]).toMatchObject({ name: "d", repr: "4" });
+    expect(starts()).toHaveLength(1);
+  });
+});
+
+describe("an older daemon, for one folder", () => {
+  it("at launch, the pane gets its answer though the render replaced its daemon", async () => {
+    process.env.YM_FAKE_START_MS = "300";
+    const [pane, render] = await Promise.all([projectInfo(join(root, "job")), daemonFeatures(join(root, "job", "calcs"))]);
+    expect(pane.root).toBe(join(root, "job"));
+    expect(render).not.toBeNull();
+  });
+});
+
+describe("requests that may wait behind a render", () => {
+  it("time out without stopping the helper", async () => {
+    const w = new LineWorker(process.execPath, [join(root, "fake-ym.js")], { readyTimeoutMs: 10_000, log: () => {} });
+    await w.ready;
+    await expect(w.request({ cmd: "hang" }, 200, undefined, { keepOnTimeout: true })).rejects.toThrow(/no answer/);
+    expect(w.closed).toBe(false);
+    await expect(w.request({ cmd: "project" }, 5_000)).resolves.toMatchObject({ event: "project" });
+    await expect(w.request({ cmd: "hang" }, 200)).rejects.toThrow(/no answer/);
+    expect(w.closed).toBe(true); // a render's timeout still stops a stuck helper
+  });
+});
+
+describe("the ym command's name", () => {
+  it("is the last word, without a Windows extension", () => {
+    process.env.YM_CMD = "C:\\Users\\me\\.local\\bin\\des.exe";
+    expect(commandName()).toBe("des");
+    process.env.YM_CMD = "uv run --project /src/ymprint ym";
+    expect(commandName()).toBe("ym");
   });
 });

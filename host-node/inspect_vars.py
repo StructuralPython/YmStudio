@@ -161,11 +161,44 @@ def watch_templates(evaluations: dict, running: list) -> None:
     table_block.render_template = render_template
 
 
+def app_of_command(name: str | None):
+    """
+    The Ymprint application behind a custom app's command (des for `des`): its
+    console script names a module, which defines the app. None for plain `ym`,
+    or when it can't be found.
+    """
+    if not name or name in ("ym", "ymproj"):
+        return None
+    from importlib.metadata import entry_points
+
+    from ymprint import Ymprint
+
+    for ep in entry_points(group="console_scripts"):
+        if ep.name != name:
+            continue
+        module_name = ep.value.split(":")[0].strip()
+        candidates = [module_name]
+        while "." in candidates[-1]:  # then its packages: an app imported from one
+            candidates.append(candidates[-1].rsplit(".", 1)[0])
+        for candidate in candidates:
+            try:
+                module = importlib.import_module(candidate)
+            except Exception as exc:
+                print(f"couldn't import {candidate} for `{name}`: {exc}", file=sys.stderr)
+                continue
+            apps = {k: v for k, v in vars(module).items() if isinstance(v, Ymprint)}
+            if apps:
+                return apps.get("app") or next(iter(apps.values()))
+    print(f"no Ymprint application found behind `{name}`; using plain ymprint", file=sys.stderr)
+    return None
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("document")
     ap.add_argument("--app", help="module:attr of a custom Ymprint application")
     ap.add_argument("--stdin", action="store_true", help="read the document's text from stdin")
+    ap.add_argument("--command", help="the ym command's name: a custom app's (des) is used")
     args = ap.parse_args()
     doc = pathlib.Path(args.document).resolve()
     from ruamel.yaml import YAML  # what ymprint reads documents with
@@ -178,7 +211,15 @@ def main() -> None:
         mod, _, attr = args.app.partition(":")
         app = getattr(importlib.import_module(mod), attr)
     else:
-        app = Ymprint()
+        app = app_of_command(args.command) or Ymprint()
+
+    try:  # ymprint 0.25.2+ does this itself
+        from ymprint.inspect_vars import inspect_document
+    except ImportError:
+        pass
+    else:
+        print(json.dumps(inspect_document(app, doc, text), default=str))
+        return
 
     captured: dict = {}
     blocks: list[dict] = []
