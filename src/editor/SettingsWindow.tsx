@@ -30,6 +30,8 @@ export function SettingsWindow() {
   };
   const d = state?.detected;
   return (
+    // The app's page doesn't scroll (its panes do), so this window scrolls itself.
+    <div className="settings-scroll">
     <div className="settings-window">
       <h1>Settings</h1>
       <p className="hint">YmStudio renders with ymprint, installed separately. Leave a field empty to find it automatically.</p>
@@ -73,6 +75,7 @@ export function SettingsWindow() {
           </div>
         </section>
       )}
+    </div>
     </div>
   );
 }
