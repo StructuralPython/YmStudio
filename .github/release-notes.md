@@ -6,7 +6,7 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 uv tool install "ymprint[hc]" --with forallpeople
 ```
 
-Already have it? `uv tool upgrade ymprint` to 0.23 or later for fast previews, live preview as you type, the project sidebar, and the `_include` form read by ymprint itself.
+Already have it? `uv tool upgrade ymprint` to 0.24 or later for fast previews, live preview as you type, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
 
 **Download** the file for your system below:
 
