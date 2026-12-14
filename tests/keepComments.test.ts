@@ -66,3 +66,30 @@ describe("keeping the file's comments", () => {
     expect(serializeYmDocument(doc, { original: "a: [" })).toContain("Design:");
   });
 });
+
+describe("comments in the Front matter tab", () => {
+  it("shows the file's comments, and not the preamble", () => {
+    const front = parseYmDocument(FILE, schema).front;
+    expect(front).toBe("_vars:\n  span: 6 # metres\n  load: 4.5\n");
+  });
+
+  it("saves a comment written there, and one changed there", () => {
+    const out = save(() => {}, (f) => f.replace("load: 4.5", "load: 4.5 # kN/m, factored").replace("# metres", "# m, clear span"));
+    expect(out).toContain("  span: 6 # m, clear span\n  load: 4.5 # kN/m, factored\n");
+    expect(out.startsWith("# yaml-language-server: $schema=ym.schema.json\n_vars:\n")).toBe(true);
+  });
+
+  it("saves a comment line above a key", () => {
+    const out = save(() => {}, (f) => f.replace("  load:", "  # factored\n  load:"));
+    expect(out).toContain("  span: 6 # metres\n  # factored\n  load: 4.5\n");
+  });
+
+  it("leaves an unchanged file as it was", () => {
+    expect(save(() => {})).toBe(FILE);
+  });
+
+  it("keeps values, not comments, when a value changes", () => {
+    const out = save(() => {}, (f) => f.replace("span: 6", "span: 7"));
+    expect(out).toContain("  span: 7 # metres\n");
+  });
+});

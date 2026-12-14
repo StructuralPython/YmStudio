@@ -267,7 +267,11 @@ const MODELINE = /^#\s*yaml-language-server:\s*\$schema=(\S+)/m;
 
 /**
  * The document's schema: the file its modeline names (what `ymproj add` sets up),
- * else `<app>.schema.json` in a folder above it, else a fresh `ym schema`.
+ * else the one `*.schema.json` in its project's folder (the folder of the project
+ * config; the document's own folder outside a project), else a fresh `ym schema`.
+ * Folders above the project aren't searched: a schema there belongs to something
+ * else. Nor is the file's name required, so an app of any name works; with two
+ * schema files in the folder, there is no telling which is meant.
  */
 export async function loadSchema(docPath: string): Promise<{ schema: unknown; from: string }> {
   const text = existsSync(docPath) ? await readFile(docPath, "utf8") : "";
@@ -276,11 +280,10 @@ export async function loadSchema(docPath: string): Promise<{ schema: unknown; fr
     const file = resolve(dirname(docPath), m[1]);
     if (existsSync(file)) return { schema: JSON.parse(await readFile(file, "utf8")), from: file };
   }
-  for (let dir = dirname(resolve(docPath)); ; dir = dirname(dir)) {
-    const found = (await readdir(dir).catch(() => [])).find((f) => f.endsWith(".schema.json"));
-    if (found) return { schema: JSON.parse(await readFile(join(dir, found), "utf8")), from: join(dir, found) };
-    if (dirname(dir) === dir) break;
-  }
+  const config = projectConfigAbove(dirname(resolve(docPath)));
+  const dir = config ? dirname(config) : dirname(resolve(docPath));
+  const found = (await readdir(dir).catch(() => [] as string[])).filter((f) => f.endsWith(".schema.json"));
+  if (found.length === 1) return { schema: JSON.parse(await readFile(join(dir, found[0]), "utf8")), from: join(dir, found[0]) };
   const [cmd, ...args] = ymCommand();
   const { stdout } = await run(cmd, [...args, "schema"], { maxBuffer: 32 << 20, cwd: dirname(resolve(docPath)), env: toolEnv() }).catch((e) => {
     toolOutput("ym schema", `failed (${[cmd, ...args].join(" ")}):\n${e?.stderr || e?.message || e}`);

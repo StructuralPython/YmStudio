@@ -11,7 +11,7 @@
  * blocks, and anything the editor cannot show natively stays a raw YAML block, so
  * a document always saves back to an equivalent one.
  */
-import { Document, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, type Node as YNode } from "yaml";
+import { Document, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, YAMLMap, type Node as YNode, type Pair } from "yaml";
 import { literal, plainText, toMarkdown, type Inline } from "./inline";
 import type { SchemaInfo } from "./schema";
 
@@ -154,7 +154,30 @@ export function parseYmDocument(text: string, schema: SchemaInfo): EditorDoc {
   if (doc.errors.length) throw new Error(doc.errors[0].message);
   const front: Record<string, unknown> = {};
   const blocks = nodeToBlocks(doc.contents as YNode, 1, schema, front);
-  return { preamble, front: Object.keys(front).length ? stringify(front) : "", blocks };
+  return { preamble, front: Object.keys(front).length ? frontText(doc, Object.keys(front)) : "", blocks };
+}
+
+/** The top-level pairs of 'doc' (a mapping, or a list of mappings) whose keys are in 'keys'. */
+function topPairs(contents: unknown, keys: string[]): Pair[] {
+  const maps = isMap(contents) ? [contents] : isSeq(contents) ? contents.items.filter(isMap) : [];
+  return maps.flatMap((m) => m.items.filter((p) => keys.includes(keyText(p.key))));
+}
+
+/**
+ * The front matter as the file has it, comments included: its pairs, copied. The
+ * comment lines above the file's first key are its preamble, which is kept apart.
+ */
+function frontText(doc: Document, keys: string[]): string {
+  const first = isMap(doc.contents) ? doc.contents.items[0] : isSeq(doc.contents) && isMap(doc.contents.items[0]) ? doc.contents.items[0].items[0] : undefined;
+  const map = new YAMLMap();
+  for (const pair of topPairs(doc.contents, keys)) {
+    const copy = pair.clone();
+    if (pair === first && isNode(copy.key)) { (copy.key as Commented).commentBefore = undefined; (copy.key as Commented).spaceBefore = false; }
+    map.items.push(copy);
+  }
+  const out = new Document();
+  out.contents = map as any;
+  return out.toString();
 }
 
 // --- saving -------------------------------------------------------------------
@@ -524,6 +547,30 @@ function keepFormatting(body: Document, original: string) {
   }
 }
 
+/**
+ * The front matter as the Front matter tab has it: its comments and layout win
+ * over the file's, so a comment written or changed there is saved.
+ */
+function keepFrontFormatting(body: Document, front: string) {
+  const fd = parseDocument(front);
+  if (fd.errors.length || !isMap(fd.contents)) return;
+  const written = new Map(fd.contents.items.map((p) => [keyText(p.key), p]));
+  const before = fingerprint(body.contents);
+  const fresh = (body.contents as YNode).clone() as any;
+  const first = isMap(body.contents) ? body.contents.items[0] : undefined;
+  for (const pair of topPairs(body.contents, [...written.keys()])) {
+    const was = written.get(keyText(pair.key))!;
+    if (fingerprint(pair.value) !== fingerprint(was.value)) continue;
+    pair.value = isNode(was.value) ? was.value.clone() : was.value;
+    if (!isNode(pair.key)) pair.key = new Scalar(pair.key);
+    const k = pair.key as Commented, w = (isNode(was.key) ? was.key : {}) as Commented;
+    // Above the file's first key is its preamble, written apart.
+    if (pair !== first) { k.commentBefore = w.commentBefore ?? undefined; }
+    k.comment = w.comment ?? undefined;
+  }
+  if (fingerprint(body.contents) !== before) body.contents = fresh;
+}
+
 export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number; original?: string } = {}): string {
   const lineWidth = opts.lineWidth ?? DEFAULT_LINE_WIDTH;
   const front = doc.front.trim() ? (parseDocument(doc.front).toJSON() ?? {}) : {};
@@ -531,6 +578,7 @@ export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number; 
   const body = new Document(value);
   styleStrings(body, lineWidth);
   if (opts.original) keepFormatting(body, opts.original);
+  if (doc.front.trim()) keepFrontFormatting(body, doc.front);
   const text = body.toString({ lineWidth, minContentWidth: 20 });
   return (doc.preamble ? doc.preamble + "\n" : "") + text;
 }
