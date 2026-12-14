@@ -98,7 +98,7 @@ export async function renameFile(path: string, stem: string): Promise<FileChange
   // A case-only change on a case-insensitive disk is the same file: allowed.
   if (existsSync(to) && to.toLowerCase() !== from.toLowerCase()) throw new Error(`${basename(to)} already exists there`);
   if (projectConfigAbove(dirname(from))) {
-    const worker = await ymDaemon(dirname(from));
+    const worker = await ymDaemon(dirname(from), true);
     if (!worker || !daemon?.features.has("rename")) throw new Error(NEEDS_024("Renaming"));
     const r = answer(await worker.request({ cmd: "rename", path: from, to }, 60_000));
     return { path: String(r.path), changes: r.changes ?? [], notes: r.notes ?? [] };
@@ -118,7 +118,7 @@ export async function deleteFile(path: string, trash?: (path: string) => Promise
   if (!(await stat(p)).isFile()) throw new Error(`${basename(p)} isn't a file`);
   const out: FileChange = { changes: [], notes: [] };
   if (projectConfigAbove(dirname(p))) {
-    const worker = await ymDaemon(dirname(p));
+    const worker = await ymDaemon(dirname(p), true);
     if (!worker || !daemon?.features.has("remove")) throw new Error(NEEDS_024("Deleting"));
     const r = answer(await worker.request({ cmd: "remove", path: p }, 60_000));
     out.changes = r.changes ?? [];
@@ -383,7 +383,7 @@ export function previewPdf(docPath: string) {
 }
 
 /** The ym command's daemon, when it has one (ymprint 0.21+), for the document's folder. */
-let daemon: { key: string; worker: LineWorker; features: Set<string> } | null = null;
+let daemon: { command: string; dir: string; worker: LineWorker; features: Set<string> } | null = null;
 /** ym commands found to have no `daemon` (older ymprint): they use `ym convert`. */
 const noDaemon = new Set<string>();
 /** The Python that makes page images, and whether it has PyMuPDF. */
@@ -411,12 +411,27 @@ export async function daemonFeatures(dir: string): Promise<Set<string> | null> {
   return (await ymDaemon(dir)) ? daemon!.features : null;
 }
 
-async function ymDaemon(dir: string): Promise<LineWorker | null> {
+/** One spelling per folder: resolved, and on Windows in one case (its paths ignore case). */
+const folderKey = (dir: string) => (process.platform === "win32" ? resolve(dir).toLowerCase() : resolve(dir));
+
+/**
+ * The ym command's daemon, started in 'dir' if it isn't running there. A render
+ * needs it in the document's folder, which a document's Python reads relative
+ * files from. With 'anyFolder' (the project pane, build, add, rename, delete:
+ * requests that carry full paths), the running daemon serves wherever it was
+ * started. Those once restarted it in the project's folder, and the next render
+ * restarted it back, so with a project open every save paid for a fresh start.
+ */
+async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | null> {
   const [cmd, ...args] = ymCommand();
   const command = JSON.stringify([cmd, ...args]);
   if (noDaemon.has(command)) return null;
-  const key = JSON.stringify([cmd, ...args, dir]);
-  if (daemon && (daemon.key !== key || daemon.worker.closed || pythonChangedSince(dir, daemon.worker.started))) {
+  dir = resolve(dir);
+  const stale = daemon && (
+    daemon.command !== command || daemon.worker.closed ||
+    (!anyFolder && (daemon.dir !== folderKey(dir) || pythonChangedSince(dir, daemon.worker.started)))
+  );
+  if (daemon && stale) {
     daemon.worker.close();
     daemon = null;
   }
@@ -428,7 +443,7 @@ async function ymDaemon(dir: string): Promise<LineWorker | null> {
       readyTimeoutMs: DAEMON_START_MS,
       log: (t) => toolOutput(label, t),
     });
-    daemon = { key, worker, features: new Set() };
+    daemon = { command, dir: folderKey(dir), worker, features: new Set() };
   }
   const { worker } = daemon;
   try {
@@ -588,7 +603,7 @@ const NEEDS_022 = "Projects need ymprint 0.22 or later: uv tool upgrade ymprint"
 
 async function projectDaemon(path: string, feature: string): Promise<LineWorker> {
   const dir = existsSync(path) && (await stat(path)).isDirectory() ? path : dirname(resolve(path));
-  const worker = await ymDaemon(dir);
+  const worker = await ymDaemon(dir, true);
   if (!worker || !daemon?.features.has(feature)) throw new Error(NEEDS_022);
   return worker;
 }
