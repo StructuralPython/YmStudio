@@ -218,6 +218,7 @@ kbd { font-size: 11px; opacity: .7; }
 .var-hover > .vh-meta { color: var(--mute); font-size: 12px; }
 
 /* settings window */
+.settings-scroll { height: 100%; overflow-y: auto; background: #fff; }
 .settings-window { padding: 22px 26px; max-width: 640px; margin: 0 auto; background: #fff; min-height: 100%; font-size: 14px; }
 .settings-window h1 { font: 600 22px Inter, sans-serif; margin: 0 0 6px; }
 .settings-window label { display: grid; gap: 4px; margin: 16px 0; }
