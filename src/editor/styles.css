@@ -19,7 +19,7 @@ code, kbd, .mono, pre { font-family: "JetBrains Mono", ui-monospace, "DejaVu San
 
 .shell { display: grid; grid-template-rows: auto 1fr; height: 100%; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
-.doc { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.doc { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .name { font-weight: 600; white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .dot.on { background: #e8a200; }
@@ -35,6 +35,10 @@ kbd { font-size: 11px; opacity: .7; }
 .page { overflow: auto; padding: 32px 0 120px; }
 .page .bn-container { max-width: 820px; margin: 0 auto; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; min-height: calc(100% - 20px); padding: 36px 0; }
 .side { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--paper); border-left: 1px solid var(--line); }
+/* Whatever the tab shows fills the rest of the pane and scrolls as a whole. */
+.side > :not(.tabs) { min-height: 0; overflow: auto; }
+.side > .pdf-panel { display: flex; flex-direction: column; overflow: hidden; }
+.pdf-panel .pages { flex: 1; min-height: 0; }
 .tabs { display: flex; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); }
 .tabs button { font: 500 14px Inter, sans-serif; border: 0; background: none; padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--mute); cursor: pointer; }
 .tabs button.on { color: var(--ink); border-color: var(--accent); }
@@ -239,7 +243,11 @@ kbd { font-size: 11px; opacity: .7; }
 .ym-code .cm-editor.cm-focused { outline: none; }
 .ym-code .cm-content { padding: 6px 0; font-variant-ligatures: none; font-feature-settings: "calt" 0; }
 .ym-code .cm-line { padding: 0 10px; }
-.ym-code .cm-activeLine { background: #f1f8f4; }
+/* The active line is see-through: an opaque one hid the selection on the cursor's own line. */
+.ym-code .cm-activeLine { background: rgba(0, 168, 98, .05); }
+/* Specific enough to beat CodeMirror's own theme, which is injected after this sheet. */
+.ym-code-wrap .ym-code .cm-editor .cm-selectionLayer .cm-selectionBackground { background: #d4e6f9; }
+.ym-code-wrap .ym-code .cm-editor.cm-focused .cm-selectionLayer .cm-selectionBackground { background: #b5d5f7; }
 .ym-code .cm-placeholder { color: #a3a9b1; }
 .ym-main-fields .ym-row.wide { grid-template-columns: 1fr; }
 .ym-main-fields .ym-row.wide > span { display: none; }
@@ -386,15 +394,14 @@ kbd { font-size: 11px; opacity: .7; }
 .pdf-note .link:focus-visible { outline: 2px solid #9ad; border-radius: 3px; }
 .tab-badge { display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #c0392b; color: white; font-size: 11px; line-height: 16px; text-align: center; }
 .traceback-panel { padding: 10px 14px; overflow: auto; height: 100%; box-sizing: border-box; }
-.tb-head { display: flex; justify-content: space-between; align-items: center; color: var(--mute); font-size: 13px; margin-bottom: 8px; }
 .tb-entry { border: 1px solid var(--line, #e3e3e3); border-radius: 6px; margin-bottom: 8px; background: white; }
-.tb-entry summary { cursor: pointer; padding: 6px 10px; display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
-.tb-entry summary time { color: var(--mute); font-variant-numeric: tabular-nums; }
+.tb-summary { padding: 6px 10px; display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.tb-summary time { color: var(--mute); font-variant-numeric: tabular-nums; }
 .tb-where { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; background: #f1f3f5; padding: 0 5px; border-radius: 4px; }
 .tb-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a1c14; }
 .tb-count { color: var(--mute); }
-.tb-go { margin: 0 10px 6px; }
-.tb-entry pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--line, #eee); font: 12px/1.45 "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; max-height: 60vh; overflow: auto; }
+.tb-go { margin-left: auto; flex: none; }
+.tb-entry pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--line, #eee); font: 12px/1.45 "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; }
 
 /* _include as a form */
 .inc { display: flex; flex-direction: column; gap: 4px; }
@@ -409,3 +416,18 @@ kbd { font-size: 11px; opacity: .7; }
 .inc-gives { margin: 4px 0 0; font-size: 13px; color: var(--mute); display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
 .inc-gives code { background: #eef6f1; color: #1d6b45; padding: 0 5px; border-radius: 4px; font-size: 12px; }
 .inc-raw summary { cursor: pointer; color: var(--mute); font-size: 12px; margin-top: 4px; }
+
+/* Project pane: rename in place, confirm a delete, the right-click menu */
+.pj-rename { display: flex; align-items: center; min-width: 0; }
+.pj-rename input { flex: 1; min-width: 0; font: inherit; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 4px; }
+.pj-ext { color: var(--mute); margin-left: 2px; }
+.pj-confirm { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 6px; padding: 6px; background: #fdecea; border-radius: 5px; font-size: 12.5px; }
+.pj-confirm span { flex: 1 1 100%; }
+.pj-confirm button.danger { background: #c0392b; color: #fff; border-color: #c0392b; }
+.pj-menu { position: fixed; z-index: 60; margin: 0; padding: 4px; list-style: none; min-width: 150px; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+.pj-menu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; border: 0; background: none; padding: 5px 8px; border-radius: 4px; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pj-menu button:hover, .pj-menu button:focus { background: var(--mist, #eafaf2); outline: none; }
+.pj-menu kbd { color: var(--mute); font-size: 11px; }
+.pane-toggle { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; margin-right: -8px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--mute); cursor: pointer; flex: none; }
+.pane-toggle:hover { background: var(--desk); color: var(--ink); }
+.pane-toggle.on { color: var(--ink); }

@@ -27,7 +27,7 @@ import { Inspector } from "./vars/Inspector";
 import { VarHover } from "./vars/VarHover";
 import { VarsEditor } from "./vars/VarsEditor";
 import { ConfigEditor } from "./ConfigEditor";
-import { TracebackPanel, addTrace, errorPlace, type TraceEntry } from "./TracebackPanel";
+import { TracebackPanel, nextTrace, errorPlace, type TraceEntry } from "./TracebackPanel";
 import { frontMatterSchema, isProjectConfig, projectConfigSchema } from "../core/frontSchema";
 import { classifyPaste, type PasteChoice } from "../core/paste";
 import { PasteToast, readClipboard, type PasteState } from "./paste/smartPaste";
@@ -111,7 +111,13 @@ function styled(c: any) {
 
 // --- slash menu: one item per block in the schema --------------------------------------
 
-function slashItems(editor: Editor, info: SchemaInfo | null): DefaultReactSuggestionItem[] {
+/** Slash items that aren't blocks of their own: what they do lives in the app. */
+interface SlashActions {
+  /** `_export` lives in the front matter: add it there (or find it) and go to it. */
+  addExport(): void;
+}
+
+function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActions): DefaultReactSuggestionItem[] {
   const text: DefaultReactSuggestionItem[] = [
     ...[1, 2, 3, 4].map((level) => ({
       title: `Heading ${level}`,
@@ -142,7 +148,19 @@ function slashItems(editor: Editor, info: SchemaInfo | null): DefaultReactSugges
       focusMainSoon(block.id);
     },
   }));
-  return [...text, ...blocks];
+  const app = info?.appName ?? "ym";
+  const structure: DefaultReactSuggestionItem[] = [
+    { title: "Include", subtext: "Insert a partial: a snippet of another document, with its parameters", badge: "_include",
+      aliases: ["_include", "include", "partial", "snippet"], group: `${app} blocks`,
+      onItemClick: () => {
+        const block = insertOrUpdateBlockForSlashMenu(editor, { type: "ym", props: { key: "_include", value: JSON.stringify("") } });
+        focusMainSoon(block.id);
+      } },
+    { title: "Export", subtext: "Values this document hands to later stages (front matter)", badge: "_export",
+      aliases: ["_export", "export", "publish"], group: `${app} blocks`,
+      onItemClick: () => actions.addExport() },
+  ];
+  return [...text, ...[...blocks, ...structure].sort((a, b) => a.title.localeCompare(b.title))];
 }
 
 // --- images from the clipboard or dropped files --------------------------------------
@@ -199,12 +217,12 @@ export function App({ host }: { host: Host }) {
   savedRef.current = savedYaml;
   const [status, setStatus] = useState("Opening…");
   const [panel, setPanel] = useState<"yaml" | "pdf" | "vars" | "block" | "settings" | "traceback">("yaml");
-  /** Failed renders of this document, newest first (the Traceback tab), and how many came since it was looked at. */
-  const [traces, setTraces] = useState<TraceEntry[]>([]);
-  const [tracesUnseen, setTracesUnseen] = useState(0);
+  /** The current error (the Traceback tab), if the latest render stopped at one, and whether it's new since the tab was looked at. */
+  const [trace, setTrace] = useState<TraceEntry | null>(null);
+  const [traceUnseen, setTraceUnseen] = useState(false);
   const panelRef = useRef(panel);
   panelRef.current = panel;
-  useEffect(() => { if (panel === "traceback") setTracesUnseen(0); }, [panel]);
+  useEffect(() => { if (panel === "traceback") setTraceUnseen(false); }, [panel]);
   const { blockUi } = useEnvStore();
   const { vars } = useEnv();
   const [varsBusy, setVarsBusy] = useState(false);
@@ -377,8 +395,8 @@ export function App({ host }: { host: Host }) {
       setEnv({ vars: null, blockError: null });
       setRender(null);
       setLastGood(null);
-      setTraces([]);
-      setTracesUnseen(0);
+      setTrace(null);
+      setTraceUnseen(false);
       scheduleInspect(0);
       // Live: show the PDF straight away (and learn whether unsaved text can be previewed).
       // A new, empty document has nothing to render yet.
@@ -407,6 +425,31 @@ export function App({ host }: { host: Host }) {
   }, [doc, editor, lineWidth]);
 
   // --- variables ------------------------------------------------------------------
+
+  // Python completions in a code field see the `_py` and `_hc` code that runs before its block.
+  useEffect(() => {
+    const pythonBefore = (blockId: string) => {
+      const parts: string[] = [];
+      let done = false;
+      const walk = (blocks: any[]) => {
+        for (const b of blocks) {
+          if (done) return;
+          if (b.id === blockId) { done = true; return; }
+          if (b.type === "ym" && /^_(py|hc)(_.+)?$/.test(b.props.key)) {
+            try {
+              const v = JSON.parse(b.props.value);
+              const src = typeof v === "string" ? v : v?.source;
+              if (typeof src === "string" && !src.startsWith("$")) parts.push(src.endsWith("\n") ? src : src + "\n");
+            } catch { /* not readable yet */ }
+          }
+          walk(b.children ?? []);
+        }
+      };
+      walk(editor.document);
+      return parts.join("");
+    };
+    setEnv({ pythonBefore });
+  }, [editor]);
 
   /** Which names each ym block can use, and which exist after it, from a report. */
   const indexAvailability = useCallback((report: VarReport | null) => {
@@ -495,6 +538,26 @@ export function App({ host }: { host: Host }) {
     editor.focus();
     editor.insertInlineContent(`{{ ${path} }}`);
   };
+
+  /** /export: `_export` is front matter, so add it there (or find it) and put the cursor in it. */
+  const [frontCursor, setFrontCursor] = useState<{ pos: number; n: number } | undefined>();
+  const addExport = () => {
+    if (!doc) return;
+    let front = doc.front;
+    let m = /^_export:[^\n]*\n?/m.exec(front);
+    if (!m) {
+      front = (front && !front.endsWith("\n") ? front + "\n" : front) + "_export:\n  ";
+      applyFront(front);
+      m = /^_export:[^\n]*\n?/m.exec(front)!;
+    }
+    // Just inside the mapping: the end of the `_export:` line's next line, or the new "  ".
+    const after = m.index + m[0].length;
+    const lineEnd = front.indexOf("\n", after);
+    setFrontCursor((c) => ({ pos: lineEnd < 0 ? front.length : lineEnd, n: (c?.n ?? 0) + 1 }));
+    setPanel("settings");
+  };
+  const addExportRef = useRef(addExport);
+  addExportRef.current = addExport;
 
   const applyFront = (front: string) => {
     if (!doc) return;
@@ -612,6 +675,21 @@ export function App({ host }: { host: Host }) {
     if (doc) setYaml(current());
   }, [lineWidth]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Leaves the open document without saving it again: it was renamed or deleted (saved first). */
+  const forgetDoc = () => {
+    clearTimeout(saveTimer.current);
+    edited.current = false;
+    configRef.current = null;
+    setConfigText(null);
+    setDocPath(null);
+    setDoc(null);
+    setEnv({ docPath: null, vars: null, blockError: null });
+    setRender(null);
+    setLastGood(null);
+    setTrace(null);
+    setTraceUnseen(false);
+  };
+
   const save = useCallback(async () => {
     if (!docPath) return "";
     clearTimeout(saveTimer.current);
@@ -681,8 +759,12 @@ export function App({ host }: { host: Host }) {
       const failedId = markFailedBlock(r);
       if (!r.ok) {
         // The block shows the short message; the whole traceback goes to the Traceback tab.
-        setTraces((list) => addTrace(list, { at: new Date(), log: r.log, brief: briefError(r.log), where: errorPlace(r.error), blockId: failedId }));
-        setTracesUnseen((n) => (panelRef.current === "traceback" ? 0 : n + 1));
+        setTrace((t) => nextTrace(t, { at: new Date(), log: r.log, brief: briefError(r.log), where: errorPlace(r.error), blockId: failedId }));
+        setTraceUnseen(panelRef.current !== "traceback");
+      } else {
+        // Only the current error matters: a render that gets through clears it.
+        setTrace(null);
+        setTraceUnseen(false);
       }
       const took = r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`;
       setStatus(r.ok ? `${mode === "text" ? "Previewed" : "Rendered"} in ${took}` : "Render failed");
@@ -841,7 +923,7 @@ export function App({ host }: { host: Host }) {
     page?.addEventListener("focusin", remember);
     const after = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
     const focusPanel = (p: string) => after(() => {
-      const sel = { yaml: ".side .cm-content", pdf: ".side .pages", vars: ".vars-panel input", block: ".block-panel input, .block-panel", settings: ".front .cm-content", traceback: ".traceback-panel summary" }[p];
+      const sel = { yaml: ".side .cm-content", pdf: ".side .pages", vars: ".vars-panel input", block: ".block-panel input, .block-panel", settings: ".front .cm-content", traceback: ".traceback-panel .tb-go, .traceback-panel pre" }[p];
       const el = (sel ? document.querySelector<HTMLElement>(sel) : null) ?? document.querySelector<HTMLElement>(".side .tabs button.on");
       el?.focus();
     });
@@ -1020,12 +1102,20 @@ export function App({ host }: { host: Host }) {
 
   const dirty = yaml !== savedYaml;
   dirtyRef.current = dirty;
-  const items = useMemo(() => (q: string) => Promise.resolve(filterSuggestionItems(slashItems(editor, info), q)), [editor, info]);
+  const items = useMemo(() => (q: string) => Promise.resolve(filterSuggestionItems(slashItems(editor, info, { addExport: () => addExportRef.current() }), q)), [editor, info]);
   const name = (docPath ? baseName(docPath).replace(untitled ? /\.ya?ml$/i : /$^/, "") : "No document");
 
   return (
     <div className="shell">
       <header className="bar">
+        <button className={showProject ? "pane-toggle on" : "pane-toggle"} onClick={() => toggleProject(!showProject)}
+          aria-pressed={showProject} aria-label="Project pane" title={showProject ? "Hide the project pane (Ctrl B)" : "Show the project pane (Ctrl B)"}>
+          <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden>
+            <rect x="1" y="1.5" width="16" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <rect x="1.7" y="2.2" width="5" height="11.6" rx="1" fill={showProject ? "currentColor" : "none"} />
+            <line x1="7" y1="2" x2="7" y2="14" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        </button>
         <div className="doc">
           <span className="name">{name}</span>
           <span className={dirty ? "dot on" : "dot"} title={dirty ? "Unsaved changes" : "Saved"} />
@@ -1057,7 +1147,10 @@ export function App({ host }: { host: Host }) {
       <main className={`${showProject ? "split with-project" : "split"}${configText !== null ? " config-mode" : ""}`}>
         {showProject && (
           <ProjectPanel host={host} docPath={docPath} folder={projectFolder} onOpen={(p) => load(p)}
-            refreshKey={projectTick} focusRequest={focusPane} onClose={() => toggleProject(false)} />
+            refreshKey={projectTick} focusRequest={focusPane} onClose={() => toggleProject(false)}
+            beforeFileChange={async (p) => { if (p === getEnv().docPath) await flushSaveRef.current(); }}
+            onRenamed={(from, to) => { if (from === getEnv().docPath) { forgetDoc(); load(to).catch(fail); } }}
+            onDeleted={(p) => { if (p === getEnv().docPath) { forgetDoc(); setStatus(`${baseName(p)} deleted`); } }} />
         )}
         <section className="page" ref={wrap}>
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
@@ -1087,7 +1180,7 @@ export function App({ host }: { host: Host }) {
             {sidePanels.map((p) => (
               <button key={p} className={panel === p ? "on" : ""} onClick={() => setPanel(p)}>
                 {{ yaml: "YAML", pdf: "PDF", vars: "Variables", block: "Block", settings: "Front matter", traceback: "Traceback" }[p]}
-                {p === "traceback" && panel !== "traceback" && tracesUnseen > 0 && <span className="tab-badge" aria-label={`${tracesUnseen} new`}>{tracesUnseen}</span>}
+                {p === "traceback" && panel !== "traceback" && trace && traceUnseen && <span className="tab-badge" aria-label="new error">!</span>}
               </button>
             ))}
             {panel === "yaml" && (
@@ -1113,8 +1206,7 @@ export function App({ host }: { host: Host }) {
           )}
           {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} onTraceback={() => setPanel("traceback")} />}
           {panel === "traceback" && (
-            <TracebackPanel entries={traces} onClear={() => { setTraces([]); setTracesUnseen(0); }}
-              onGoTo={(id) => focusMain(id)} />
+            <TracebackPanel entry={trace} onGoTo={(id) => focusMain(id)} />
           )}
           {panel === "block" && (
             <div className="block-panel" ref={inspectorRef}>
@@ -1140,7 +1232,7 @@ export function App({ host }: { host: Host }) {
           {panel === "settings" && doc && (
             <div className="front">
               <p>This document's own configuration: <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> override the project's, beside its <code>_vars</code>, <code>_data</code> and <code>_export</code>. Schema: <code>{schemaFrom}</code></p>
-              <ConfigEditor key={docPath ?? ""} value={doc.front} schema={frontSchema} label="Front matter" onChange={applyFront} />
+              <ConfigEditor key={docPath ?? ""} value={doc.front} schema={frontSchema} label="Front matter" onChange={applyFront} cursorAt={frontCursor} />
             </div>
           )}
         </aside>

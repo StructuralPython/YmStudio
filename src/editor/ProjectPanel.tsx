@@ -20,7 +20,7 @@ const STATUS_LABEL: Record<string, string> = {
   planned: "planned",
 };
 
-export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusRequest = 0, onClose }: {
+export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusRequest = 0, onClose, beforeFileChange, onRenamed, onDeleted }: {
   host: Host;
   /** The open document, if any */
   docPath: string | null;
@@ -32,6 +32,10 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
   /** Bumped to focus the first document once the pane has loaded */
   focusRequest?: number;
   onClose: () => void;
+  /** Before a file is renamed or deleted: the open document is saved first */
+  beforeFileChange?: (path: string) => Promise<void>;
+  onRenamed?: (from: string, to: string) => void;
+  onDeleted?: (path: string) => void;
 }) {
   const [project, setProject] = useState<Project | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -46,6 +50,10 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
   // A folder that isn't a ymprint project: its documents, to open, and a way to make it one.
   const [listing, setListing] = useState<{ root: string; files: string[]; truncated: boolean } | null>(null);
   const seq = useRef(0);
+  // Right click (or the Menu key, Shift F10) on a document: rename, delete.
+  const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!where) return;
@@ -110,6 +118,79 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
       setNote(String(e?.message ?? e));
     }
   };
+
+  /** What a rename or delete did to the project config, for the note under the buttons. */
+  const told = (first: string, r: { changes: string[]; notes: string[] }) =>
+    [first, ...r.changes.map((c) => `Project config: ${c}.`), ...r.notes].join(" ");
+  const doRename = async (path: string, stem: string) => {
+    setRenaming(null);
+    if (!stem.trim() || stem.trim() === stemOf(path)) return;
+    try {
+      await beforeFileChange?.(path);
+      const r = await host.renameFile(path, stem);
+      const to = r.path;
+      onRenamed?.(path, to);
+      await refresh();
+      setNote(told(`Renamed to ${baseOf(to)}.`, r));
+      focusFile(to);
+    } catch (e: any) {
+      setNote(String(e?.message ?? e));
+    }
+  };
+  const doDelete = async (path: string) => {
+    setDeleting(null);
+    try {
+      await beforeFileChange?.(path);
+      const r = await host.deleteFile(path);
+      onDeleted?.(path);
+      await refresh();
+      setNote(told(`${baseOf(path)} ${r.trashed ? "moved to the trash" : "deleted"}.`, r));
+    } catch (e: any) {
+      setNote(String(e?.message ?? e));
+    }
+  };
+  const focusFile = (path: string) => requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(`#project-pane .pj-file[data-path="${CSS.escape(path)}"]`)?.focus());
+
+  /** A document in the pane: opens on click; F2 renames, Delete deletes, right click for both. */
+  const fileEntry = (abs: string, label: string, title: string, extra?: React.ReactNode, disabled = false) => {
+    if (renaming === abs) {
+      return <RenameField path={abs} onDone={(stem) => (stem === null ? (setRenaming(null), focusFile(abs)) : doRename(abs, stem))} />;
+    }
+    return (
+      <>
+        <button className="pj-file" data-path={abs} disabled={disabled} onClick={() => onOpen(abs)} title={title}
+          onContextMenu={(e) => { e.preventDefault(); setDeleting(null); setMenu({ path: abs, x: e.clientX, y: e.clientY }); }}
+          onKeyDown={(e) => {
+            if (e.key === "F2") { setRenaming(abs); e.preventDefault(); e.stopPropagation(); }
+            else if (e.key === "Delete") { setDeleting(abs); e.preventDefault(); e.stopPropagation(); }
+            else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu({ path: abs, x: r.left + 24, y: r.bottom });
+              e.preventDefault(); e.stopPropagation();
+            }
+          }}>
+          {label}
+        </button>
+        {extra}
+        {deleting === abs && (
+          <div className="pj-confirm" role="alertdialog" aria-label={`Delete ${baseOf(abs)}?`}>
+            <span>Delete {baseOf(abs)}?{project ? " It's taken out of the project config too, as ymproj remove does." : ""}{abs === docPath ? " It's open: it will be closed." : ""}</span>
+            <button className="danger" autoFocus onClick={() => doDelete(abs)}
+              onKeyDown={(e) => { if (e.key === "Escape") { setDeleting(null); focusFile(abs); } }}>Delete</button>
+            <button onClick={() => { setDeleting(null); focusFile(abs); }}>Cancel</button>
+          </div>
+        )}
+      </>
+    );
+  };
+  const menuEl = menu && (
+    <FileMenu x={menu.x} y={menu.y} onClose={() => { setMenu(null); focusFile(menu.path); }}
+      items={[
+        ["Rename", "F2", () => { setMenu(null); setRenaming(menu.path); }],
+        ["Delete", "Del", () => { setMenu(null); setDeleting(menu.path); }],
+      ]} />
+  );
 
   // ↑ ↓ move between the documents in the pane, Home and End to the ends.
   const arrows = (e: KeyboardEvent) => {
@@ -186,7 +267,7 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
                   const abs = joinPath(folder, f);
                   return (
                     <li key={f} className={["pj-item", current && current(abs) ? "on" : "", "document"].join(" ")}>
-                      <button className="pj-file" onClick={() => onOpen(abs)} title={f}>{f.split("/").pop()}</button>
+                      {fileEntry(abs, f.split("/").pop()!, f)}
                     </li>
                   );
                 })}
@@ -195,6 +276,7 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
           ))}
         </ul>
         {listing.truncated && <p className="pj-note">Only the first {listing.files.length} documents are listed.</p>}
+        {menuEl}
       </nav>
     );
   }
@@ -263,11 +345,8 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
                 const failed = status === "failed";
                 return (
                   <li key={s.id} className={["pj-item", current && current(s.path) ? "on" : "", s.kind].join(" ")}>
-                    <button className="pj-file" disabled={s.kind !== "document"} onClick={() => onOpen(s.path)}
-                      title={[s.id, s.reasons.join("; ")].filter(Boolean).join("\n")}>
-                      {s.id.split("/").pop()}
-                    </button>
-                    <span className={`pj-status s-${status.replace(/\s+/g, "-")}`}>{STATUS_LABEL[status] ?? status}</span>
+                    {fileEntry(s.path, s.id.split("/").pop()!, [s.id, s.reasons.join("; ")].filter(Boolean).join("\n"),
+                      <span className={`pj-status s-${status.replace(/\s+/g, "-")}`}>{STATUS_LABEL[status] ?? status}</span>, s.kind !== "document")}
                     {failed && step && (
                       <button className="pj-why" onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? "hide" : "why"}</button>
                     )}
@@ -293,7 +372,7 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
                     const abs = joinPath(project.root, f);
                     return (
                       <li key={f} className={["pj-item", current && current(abs) ? "on" : "", "document"].join(" ")}>
-                        <button className="pj-file" onClick={() => onOpen(abs)} title={f}>{f.split("/").pop()}</button>
+                        {fileEntry(abs, f.split("/").pop()!, f)}
                       </li>
                     );
                   })}
@@ -303,7 +382,55 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
           </ul>
         </>
       )}
+      {menuEl}
     </nav>
+  );
+}
+
+const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
+const extOf = (p: string) => { const b = baseOf(p); const i = b.lastIndexOf("."); return i > 0 ? b.slice(i) : ""; };
+const stemOf = (p: string) => { const b = baseOf(p); return b.slice(0, b.length - extOf(p).length); };
+
+/** The name without its extension, which stays as it is (shown, not editable). */
+function RenameField({ path, onDone }: { path: string; onDone: (stem: string | null) => void }) {
+  const [stem, setStem] = useState(stemOf(path));
+  const done = useRef(false);
+  const finish = (v: string | null) => { if (!done.current) { done.current = true; onDone(v); } };
+  return (
+    <form className="pj-rename" onSubmit={(e) => { e.preventDefault(); finish(stem); }}>
+      <input autoFocus value={stem} aria-label={`New name for ${baseOf(path)}`} onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setStem(e.target.value.replace(/[\\/]/g, ""))}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); finish(null); } }}
+        onBlur={() => finish(stem)} />
+      <span className="pj-ext">{extOf(path)}</span>
+    </form>
+  );
+}
+
+/** A small menu at the pointer: ↑ ↓ and Enter, Esc closes, a click outside closes. */
+function FileMenu({ x, y, items, onClose }: { x: number; y: number; items: [string, string, () => void][]; onClose: () => void }) {
+  const box = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>("button")?.focus();
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) onClose(); };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const onKey = (e: KeyboardEvent) => {
+    const all = Array.from(box.current?.querySelectorAll<HTMLElement>("button") ?? []);
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+    else if (e.key === "Escape" || e.key === "Tab") onClose();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return (
+    <ul className="pj-menu" role="menu" ref={box} style={{ left: x, top: y }} onKeyDown={onKey}>
+      {items.map(([label, keys, run]) => (
+        <li key={label} role="none"><button role="menuitem" onClick={run}>{label}<kbd>{keys}</kbd></button></li>
+      ))}
+    </ul>
   );
 }
 

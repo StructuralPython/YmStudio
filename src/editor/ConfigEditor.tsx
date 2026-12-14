@@ -18,11 +18,13 @@ import type { ConfigSchema } from "../core/frontSchema";
 
 const APP_KEYS = new Set(["Mod-Enter", "Mod-s", "Mod-."]);
 
-export function ConfigEditor({ value, schema, onChange, label }: {
+export function ConfigEditor({ value, schema, onChange, label, cursorAt }: {
   value: string;
   schema: ConfigSchema;
   onChange: (text: string) => void;
   label: string;
+  /** Put the cursor here and focus (a new `n` asks again), as /export does */
+  cursorAt?: { pos: number; n: number };
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -102,6 +104,13 @@ export function ConfigEditor({ value, schema, onChange, label }: {
     if (!v || v.hasFocus || value === v.state.doc.toString()) return;
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
   }, [value]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !cursorAt) return;
+    v.dispatch({ selection: { anchor: Math.min(cursorAt.pos, v.state.doc.length) }, scrollIntoView: true });
+    v.focus();
+  }, [cursorAt?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The schema arrives after the document (or changes with the document): recheck.
   useEffect(() => { setProblems(checkYaml(view.current?.state.doc.toString() ?? value, schema)); }, [schema]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -120,7 +120,7 @@ export function ObjectBody({ blockId, spec, value, onChange, available }: {
       )}
       <div className="ym-fields ym-main-fields">
         {main.map((f) => (
-          <Field key={f.name} field={f} value={obj[f.name]} available={available} onChange={(v) => set(f.name, v)} onEscape={escapeMain} />
+          <Field key={f.name} field={f} value={obj[f.name]} available={available} onChange={(v) => set(f.name, v)} onEscape={escapeMain} blockId={blockId} />
         ))}
         {!main.length && <p className="ym-empty">No main field: {hint ?? "nothing to set"}</p>}
       </div>
@@ -143,7 +143,7 @@ export function ObjectBody({ blockId, spec, value, onChange, available }: {
                     <h4>{name as string}</h4>
                     <div className="ym-fields">
                       {(list as FieldSpec[]).map((f) => (
-                        <Field key={f.name} field={f} value={obj[f.name]} available={available} onChange={(v) => set(f.name, v)} />
+                        <Field key={f.name} field={f} value={obj[f.name]} available={available} onChange={(v) => set(f.name, v)} blockId={blockId} />
                       ))}
                     </div>
                   </div>

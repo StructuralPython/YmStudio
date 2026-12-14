@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { spawn } from "node:child_process";
@@ -64,6 +64,73 @@ export async function newDocument(at?: string): Promise<string> {
       return path;
     }
   }
+}
+
+/** The project config (`*.ymprint.yml`) nearest above 'dir', as ymprint finds it, or null. */
+export function projectConfigAbove(dir: string): string | null {
+  for (let d = resolve(dir); ; d = dirname(d)) {
+    try {
+      const hit = readdirSync(d).find((f) => /\.ymprint\.ya?ml$/i.test(f));
+      if (hit) return join(d, hit);
+    } catch { /* unreadable: keep going up */ }
+    if (dirname(d) === d) return null;
+  }
+}
+
+const NEEDS_024 = (what: string) =>
+  `${what} a file in a project needs ymprint 0.24 or later, so the project config is updated too: uv tool upgrade ymprint`;
+
+/** What a rename or delete changed in the project config, and what to know. */
+export interface FileChange { changes: string[]; notes: string[] }
+
+/**
+ * Renames a file in its folder, keeping its extension: 'stem' is the new name
+ * without it. In a project, ymprint does it (as `ymproj rename`), so the project
+ * config's entries follow the file. No folders, no clobbering.
+ */
+export async function renameFile(path: string, stem: string): Promise<FileChange & { path: string }> {
+  const from = resolve(path);
+  const name = stem.trim();
+  if (!name || /[\\/:*?"<>|]/.test(name) || name === "." || name === "..") throw new Error(`"${stem}" can't be a file name`);
+  if (!(await stat(from)).isFile()) throw new Error(`${basename(from)} isn't a file`);
+  const to = join(dirname(from), name + extname(from));
+  if (to === from) return { path: from, changes: [], notes: [] };
+  // A case-only change on a case-insensitive disk is the same file: allowed.
+  if (existsSync(to) && to.toLowerCase() !== from.toLowerCase()) throw new Error(`${basename(to)} already exists there`);
+  if (projectConfigAbove(dirname(from))) {
+    const worker = await ymDaemon(dirname(from));
+    if (!worker || !daemon?.features.has("rename")) throw new Error(NEEDS_024("Renaming"));
+    const r = answer(await worker.request({ cmd: "rename", path: from, to }, 60_000));
+    return { path: String(r.path), changes: r.changes ?? [], notes: r.notes ?? [] };
+  }
+  await rename(from, to);
+  return { path: to, changes: [], notes: [] };
+}
+
+/**
+ * Deletes a file, as `ymproj remove --delete` does: in a project, ymprint first
+ * takes it out of the project config (`_build`, `_data`, `from:` lists,
+ * `_render`). Then to the system trash when 'trash' is given (the desktop app),
+ * else for good (the dev server). Files only.
+ */
+export async function deleteFile(path: string, trash?: (path: string) => Promise<void>): Promise<FileChange & { trashed: boolean }> {
+  const p = resolve(path);
+  if (!(await stat(p)).isFile()) throw new Error(`${basename(p)} isn't a file`);
+  const out: FileChange = { changes: [], notes: [] };
+  if (projectConfigAbove(dirname(p))) {
+    const worker = await ymDaemon(dirname(p));
+    if (!worker || !daemon?.features.has("remove")) throw new Error(NEEDS_024("Deleting"));
+    const r = answer(await worker.request({ cmd: "remove", path: p }, 60_000));
+    out.changes = r.changes ?? [];
+    out.notes = [...(r.notes ?? [])];
+    if (r.readers?.length) out.notes.push(`These steps read data it provided, on their last build: ${r.readers.join("; ")}.`);
+  }
+  if (trash) {
+    await trash(p);
+    return { ...out, trashed: true };
+  }
+  await rm(p);
+  return { ...out, trashed: false };
 }
 
 /**
@@ -330,7 +397,9 @@ const RENDER_MS = 300_000;
 export function stopWorkers() {
   daemon?.worker.close();
   pagesWorker?.worker.close();
+  completer?.worker.close();
   daemon = pagesWorker = null;
+  completer = null;
   noDaemon.clear();
 }
 
@@ -627,6 +696,40 @@ export interface PartialInfo {
   error: string | null;
   /** Who read it: the installed ymprint (ymprint.partials, 0.23+), or YmStudio's own reader */
   reader?: "ymprint" | "own";
+}
+
+export interface PyCompletion { name: string; complete: string; type: string; description: string }
+
+/** The Python helper for completions (py_complete.py), one per ymprint Python. */
+let completer: { key: string; worker: LineWorker; jedi: boolean } | null = null;
+
+/**
+ * Completions at 'line' (from 1) and 'column' (from 0) of 'source': Jedi's when
+ * it is installed in ymprint's Python, else the names the source defines, the
+ * keywords and builtins. 'source' is the document's earlier Python, then the block.
+ */
+export async function completePython(docPath: string, source: string, line: number, column: number): Promise<{ jedi: boolean; items: PyCompletion[] }> {
+  const [cmd, ...args] = pythonCommand();
+  const key = JSON.stringify([cmd, ...args]);
+  if (completer && (completer.key !== key || completer.worker.closed)) {
+    completer.worker.close();
+    completer = null;
+  }
+  if (!completer) {
+    const script = [
+      join(here.replace(/app\.asar(?=[\\/]|$)/, "app.asar.unpacked"), "py_complete.py"),
+      join(here, "py_complete.py"),
+      join(here, "../host-node/py_complete.py"),
+    ].find((p) => existsSync(p))!;
+    const worker = new LineWorker(cmd, [...args, script], { env: toolEnv(), readyTimeoutMs: 60_000, log: (t) => toolOutput("completions", t) });
+    completer = { key, worker, jedi: false };
+  }
+  const c = completer;
+  const ready = await c.worker.ready;
+  c.jedi = !!ready.jedi;
+  const m = await c.worker.request({ source, line, column, path: resolve(docPath) }, 20_000);
+  if (m.event === "error") throw new Error(String(m.message));
+  return { jedi: !!m.jedi, items: m.items ?? [] };
 }
 
 /** 'ref' is an `_include` path: a data name or an absolute path; "" lists the partials only. */

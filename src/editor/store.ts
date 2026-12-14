@@ -22,6 +22,8 @@ export interface EditorEnv {
   activeBlock: string | null;
   /** The block the last render failed in, and ymprint's account of it */
   blockError: { id: string; message: string } | null;
+  /** The document's Python (its `_py` and `_hc` sources) before a block, for completions */
+  pythonBefore: ((blockId: string) => string) | null;
 }
 
 /**
@@ -54,7 +56,7 @@ export function setBlockUi(ui: BlockUi) {
 }
 
 let env: EditorEnv = {
-  schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map(),
+  schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map(), pythonBefore: null,
   blockUi: initialBlockUi(), activeBlock: null, blockError: null,
 };
 const listeners = new Set<() => void>();

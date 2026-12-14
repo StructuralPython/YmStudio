@@ -138,20 +138,22 @@ function Row({ label, hint, wide, group, children }: { label: string; hint?: str
   );
 }
 
-export function Field({ field, value, onChange, available, onEscape }: {
+export function Field({ field, value, onChange, available, onEscape, blockId }: {
   field: FieldSpec;
   value: unknown;
   onChange: (v: unknown) => void;
   available?: Set<string>;
   /** Esc in a code field (other fields' Esc bubbles to the card) */
   onEscape?: () => void;
+  /** The block it belongs to: Python completions read the document's Python before it */
+  blockId?: string;
 }) {
   const label = field.title + (field.required ? " *" : "");
   const placeholder = field.default != null ? String(field.default) : "";
   if (field.code && (value == null || typeof value === "string" || field.code === "yaml") && !(typeof value === "string" && value.startsWith("$"))) {
     return (
       <Row label={label} hint={field.description} wide group>
-        <CodeField value={value} language={field.code} onChange={onChange} onEscape={onEscape} label={field.title} schema={field.codeSchema}
+        <CodeField value={value} language={field.code} onChange={onChange} onEscape={onEscape} label={field.title} schema={field.codeSchema} blockId={blockId}
           placeholder={field.code === "python" ? "Python: Tab indents, Esc leaves the block" : "YAML: Tab indents, Esc leaves the block"} />
       </Row>
     );
