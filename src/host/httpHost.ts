@@ -50,6 +50,9 @@ export const httpHost: Host = {
     return prompt(purpose === "new-project" ? "Folder for the new project (made if needed):" : "Path of the project folder to open:");
   },
   newDocument: (at) => post("new", { at }),
+  completePython: (doc, source, line, column) => post("complete-python", { doc, source, line, column }),
+  renameFile: (path, stem) => post("rename-file", { path, stem }),
+  deleteFile: (path) => post("delete-file", { path }),
   async pickSaveAs(from) {
     return prompt("Save the document as (full path):", from);
   },

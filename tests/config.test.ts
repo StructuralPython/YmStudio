@@ -74,20 +74,15 @@ describe("ymprint's style settings", () => {
   });
 });
 
-import { addTrace, errorPlace } from "../src/editor/TracebackPanel";
+import { nextTrace, errorPlace } from "../src/editor/TracebackPanel";
 describe("Traceback tab", () => {
   const e = (log: string) => ({ at: new Date(), log, brief: log, where: "", blockId: null });
-  it("counts the same error again instead of listing it twice", () => {
-    let l = addTrace([], e("A"));
-    l = addTrace(l, e("A"));
-    l = addTrace(l, e("B"));
-    expect(l.map((t) => [t.log, t.count])).toEqual([["B", 1], ["A", 2]]);
-  });
-  it("keeps the newest 30", () => {
-    let l: ReturnType<typeof addTrace> = [];
-    for (let i = 0; i < 40; i++) l = addTrace(l, e(String(i)));
-    expect(l).toHaveLength(30);
-    expect(l[0].log).toBe("39");
+  it("keeps only the current error, counting the same one again", () => {
+    let t = nextTrace(null, e("A"));
+    t = nextTrace(t, e("A"));
+    expect([t.log, t.count]).toEqual(["A", 2]);
+    t = nextTrace(t, e("B"));
+    expect([t.log, t.count]).toEqual(["B", 1]);
   });
   it("says where", () => {
     expect(errorPlace({ block: "_hc", occurrence: 2 })).toBe("_hc (2nd)");

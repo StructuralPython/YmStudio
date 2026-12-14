@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { configureUntitled, discardUntitled, graphicsIn, isUntitled, listFolder, newDocument, openDocument, saveDocumentAs } from "../host-node/fsHost";
+import { configureUntitled, deleteFile, discardUntitled, graphicsIn, isUntitled, listFolder, newDocument, openDocument, renameFile, saveDocumentAs } from "../host-node/fsHost";
 import { dirName, joinPath } from "../src/core/paths";
 import { score } from "../src/editor/QuickOpen";
 
@@ -77,6 +77,37 @@ describe("Save As", () => {
     expect(existsSync(a.replace(/\.yml$/, ".pdf"))).toBe(false);
     expect(existsSync(join(scratch, "_graphics", "shared.png"))).toBe(true);
     await discardUntitled(join(root, "not-untitled.yml")); // Never anything outside the untitled folder.
+  });
+});
+
+describe("renaming and deleting", () => {
+  it("renames in the same folder and keeps the extension", async () => {
+    writeFileSync(join(root, "beam.yaml"), "a: 1\n");
+    const to = await renameFile(join(root, "beam.yaml"), "girder");
+    expect(to).toEqual({ path: join(root, "girder.yaml"), changes: [], notes: [] });
+    expect(readFileSync(to.path, "utf8")).toBe("a: 1\n");
+    expect(existsSync(join(root, "beam.yaml"))).toBe(false);
+  });
+
+  it("refuses folders in the name, and an existing file", async () => {
+    writeFileSync(join(root, "a.yml"), "");
+    writeFileSync(join(root, "b.yml"), "");
+    await expect(renameFile(join(root, "a.yml"), "x/y")).rejects.toThrow(/can't be a file name/);
+    await expect(renameFile(join(root, "a.yml"), "..")).rejects.toThrow(/can't be a file name/);
+    await expect(renameFile(join(root, "a.yml"), "b")).rejects.toThrow(/already exists/);
+    expect(existsSync(join(root, "a.yml"))).toBe(true);
+  });
+
+  it("deletes a file, through the trash when there is one, and never a folder", async () => {
+    writeFileSync(join(root, "a.yml"), "");
+    writeFileSync(join(root, "b.yml"), "");
+    expect(await deleteFile(join(root, "a.yml"))).toEqual({ trashed: false, changes: [], notes: [] });
+    expect(existsSync(join(root, "a.yml"))).toBe(false);
+    const trashed: string[] = [];
+    expect(await deleteFile(join(root, "b.yml"), async (p) => { trashed.push(p); })).toEqual({ trashed: true, changes: [], notes: [] });
+    expect(trashed).toEqual([join(root, "b.yml")]);
+    mkdirSync(join(root, "d"));
+    await expect(deleteFile(join(root, "d"))).rejects.toThrow(/isn't a file/);
   });
 });
 

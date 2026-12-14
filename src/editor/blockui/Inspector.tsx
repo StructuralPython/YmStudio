@@ -45,7 +45,7 @@ export function BlockInspector({ getBlock, update }: {
             <h4>{name}</h4>
             <div className="ym-fields">
               {list.map((f) => (
-                <Field key={f.name} field={f} value={obj[f.name]} available={availableByBlock.get(block.id)}
+                <Field key={f.name} field={f} value={obj[f.name]} available={availableByBlock.get(block.id)} blockId={block.id}
                   onChange={(v) => update(block.id, withField(spec, value, f.name, v))} />
               ))}
             </div>

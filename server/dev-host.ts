@@ -69,6 +69,18 @@ createServer(async (req, res) => {
         const { at } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.newDocument(at || undefined));
       }
+      case "/api/complete-python": {
+        const { doc, source, line, column } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.completePython(doc, source, line, column));
+      }
+      case "/api/rename-file": {
+        const { path, stem } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.renameFile(path, stem));
+      }
+      case "/api/delete-file": {
+        const { path } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.deleteFile(path));
+      }
       case "/api/save-as": {
         const { from, to, text } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.saveDocumentAs(from, to, text));
@@ -111,6 +123,8 @@ createServer(async (req, res) => {
     }
     json(404, { error: "no such route" });
   } catch (e: any) {
-    json(500, { error: String(e?.message ?? e) });
+    // A file that fails mid-stream has already sent its headers: end the response instead.
+    if (res.headersSent) res.destroy();
+    else json(500, { error: String(e?.message ?? e) });
   }
 }).listen(PORT, "127.0.0.1", () => console.log(`ymprint editor host on http://127.0.0.1:${PORT}`));

@@ -38,6 +38,12 @@ export interface Host {
   discardUntitled(path: string): Promise<void>;
   /** The YAML documents in a folder and its subfolders, relative to it. */
   listFolder(path: string): Promise<{ root: string; files: string[]; truncated: boolean }>;
+  /** Python completions at 'line' (from 1) and 'column' (from 0): Jedi's if ymprint's Python has it, else names only. */
+  completePython(docPath: string, source: string, line: number, column: number): Promise<{ jedi: boolean; items: { name: string; complete: string; type: string; description: string }[] }>;
+  /** Renames a file in its folder; 'stem' is the new name without the extension, which stays. Returns the new path. */
+  renameFile(path: string, stem: string): Promise<{ path: string; changes: string[]; notes: string[] }>;
+  /** Deletes a file, as `ymproj remove --delete` (out of the project config first): to the system trash in the desktop app. */
+  deleteFile(path: string): Promise<{ trashed: boolean; changes: string[]; notes: string[] }>;
   /** Starts a ymprint project in 'folder' (made if needed), as `ymproj init`. */
   initProject(folder: string): Promise<{ config: string; copied: string[] }>;
   /** Recently opened documents, newest first. */

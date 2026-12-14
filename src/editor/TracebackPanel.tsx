@@ -1,7 +1,8 @@
 /**
- * The Traceback tab: every render of this document that stopped at an error, newest
- * first, with ymprint's whole account of it. The block shows the short message; the
- * PDF tab keeps the last good pages; this is where the full traceback is read.
+ * The Traceback tab: the current error, if the latest render of this document stopped
+ * at one, with ymprint's whole account of it. Earlier errors aren't kept: once a render
+ * gets through, the tab is empty again. The block shows the short message; the PDF tab
+ * keeps the last good pages; this is where the full traceback is read.
  */
 import type { RenderErrorAt } from "../host/host";
 
@@ -31,36 +32,30 @@ function ordinal(n: number): string {
   return `${n}${s}`;
 }
 
-/** Adds a failed render to the list: the same error again only bumps its count and time. */
-export function addTrace(list: TraceEntry[], e: Omit<TraceEntry, "count">, max = 30): TraceEntry[] {
-  if (list[0] && list[0].log === e.log) return [{ ...list[0], at: e.at, count: list[0].count + 1, blockId: e.blockId }, ...list.slice(1)];
-  return [{ ...e, count: 1 }, ...list].slice(0, max);
+/** The current error after a failed render: the same error again only bumps its count and time. */
+export function nextTrace(current: TraceEntry | null, e: Omit<TraceEntry, "count">): TraceEntry {
+  if (current && current.log === e.log) return { ...current, at: e.at, count: current.count + 1, blockId: e.blockId };
+  return { ...e, count: 1 };
 }
 
-export function TracebackPanel({ entries, onClear, onGoTo }: {
-  entries: TraceEntry[];
-  onClear: () => void;
+export function TracebackPanel({ entry, onGoTo }: {
+  entry: TraceEntry | null;
   onGoTo: (blockId: string) => void;
 }) {
-  if (!entries.length) return <p className="hint">No errors. When a render stops at an error, the block shows what went wrong and the full traceback is kept here.</p>;
+  if (!entry) return <p className="hint">No error. When a render stops at an error, the block shows what went wrong and its full traceback is shown here, until a render gets through.</p>;
+  const t = entry;
   return (
     <div className="traceback-panel">
-      <div className="tb-head">
-        <span>{entries.length === 1 ? "1 error" : `${entries.length} errors`} in renders of this document, newest first</span>
-        <button onClick={onClear}>Clear</button>
-      </div>
-      {entries.map((t, i) => (
-        <details key={`${t.at.getTime()}-${i}`} open={i === 0} className="tb-entry">
-          <summary>
-            <time>{t.at.toLocaleTimeString()}</time>
-            {t.where && <span className="tb-where">{t.where}</span>}
-            <span className="tb-msg">{t.brief.split("\n").pop()}</span>
-            {t.count > 1 && <span className="tb-count">×{t.count}</span>}
-          </summary>
+      <div className="tb-entry">
+        <div className="tb-summary">
+          <time>{t.at.toLocaleTimeString()}</time>
+          {t.where && <span className="tb-where">{t.where}</span>}
+          <span className="tb-msg">{t.brief.split("\n").pop()}</span>
+          {t.count > 1 && <span className="tb-count" title="Renders in a row that stopped here">×{t.count}</span>}
           {t.blockId && <button className="tb-go" onClick={() => onGoTo(t.blockId!)}>Go to the block</button>}
-          <pre>{t.log}</pre>
-        </details>
-      ))}
+        </div>
+        <pre>{t.log}</pre>
+      </div>
     </div>
   );
 }
