@@ -1,7 +1,7 @@
 {
   "name": "ymstudio",
   "productName": "YmStudio",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "private": true,
   "description": "A block editor for ymprint documents: slash commands from the schema, YAML as the file format",
   "license": "Apache-2.0",
