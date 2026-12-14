@@ -100,7 +100,7 @@ export async function renameFile(path: string, stem: string): Promise<FileChange
   if (projectConfigAbove(dirname(from))) {
     const worker = await ymDaemon(dirname(from), true);
     if (!worker || !daemon?.features.has("rename")) throw new Error(NEEDS_024("Renaming"));
-    const r = answer(await worker.request({ cmd: "rename", path: from, to }, 60_000));
+    const r = answer(await worker.request({ cmd: "rename", path: from, to }, 60_000, undefined, { keepOnTimeout: true }));
     return { path: String(r.path), changes: r.changes ?? [], notes: r.notes ?? [] };
   }
   await rename(from, to);
@@ -120,7 +120,7 @@ export async function deleteFile(path: string, trash?: (path: string) => Promise
   if (projectConfigAbove(dirname(p))) {
     const worker = await ymDaemon(dirname(p), true);
     if (!worker || !daemon?.features.has("remove")) throw new Error(NEEDS_024("Deleting"));
-    const r = answer(await worker.request({ cmd: "remove", path: p }, 60_000));
+    const r = answer(await worker.request({ cmd: "remove", path: p }, 60_000, undefined, { keepOnTimeout: true }));
     out.changes = r.changes ?? [];
     out.notes = [...(r.notes ?? [])];
     if (r.readers?.length) out.notes.push(`These steps read data it provided, on their last build: ${r.readers.join("; ")}.`);
@@ -427,9 +427,21 @@ async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | nu
   const command = JSON.stringify([cmd, ...args]);
   if (noDaemon.has(command)) return null;
   dir = resolve(dir);
+  // A daemon still starting: wait for it, so its features say whether it can serve
+  // this folder too, rather than stop it (at launch the pane and the first render
+  // both ask for one at once).
+  if (daemon && !anyFolder && daemon.command === command && !daemon.worker.closed && daemon.dir !== folderKey(dir)) {
+    const starting = daemon.worker;
+    await starting.ready.catch(() => {});
+    if (daemon?.worker !== starting) return ymDaemon(dir, anyFolder);
+  }
   const stale = daemon && (
     daemon.command !== command || daemon.worker.closed ||
-    (!anyFolder && (daemon.dir !== folderKey(dir) || pythonChangedSince(dir, daemon.worker.started)))
+    (!anyFolder && (
+      // ymprint 0.25.2+ renders each document in its own folder: one daemon serves all.
+      (daemon.dir !== folderKey(dir) && !daemon.features.has("any_folder")) ||
+      pythonChangedSince(dir, daemon.worker.started)
+    ))
   );
   if (daemon && stale) {
     daemon.worker.close();
@@ -449,7 +461,10 @@ async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | nu
   try {
     const ready = await worker.ready;
     if (ready.protocol !== 1) throw new Error(`speaks protocol ${ready.protocol}, not 1`);
-    if (daemon?.worker === worker) daemon.features = new Set(ready.features ?? []);
+    if (daemon?.worker === worker && !daemon.features.size) {
+      daemon.features = new Set(ready.features ?? []);
+      toolOutput(`${basename(cmd)} daemon`, `ready: ${ready.app ?? "ymprint"} with ymprint ${ready.ymprint ?? "?"}, in ${dir}`);
+    }
     return worker;
   } catch (e: any) {
     const why = String(e?.message ?? e);
@@ -622,13 +637,20 @@ export async function projectInfo(docPath: string): Promise<ProjectInfo> {
   } catch (e: any) {
     return { root: null, unsupported: String(e?.message ?? e) };
   }
-  return answer(await worker.request({ cmd: "project", path: resolve(docPath) }, 60_000));
+  try {
+    return answer(await worker.request({ cmd: "project", path: resolve(docPath) }, 60_000, undefined, { keepOnTimeout: true }));
+  } catch (e: any) {
+    // Its helper was replaced (a render needed another, or the settings changed): ask the new one.
+    if (!/helper (was|has) stopped/.test(String(e?.message))) throw e;
+    worker = await projectDaemon(docPath, "project");
+    return answer(await worker.request({ cmd: "project", path: resolve(docPath) }, 60_000, undefined, { keepOnTimeout: true }));
+  }
 }
 
 /** Creates and registers a document in the project, as `ymproj add` does; returns its path. */
 export async function addToProject(path: string): Promise<{ path: string; registered: string[]; notes: string[]; existing: boolean }> {
   const worker = await projectDaemon(dirname(resolve(path)), "add");
-  return answer(await worker.request({ cmd: "add", path: resolve(path) }, 60_000));
+  return answer(await worker.request({ cmd: "add", path: resolve(path) }, 60_000, undefined, { keepOnTimeout: true }));
 }
 
 export interface BuildStep {
@@ -669,7 +691,23 @@ export function relativeTo(docPath: string, file: string) {
  * types, where each came from, and which exist before each block. See
  * inspect_vars.py.
  */
-export function inspectVars(docPath: string, text: string): Promise<unknown> {
+export async function inspectVars(docPath: string, text: string): Promise<unknown> {
+  // ymprint 0.25.2+: the running daemon inspects, in the app that renders (a custom
+  // app's blocks, fonts and hooks), without starting Python again.
+  const worker = await ymDaemon(dirname(resolve(docPath)), true);
+  if (worker && daemon?.worker === worker && daemon.features.has("inspect")) {
+    return answer(await worker.request({ cmd: "inspect", source: resolve(docPath), text }, RENDER_MS));
+  }
+  return inspectWithScript(docPath, text);
+}
+
+/** The ym command's name (des for des.exe), whose console script the inspector finds the app behind. */
+export function commandName(): string {
+  const parts = ymCommand();
+  return parts[parts.length - 1].split(/[\\/]/).pop()!.replace(/\.(exe|cmd|bat)$/i, "");
+}
+
+function inspectWithScript(docPath: string, text: string): Promise<unknown> {
   // In a packaged app the script is unpacked beside app.asar, where Python can read it.
   const script = [
     join(here.replace(/app\.asar(?=[\\/]|$)/, "app.asar.unpacked"), "inspect_vars.py"),
@@ -678,7 +716,7 @@ export function inspectVars(docPath: string, text: string): Promise<unknown> {
   ].find((p) => existsSync(p))!;
   const [cmd, ...args] = pythonCommand();
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(cmd, [...args, script, resolve(docPath), "--stdin"], { cwd: dirname(resolve(docPath)), env: toolEnv() });
+    const child = spawn(cmd, [...args, script, resolve(docPath), "--stdin", "--command", commandName()], { cwd: dirname(resolve(docPath)), env: toolEnv() });
     let out = "";
     let err = "";
     child.stdout.on("data", (d) => (out += d));

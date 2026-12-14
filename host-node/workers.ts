@@ -109,15 +109,20 @@ export class LineWorker {
     this.pending.clear();
   }
 
-  /** Sends a request and resolves with its reply (the message with its id). */
-  request(body: Message, timeoutMs: number, progress?: (m: Message) => void): Promise<Message> {
+  /**
+   * Sends a request and resolves with its reply (the message with its id). With no
+   * reply in 'timeoutMs' it rejects and, unless 'keepOnTimeout', stops the helper as
+   * stuck. A helper does one thing at a time, so a quick request may wait behind a
+   * long render: those keep it running, and a late reply is dropped.
+   */
+  request(body: Message, timeoutMs: number, progress?: (m: Message) => void, opts: { keepOnTimeout?: boolean } = {}): Promise<Message> {
     if (this.closed) return Promise.reject(new Error("the helper has stopped"));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`no answer in ${timeoutMs / 1000} s`));
-        this.close(true);
+        if (!opts.keepOnTimeout) this.close(true);
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer, progress });
       this.child.stdin.write(JSON.stringify({ ...body, id }) + "\n");
