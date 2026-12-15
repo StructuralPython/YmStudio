@@ -2,8 +2,8 @@
  * What the editor needs from the machine. The desktop app provides it over
  * Electron IPC; the dev server provides it over HTTP, for working in a browser.
  */
-import type { BuildResult, BuildStep, PartialInfo, ProjectInfo, RenderErrorAt } from "../../host-node/fsHost";
-export type { BuildResult, BuildStep, ProjectInfo, ProjectStep, RenderErrorAt, PartialInfo } from "../../host-node/fsHost";
+import type { BuildResult, BuildStep, FontInfo, PartialInfo, ProjectInfo, RenderErrorAt } from "../../host-node/fsHost";
+export type { BuildResult, BuildStep, FontInfo, ProjectInfo, ProjectStep, RenderErrorAt, PartialInfo } from "../../host-node/fsHost";
 
 export interface RenderResult {
   ok: boolean;
@@ -50,6 +50,8 @@ export interface Host {
   recentDocuments(): Promise<string[]>;
   saveDocument(path: string, text: string): Promise<{ path: string; savedAt: string }>;
   loadSchema(docPath: string): Promise<{ schema: any; from: string }>;
+  /** The font families a document can name (`ym fonts --json`), this computer's included; none with an older ymprint. */
+  listFonts(docPath: string): Promise<FontInfo[]>;
   saveImage(docPath: string, data: Blob, name?: string): Promise<{ source: string }>;
   /** A URL the editor can show for an image `source` of the document. */
   assetUrl(docPath: string, source: string): string;

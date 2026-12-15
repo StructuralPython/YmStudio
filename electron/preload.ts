@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
   open: (path: string) => invoke("open", path),
   save: (path: string, text: string) => invoke("save", path, text),
   schema: (doc: string) => invoke("schema", doc),
+  fonts: (doc: string) => invoke("fonts", doc),
   image: (doc: string, bytes: Uint8Array, mime: string, name?: string) => invoke("image", doc, bytes, mime, name),
   render: (doc: string, text?: string) => invoke("render", doc, text),
   pickFolder: (purpose?: string) => invoke("pick-folder", purpose),

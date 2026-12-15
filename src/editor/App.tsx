@@ -28,7 +28,7 @@ import { VarHover } from "./vars/VarHover";
 import { VarsEditor } from "./vars/VarsEditor";
 import { ConfigEditor } from "./ConfigEditor";
 import { TracebackPanel, nextTrace, errorPlace, type TraceEntry } from "./TracebackPanel";
-import { frontMatterSchema, isProjectConfig, projectConfigSchema } from "../core/frontSchema";
+import { type FontChoice, frontMatterSchema, isProjectConfig, projectConfigSchema, withFonts } from "../core/frontSchema";
 import { classifyPaste, type PasteChoice } from "../core/paste";
 import { PasteToast, readClipboard, type PasteState } from "./paste/smartPaste";
 import { blockDiff, yamlProblems, type Problem } from "../core/sync";
@@ -205,8 +205,11 @@ export function App({ host }: { host: Host }) {
   const [schemaFrom, setSchemaFrom] = useState("");
   /** ymprint's document schema as `ym schema` gives it, for the front matter and config schemas. */
   const [rawSchema, setRawSchema] = useState<any>(null);
-  const frontSchema = useMemo(() => frontMatterSchema(rawSchema ?? {}), [rawSchema]);
-  const configSchema = useMemo(() => projectConfigSchema(rawSchema ?? {}), [rawSchema]);
+  /** The fonts a document can name (`ym fonts`), this computer's included: suggested in the font fields. */
+  const [fonts, setFonts] = useState<FontChoice[]>([]);
+  const styledSchema = useMemo(() => withFonts(rawSchema ?? {}, fonts), [rawSchema, fonts]);
+  const frontSchema = useMemo(() => frontMatterSchema(styledSchema), [styledSchema]);
+  const configSchema = useMemo(() => projectConfigSchema(styledSchema), [styledSchema]);
   /** The text of an open project config (`*.ymprint.yml`), edited as YAML; null for a document. */
   const [configText, setConfigText] = useState<string | null>(null);
   const configRef = useRef<string | null>(null);
@@ -360,6 +363,8 @@ export function App({ host }: { host: Host }) {
       const [{ text, path: abs, untitled: isNew }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
       setUntitled(!!isNew);
       setRawSchema(sch.schema);
+      // Listing this computer's fonts can take seconds the first time: they join the suggestions when ready.
+      host.listFonts(abs).then((list) => { if (getEnv().docPath === abs || !getEnv().docPath) setFonts(list); }).catch(() => {});
       if (isProjectConfig(abs)) {
         // A project config is configuration, not a document: edited as YAML against its schema.
         configRef.current = text;

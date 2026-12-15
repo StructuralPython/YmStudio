@@ -35,6 +35,7 @@ export const httpHost: Host = {
   saveDocument: (path, text) =>
     call("save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, text }) }),
   loadSchema: (docPath) => call(`schema?${q({ doc: docPath })}`),
+  listFonts: (docPath) => call(`fonts?${q({ doc: docPath })}`),
   saveImage: (docPath, data, name) =>
     call(`image?${q({ doc: docPath, mime: data.type, ...(name ? { name } : {}) })}`, { method: "POST", body: data }),
   assetUrl: (docPath, source) => `/api/asset?${q({ doc: docPath, source })}`,

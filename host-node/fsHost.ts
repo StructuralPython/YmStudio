@@ -292,6 +292,46 @@ export async function loadSchema(docPath: string): Promise<{ schema: unknown; fr
   return { schema: JSON.parse(stdout), from: `${ymCommand().join(" ")} schema` };
 }
 
+/** A font family a document can name, as `ym fonts --json` lists it. */
+export interface FontInfo {
+  family: string;
+  /** "project", "bundled", "PDF standard" or "system". */
+  source: string;
+  format: string;
+}
+
+/** `ym fonts` answers, by project folder: reading installed fonts can take seconds the first time. */
+const fontLists = new Map<string, { at: number; fonts: Promise<FontInfo[]> }>();
+const FONT_LIST_MS = 5 * 60_000;
+
+/**
+ * The font families a document can name (`ym fonts --json`, ymprint 0.26+): the
+ * project's, ymprint's bundled ones, the standard PDF fonts and this computer's,
+ * with only the usable ones. Asked once per project folder every few minutes; an
+ * older ymprint, or a failure, gives none.
+ */
+export function listFonts(docPath: string): Promise<FontInfo[]> {
+  const dir = dirname(resolve(docPath));
+  const config = projectConfigAbove(dir);
+  const key = folderKey(config ? dirname(config) : dir);
+  const cached = fontLists.get(key);
+  if (cached && Date.now() - cached.at < FONT_LIST_MS) return cached.fonts;
+  const [cmd, ...args] = ymCommand();
+  const fonts = run(cmd, [...args, "fonts", "--json"], { maxBuffer: 16 << 20, cwd: dir, env: toolEnv(), timeout: 120_000 })
+    .then(({ stdout }) => {
+      const list: any[] = JSON.parse(stdout)?.fonts ?? [];
+      return list
+        .filter((f) => f && f.usable !== false && typeof f.family === "string")
+        .map((f) => ({ family: f.family, source: String(f.source ?? ""), format: String(f.format ?? "") }));
+    })
+    .catch((e) => {
+      toolOutput("ym fonts", `no font list (${[cmd, ...args].join(" ")} fonts --json; ymprint 0.26 or later lists fonts):\n${e?.stderr || e?.message || e}`);
+      return [] as FontInfo[];
+    });
+  fontLists.set(key, { at: Date.now(), fonts });
+  return fonts;
+}
+
 const EXT: Record<string, string> = {
   "image/png": ".png",
   "image/jpeg": ".jpg",

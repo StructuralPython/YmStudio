@@ -46,6 +46,8 @@ createServer(async (req, res) => {
       }
       case "/api/schema":
         return json(200, await fsHost.loadSchema(p.get("doc")!));
+      case "/api/fonts":
+        return json(200, await fsHost.listFonts(p.get("doc")!));
       case "/api/image":
         return json(200, await fsHost.saveImage(p.get("doc")!, await body(req), p.get("mime") ?? "", p.get("name") ?? undefined));
       case "/api/image-url": {

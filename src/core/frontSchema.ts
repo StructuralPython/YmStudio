@@ -168,5 +168,56 @@ export function projectConfigSchema(doc: Json): ConfigSchema {
   };
 }
 
+/** A font family a document can name, from `ym fonts --json`. */
+export interface FontChoice {
+  family: string;
+  source: string;
+}
+
+const FONT_SOURCES: Record<string, string> = {
+  project: "This project's font (its fonts/ folder)",
+  bundled: "Bundled with ymprint",
+  "PDF standard": "A standard PDF font",
+  system: "Installed on this computer, so only documents built here can use it (put it in the project's fonts/ folder to share it)",
+};
+const SAME_EVERYWHERE = "A font every computer has: bundled with ymprint, standard in PDF, or in this project";
+
+/**
+ * 'doc' (ymprint's document schema) with 'fonts' suggested wherever a font is
+ * named: `font` (body, headings, bullets, table text), `fallback` and the values of
+ * `substitute`. ymprint 0.26.1 already suggests the fonts every computer has; this
+ * adds the rest (this computer's), grouped by where they are, and works with an
+ * older schema whose font fields are plain strings. Any other name stays valid.
+ */
+export function withFonts(doc: Json, fonts: FontChoice[]): Json {
+  if (!fonts.length || !doc || typeof doc !== "object") return doc;
+  const out: Json = structuredClone(doc);
+  const field = (f: any): any => {
+    if (!f || typeof f !== "object") return f;
+    const branches: any[] = Array.isArray(f.anyOf) ? f.anyOf : f.type === "string" ? [{ type: "string" }] : null as any;
+    if (!branches) return f;
+    const known = new Set<string>(branches.flatMap((b) => (Array.isArray(b?.enum) ? b.enum.map(String) : [])));
+    const named = branches.map((b) => (Array.isArray(b?.enum) && !b.description ? { ...b, description: SAME_EVERYWHERE } : b));
+    const added: any[] = [];
+    for (const [source, description] of Object.entries(FONT_SOURCES)) {
+      const names = fonts.filter((x) => x.source === source && !known.has(x.family)).map((x) => x.family);
+      names.forEach((n) => known.add(n));
+      if (names.length) added.push({ enum: names, description });
+    }
+    const free = named.filter((b) => !Array.isArray(b?.enum));
+    const { type: _t, anyOf: _a, ...rest } = f;
+    return { ...rest, anyOf: [...named.filter((b) => Array.isArray(b?.enum)), ...added, ...(free.length ? free : [{ type: "string" }])] };
+  };
+  const patch = (s: any) => {
+    const props = s?.properties;
+    if (!props || typeof props !== "object") return;
+    for (const key of ["font", "fallback"]) if (props[key]) props[key] = field(props[key]);
+    if (props.substitute?.additionalProperties) props.substitute.additionalProperties = field(props.substitute.additionalProperties);
+  };
+  for (const [name, def] of Object.entries<any>(out.$defs ?? {})) if (/^(style|tablestyle)\./.test(name)) patch(def);
+  patch(out.properties?._style?.properties?.fonts);
+  return out;
+}
+
 /** True for a project config file's path. */
 export const isProjectConfig = (path: string) => /\.ymprint\.ya?ml$/i.test(path);
