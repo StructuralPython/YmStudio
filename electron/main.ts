@@ -247,6 +247,7 @@ handle("open", async (path: string) => {
 });
 handle("save", (path: string, text: string) => fsHost.saveDocument(path, text));
 handle("schema", (doc: string) => fsHost.loadSchema(doc));
+handle("fonts", (doc: string) => fsHost.listFonts(doc));
 handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
   fsHost.saveImage(doc, bytes, mime, name),
 );

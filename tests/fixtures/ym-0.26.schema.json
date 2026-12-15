@@ -1,0 +1,2634 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ym document",
+  "type": "object",
+  "properties": {
+    "_textstyle": {
+      "type": "string"
+    },
+    "_doc": {
+      "properties": {
+        "landscape": {
+          "default": false,
+          "title": "Landscape",
+          "type": "boolean"
+        },
+        "page-size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          ],
+          "title": "Page-Size"
+        },
+        "templates": {
+          "additionalProperties": {
+            "$ref": "#/$defs/doc.TemplateConfig"
+          },
+          "title": "Templates",
+          "type": "object"
+        },
+        "slides": {
+          "default": false,
+          "title": "Slides",
+          "type": "boolean"
+        },
+        "layouts": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/doc.FrameConfig"
+            },
+            "type": "object"
+          },
+          "title": "Layouts",
+          "type": "object"
+        }
+      },
+      "title": "DocConfig",
+      "type": "object"
+    },
+    "_tablestyle": {
+      "properties": {
+        "cell-padding": {
+          "$ref": "#/$defs/tablestyle.CellPadding"
+        },
+        "headers": {
+          "$ref": "#/$defs/tablestyle.Headers"
+        },
+        "body": {
+          "$ref": "#/$defs/tablestyle.Body"
+        }
+      },
+      "title": "TableStyle",
+      "type": "object"
+    },
+    "_style": {
+      "type": "object",
+      "description": "Text styles: body, headings and code, named styles, and fonts.",
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/style.BodyTextStyle"
+        },
+        "headings": {
+          "$ref": "#/$defs/style.HeadingStyle"
+        },
+        "code": {
+          "$ref": "#/$defs/style.CodeStyle"
+        },
+        "styles": {
+          "type": "object",
+          "description": "Named text styles, used with `_textstyle: name`. Each sets only what differs from the document's own body, headings and code.",
+          "additionalProperties": {
+            "description": "A complete text family: a body paragraph style plus a derived heading family.",
+            "properties": {
+              "body": {
+                "$ref": "#/$defs/style.BodyTextStyle"
+              },
+              "headings": {
+                "$ref": "#/$defs/style.HeadingStyle"
+              },
+              "code": {
+                "$ref": "#/$defs/style.CodeStyle"
+              }
+            },
+            "title": "StyleFamily",
+            "type": "object"
+          }
+        },
+        "fonts": {
+          "additionalProperties": false,
+          "description": "`_style: fonts:` — where a project's own fonts are, and what draws a font\nthat can't be found. See the Fonts reference.",
+          "properties": {
+            "dirs": {
+              "description": "Font folders, relative to the project root, besides its `fonts/` folder.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Dirs",
+              "type": "array"
+            },
+            "fallback": {
+              "default": "DejaVuSans",
+              "description": "The font that draws one that isn't in the project, ymprint or this computer.",
+              "title": "Fallback",
+              "anyOf": [
+                {
+                  "enum": [
+                    "AppleGaramond",
+                    "DejaVuSans",
+                    "DejaVuSansCondensed",
+                    "DejaVuSansMono",
+                    "DejaVuSerif",
+                    "DejaVuSerifCondensed",
+                    "Inter",
+                    "Montserrat",
+                    "NotoSans",
+                    "NotoSerif",
+                    "Playfair",
+                    "Poppins",
+                    "Roboto",
+                    "AppleGaramond-Bold",
+                    "AppleGaramond-Italic",
+                    "AppleGaramond-BoldItalic",
+                    "DejaVuSans-Bold",
+                    "DejaVuSans-Oblique",
+                    "DejaVuSans-BoldOblique",
+                    "DejaVuSansCondensed-Bold",
+                    "DejaVuSansCondensed-Oblique",
+                    "DejaVuSansCondensed-BoldOblique",
+                    "DejaVuSansMono-Bold",
+                    "DejaVuSansMono-Oblique",
+                    "DejaVuSerif-Bold",
+                    "DejaVuSerif-Italic",
+                    "DejaVuSerif-BoldItalic",
+                    "DejaVuSerifCondensed-Bold",
+                    "DejaVuSerifCondensed-Italic",
+                    "DejaVuSerifCondensed-BoldItalic",
+                    "Inter-Bold",
+                    "Inter-Italic",
+                    "Inter-BoldItalic",
+                    "Montserrat-Bold",
+                    "Montserrat-Italic",
+                    "Montserrat-BoldItalic",
+                    "NotoSans-Bold",
+                    "NotoSans-Italic",
+                    "NotoSans-BoldItalic",
+                    "NotoSerif-Bold",
+                    "NotoSerif-Italic",
+                    "NotoSerif-BoldItalic",
+                    "Playfair-Bold",
+                    "Playfair-Italic",
+                    "Playfair-BoldItalic",
+                    "Poppins-Bold",
+                    "Poppins-Italic",
+                    "Poppins-BoldItalic",
+                    "Roboto-Bold",
+                    "Roboto-Italic",
+                    "Roboto-BoldItalic",
+                    "Times",
+                    "Courier",
+                    "Courier-Bold",
+                    "Courier-Oblique",
+                    "Courier-BoldOblique",
+                    "Helvetica",
+                    "Helvetica-Bold",
+                    "Helvetica-Oblique",
+                    "Helvetica-BoldOblique",
+                    "Times-Roman",
+                    "Times-Bold",
+                    "Times-Italic",
+                    "Times-BoldItalic",
+                    "Symbol",
+                    "ZapfDingbats"
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "substitute": {
+              "additionalProperties": {
+                "description": "A font: a family (Ubuntu), a family and face (Ubuntu-Bold), or one face's full name. Run `ym fonts` to list them.",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "AppleGaramond",
+                      "DejaVuSans",
+                      "DejaVuSansCondensed",
+                      "DejaVuSansMono",
+                      "DejaVuSerif",
+                      "DejaVuSerifCondensed",
+                      "Inter",
+                      "Montserrat",
+                      "NotoSans",
+                      "NotoSerif",
+                      "Playfair",
+                      "Poppins",
+                      "Roboto",
+                      "AppleGaramond-Bold",
+                      "AppleGaramond-Italic",
+                      "AppleGaramond-BoldItalic",
+                      "DejaVuSans-Bold",
+                      "DejaVuSans-Oblique",
+                      "DejaVuSans-BoldOblique",
+                      "DejaVuSansCondensed-Bold",
+                      "DejaVuSansCondensed-Oblique",
+                      "DejaVuSansCondensed-BoldOblique",
+                      "DejaVuSansMono-Bold",
+                      "DejaVuSansMono-Oblique",
+                      "DejaVuSerif-Bold",
+                      "DejaVuSerif-Italic",
+                      "DejaVuSerif-BoldItalic",
+                      "DejaVuSerifCondensed-Bold",
+                      "DejaVuSerifCondensed-Italic",
+                      "DejaVuSerifCondensed-BoldItalic",
+                      "Inter-Bold",
+                      "Inter-Italic",
+                      "Inter-BoldItalic",
+                      "Montserrat-Bold",
+                      "Montserrat-Italic",
+                      "Montserrat-BoldItalic",
+                      "NotoSans-Bold",
+                      "NotoSans-Italic",
+                      "NotoSans-BoldItalic",
+                      "NotoSerif-Bold",
+                      "NotoSerif-Italic",
+                      "NotoSerif-BoldItalic",
+                      "Playfair-Bold",
+                      "Playfair-Italic",
+                      "Playfair-BoldItalic",
+                      "Poppins-Bold",
+                      "Poppins-Italic",
+                      "Poppins-BoldItalic",
+                      "Roboto-Bold",
+                      "Roboto-Italic",
+                      "Roboto-BoldItalic",
+                      "Times",
+                      "Courier",
+                      "Courier-Bold",
+                      "Courier-Oblique",
+                      "Courier-BoldOblique",
+                      "Helvetica",
+                      "Helvetica-Bold",
+                      "Helvetica-Oblique",
+                      "Helvetica-BoldOblique",
+                      "Times-Roman",
+                      "Times-Bold",
+                      "Times-Italic",
+                      "Times-BoldItalic",
+                      "Symbol",
+                      "ZapfDingbats"
+                    ]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "description": "Fonts always drawn with another: {named font: font that draws it}.",
+              "title": "Substitute",
+              "type": "object"
+            },
+            "strict": {
+              "default": false,
+              "description": "Stop the render, rather than warn, when a font can't be found.",
+              "title": "Strict",
+              "type": "boolean"
+            }
+          },
+          "title": "FontSettings",
+          "type": "object"
+        }
+      }
+    },
+    "_vars": {
+      "type": "object",
+      "description": "Document variables, used as {{name}} and $name."
+    },
+    "_data": {
+      "type": "object",
+      "description": "Named data sources."
+    },
+    "_export": {
+      "type": "object",
+      "description": "Values exported from the document."
+    }
+  },
+  "patternProperties": {
+    "^_(ul|ol)(_.+)?$": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "^_include(_.+)?$": {
+      "if": {
+        "type": "object"
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The partial's `_data` name, or an absolute path."
+          },
+          "with": {
+            "type": "object",
+            "description": "Values for the partial's parameters."
+          },
+          "namespace": {
+            "type": "string",
+            "description": "Run the partial in its own scope; its results go under this name."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "else": {
+        "type": "string",
+        "description": "The partial's `_data` name, or an absolute path."
+      }
+    },
+    "^_blockquote(_.+)?$": {
+      "$ref": "#/$defs/block_blockquote"
+    },
+    "^_code(_.+)?$": {
+      "$ref": "#/$defs/block_code"
+    },
+    "^_danger(_.+)?$": {
+      "$ref": "#/$defs/block_danger"
+    },
+    "^_dumpjson(_.+)?$": {
+      "$ref": "#/$defs/block_dumpjson"
+    },
+    "^_hc(_.+)?$": {
+      "$ref": "#/$defs/block_hc"
+    },
+    "^_help(_.+)?$": {
+      "$ref": "#/$defs/block_help"
+    },
+    "^_hrule(_.+)?$": {
+      "$ref": "#/$defs/block_hrule"
+    },
+    "^_img(_.+)?$": {
+      "$ref": "#/$defs/block_img"
+    },
+    "^_info(_.+)?$": {
+      "$ref": "#/$defs/block_info"
+    },
+    "^_loadjson(_.+)?$": {
+      "$ref": "#/$defs/block_loadjson"
+    },
+    "^_matplotfig(_.+)?$": {
+      "$ref": "#/$defs/block_matplotfig"
+    },
+    "^_nextpagetemplate(_.+)?$": {
+      "$ref": "#/$defs/block_nextpagetemplate"
+    },
+    "^_note(_.+)?$": {
+      "$ref": "#/$defs/block_note"
+    },
+    "^_p(_.+)?$": {
+      "$ref": "#/$defs/block_p"
+    },
+    "^_pagebreak(_.+)?$": {
+      "$ref": "#/$defs/block_pagebreak"
+    },
+    "^_py(_.+)?$": {
+      "$ref": "#/$defs/block_py"
+    },
+    "^_spacer(_.+)?$": {
+      "$ref": "#/$defs/block_spacer"
+    },
+    "^_table(_.+)?$": {
+      "$ref": "#/$defs/block_table"
+    },
+    "^_tip(_.+)?$": {
+      "$ref": "#/$defs/block_tip"
+    },
+    "^_warning(_.+)?$": {
+      "$ref": "#/$defs/block_warning"
+    }
+  },
+  "propertyNames": {
+    "if": {
+      "pattern": "^_"
+    },
+    "then": {
+      "pattern": "^(_(blockquote|code|danger|dumpjson|hc|help|hrule|img|info|loadjson|matplotfig|nextpagetemplate|note|p|pagebreak|py|spacer|table|tip|warning|ul|ol|include|textstyle|slide|frame|content)(_.+)?|_vars|_doc|_style|_tablestyle|_data|_export)$",
+      "patternErrorMessage": "Not a block or document key: ymprint would render it as a heading. Blocks: _blockquote, _code, _danger, _dumpjson, _hc, _help, _hrule, _img, _info, _loadjson, _matplotfig, _nextpagetemplate, _note, _p, _pagebreak, _py, _spacer, _table, _tip, _warning."
+    }
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/node"
+  },
+  "$defs": {
+    "block_blockquote": {
+      "title": "QuoteParams",
+      "description": "A quotation with an attribution line.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "additionalProperties": false,
+        "properties": {
+          "quote": {
+            "description": "The quotation.",
+            "title": "Quote",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "attribution": {
+            "title": "Attribution",
+            "description": "Who said it.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          }
+        },
+        "required": [
+          "quote"
+        ],
+        "type": "object"
+      }
+    },
+    "block_code": {
+      "title": "CodeParams",
+      "description": "Code or text shown verbatim (not run). Use _py to run Python.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "description": "The text; use a | block scalar to keep line breaks.",
+            "title": "Source",
+            "type": "string"
+          },
+          "caption": {
+            "title": "Caption",
+            "description": "Caption shown with the code.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "line_numbers": {
+            "title": "Line Numbers",
+            "description": "Show line numbers.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "type": "boolean"
+            }
+          },
+          "width_ratio": {
+            "title": "Width Ratio",
+            "description": "Fraction of the content width.",
+            "default": 0.75,
+            "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "theme": {
+            "title": "Theme",
+            "description": "light or dark. Default from the text style.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          },
+          "size": {
+            "title": "Size",
+            "description": "Text size in points. Default from the text style.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      }
+    },
+    "block_danger": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "A \"danger\" callout box. The value is its text."
+    },
+    "block_dumpjson": {
+      "title": "DumpJsonParams",
+      "description": "Writes variables to a JSON file at render time.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "The JSON file; may use {{ }}.",
+            "title": "Path",
+            "type": "string"
+          },
+          "vars": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "The names to write; dotted names nest (beam.span).",
+            "title": "Vars"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "description": "Look the names up inside this mapping.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "vars"
+        ],
+        "type": "object"
+      }
+    },
+    "block_hc": {
+      "description": "Runs Python and typesets it as handcalcs calculations.",
+      "else": {
+        "description": "The Python (or give the value as the source itself).",
+        "type": "string"
+      },
+      "if": {
+        "type": "object"
+      },
+      "then": {
+        "additionalProperties": false,
+        "else": {
+          "required": [
+            "source"
+          ]
+        },
+        "if": {
+          "required": [
+            "path"
+          ]
+        },
+        "properties": {
+          "source": {
+            "title": "Source",
+            "description": "The Python (or give the value as the source itself).",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          },
+          "path": {
+            "title": "Path",
+            "description": "Read the source from a .py file: a _data name or an absolute path.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          },
+          "namespace": {
+            "title": "Namespace",
+            "description": "Put the results under this name.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          },
+          "theme_color": {
+            "title": "Theme Color",
+            "description": "A dark #RRGGBB the palette is derived from.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          },
+          "base_size": {
+            "title": "Base Size",
+            "description": "Font size every calc style scales from. Default: body size.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "headings": {
+            "title": "Headings",
+            "description": "How ## headings render: document, calc or flat. Default document.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "enum": [
+                "calc",
+                "document",
+                "flat"
+              ],
+              "type": "string"
+            }
+          },
+          "fractions": {
+            "title": "Fractions",
+            "description": "Divisions as stacked fractions or inline (a / b). Default stacked.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "enum": [
+                "stacked",
+                "inline"
+              ],
+              "type": "string"
+            }
+          }
+        },
+        "then": {
+          "errorMessage": "Give either source or path, not both.",
+          "not": {
+            "required": [
+              "source"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "HcParams"
+    },
+    "block_help": {
+      "description": "Shows help over the page while you write. Remove it before ym build.",
+      "properties": {
+        "(no value) or blocks": {
+          "description": "Lists every block and document key."
+        },
+        "_name": {
+          "description": "Help for that block or key, e.g. _help: _img."
+        },
+        "$var or any value": {
+          "description": "Shows the value: its type, size and contents."
+        }
+      }
+    },
+    "block_hrule": {
+      "title": "RuleParams",
+      "description": "A horizontal rule. Leave the value empty for the defaults.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "else": {
+          "type": "null"
+        },
+        "if": {
+          "type": "object"
+        },
+        "then": {
+          "additionalProperties": false,
+          "properties": {
+            "width_ratio": {
+              "title": "Width Ratio",
+              "description": "Fraction of the content width, or points if over 1.",
+              "default": 1.0,
+              "if": {
+                "type": "string",
+                "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                "description": "A $variable reference (or a path into one: $beam.span)."
+              },
+              "then": true,
+              "else": {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              }
+            },
+            "thickness": {
+              "title": "Thickness",
+              "description": "Line thickness in points.",
+              "default": 1.0,
+              "if": {
+                "type": "string",
+                "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                "description": "A $variable reference (or a path into one: $beam.span)."
+              },
+              "then": true,
+              "else": {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              }
+            },
+            "color": {
+              "default": "#111111",
+              "description": "The line colour.",
+              "title": "Color",
+              "type": "string"
+            },
+            "cap": {
+              "title": "Cap",
+              "description": "The line ends: square, round or butt.",
+              "default": "square",
+              "if": {
+                "type": "string",
+                "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                "description": "A $variable reference (or a path into one: $beam.span)."
+              },
+              "then": true,
+              "else": {
+                "enum": [
+                  "square",
+                  "round",
+                  "butt"
+                ],
+                "type": "string"
+              }
+            }
+          },
+          "type": "object"
+        }
+      }
+    },
+    "block_img": {
+      "title": "ImageParams",
+      "description": "An image (PNG, JPEG, ...) with an optional caption.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "source"
+            ]
+          },
+          {
+            "required": [
+              "src"
+            ]
+          }
+        ],
+        "properties": {
+          "source": {
+            "description": "Path to the image, relative to the .yml file, or absolute.",
+            "title": "Source",
+            "type": "string"
+          },
+          "caption": {
+            "title": "Caption",
+            "description": "Text below the image.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "width_ratio": {
+            "title": "Width Ratio",
+            "description": "Fraction of the content width; shrunk to fit.",
+            "default": 1.0,
+            "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "link": {
+            "title": "Link",
+            "description": "A URL or file path that opens when the image is clicked.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          },
+          "src": {
+            "deprecated": true,
+            "deprecationMessage": "`src` is deprecated: use `source`.",
+            "description": "Deprecated: use source."
+          },
+          "scale_ratio": {
+            "deprecated": true,
+            "deprecationMessage": "`scale_ratio` is deprecated: use `width_ratio`.",
+            "description": "Deprecated: use width_ratio."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "block_info": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "A \"info\" callout box. The value is its text."
+    },
+    "block_loadjson": {
+      "title": "LoadJsonParams",
+      "description": "Loads variables from a JSON file at render time.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "The JSON file, relative to the .yml file.",
+            "title": "Path",
+            "type": "string"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "description": "Put the values under this name.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      }
+    },
+    "block_matplotfig": {
+      "title": "FigureParams",
+      "description": "A matplotlib Figure built in a _py block, passed as $var.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "additionalProperties": false,
+        "properties": {
+          "fig": {
+            "title": "Fig",
+            "description": "The Figure, as $var.",
+            "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "type": "string"
+            }
+          },
+          "caption": {
+            "default": "",
+            "description": "Text below the figure.",
+            "title": "Caption",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "scale_ratio": {
+            "title": "Scale Ratio",
+            "description": "Fraction of the content width.",
+            "default": 0.8,
+            "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "fig"
+        ],
+        "type": "object"
+      }
+    },
+    "block_nextpagetemplate": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "A page template's name, or its 0-based index."
+    },
+    "block_note": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "A \"note\" callout box. The value is its text."
+    },
+    "block_p": {
+      "description": "A paragraph with no heading, optionally in a named text style.",
+      "else": {
+        "description": "The text (or give it as the value). text is an alias.",
+        "type": [
+          "string",
+          "number"
+        ]
+      },
+      "if": {
+        "type": "object"
+      },
+      "then": {
+        "additionalProperties": false,
+        "else": {
+          "required": [
+            "content"
+          ]
+        },
+        "if": {
+          "required": [
+            "text"
+          ]
+        },
+        "properties": {
+          "content": {
+            "title": "Content",
+            "description": "The text (or give it as the value). text is an alias.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "text": {
+            "title": "Text",
+            "description": "Another name for content.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "style": {
+            "default": "default",
+            "description": "A text style family from _style.styles.",
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "then": true,
+        "type": "object"
+      },
+      "title": "ParagraphParams"
+    },
+    "block_pagebreak": {
+      "description": "A page template's name, or its 0-based index.",
+      "if": {
+        "type": "null"
+      },
+      "then": true,
+      "else": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "minimum": 0,
+            "type": "integer"
+          }
+        ]
+      }
+    },
+    "block_py": {
+      "title": "PythonParams",
+      "description": "Runs Python in the document's variables; what it creates is usable afterwards.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "description": "The Python to run.",
+            "title": "Source",
+            "type": "string"
+          },
+          "caption": {
+            "title": "Caption",
+            "description": "Caption shown with the code.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "line_numbers": {
+            "title": "Line Numbers",
+            "description": "Show line numbers.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "type": "boolean"
+            }
+          },
+          "width_ratio": {
+            "title": "Width Ratio",
+            "description": "Fraction of the content width.",
+            "default": 0.75,
+            "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "theme": {
+            "title": "Theme",
+            "description": "light or dark. Default from the text style.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          },
+          "size": {
+            "title": "Size",
+            "description": "Text size in points. Default from the text style.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "echo": {
+            "title": "Echo",
+            "description": "Show the source as a code block.",
+            "default": true,
+            "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+              "type": "boolean"
+            }
+          },
+          "namespace": {
+            "title": "Namespace",
+            "description": "Put the new variables under this name ({{ns.var}}).",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      }
+    },
+    "block_spacer": {
+      "description": "The space's height in points.",
+      "if": {
+        "anyOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "string",
+            "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+            "description": "A $variable reference (or a path into one: $beam.span)."
+          }
+        ]
+      },
+      "then": true,
+      "else": {
+        "minimum": 0,
+        "type": "number"
+      }
+    },
+    "block_table": {
+      "title": "TableParams",
+      "description": "A table from data (a list of mappings, or a DataFrame), with display options.",
+      "if": {
+        "type": "string",
+        "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+        "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "if": {
+                    "type": "string",
+                    "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                    "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                    "type": "object"
+                  }
+                },
+                "type": "array"
+              }
+            ],
+            "description": "A $var, a variable or _data name (a list of mappings or a DataFrame), or a list of mappings.",
+            "title": "Data"
+          },
+          "columns": {
+            "title": "Columns",
+            "description": "The columns to show, in order.",
+            "default": null,
+            "if": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                }
+              ]
+            },
+            "then": true,
+            "else": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "headers": {
+            "title": "Headers",
+            "description": "Header text per column.",
+            "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "format": {
+            "title": "Format",
+            "description": "A format string per column, e.g. \"{:.2f}\".",
+            "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "Columns to sort by; prefix - for descending.",
+            "title": "Sort"
+          },
+          "row_style": {
+            "title": "Row Style",
+            "description": "A Jinja template (row = the row) giving a row style name.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": "string"
+            }
+          },
+          "caption": {
+            "title": "Caption",
+            "description": "Text below the table.",
+            "default": null,
+            "if": {
+              "type": "null"
+            },
+            "then": true,
+            "else": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      }
+    },
+    "block_tip": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "A \"tip\" callout box. The value is its text."
+    },
+    "block_warning": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "A \"warning\" callout box. The value is its text."
+    },
+    "doc.FrameConfig": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "default": 0,
+              "description": "Distance from the content box's left edge. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "minimum": 0,
+              "type": "number"
+            },
+            "top": {
+              "default": 0,
+              "description": "Distance from the content box's top edge. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "minimum": 0,
+              "type": "number"
+            },
+            "width": {
+              "description": "The frame's width. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "height": {
+              "description": "The frame's height. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "valign": {
+              "default": "top",
+              "enum": [
+                "top",
+                "middle",
+                "bottom"
+              ],
+              "title": "Valign",
+              "type": "string"
+            },
+            "overflow": {
+              "default": "shrink",
+              "enum": [
+                "shrink",
+                "error",
+                "truncate"
+              ],
+              "title": "Overflow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "width",
+            "height"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "box": {
+              "description": "[left, top, width, height]. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "description": "Distance from the content box's left edge. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+                  "title": "left",
+                  "type": "number"
+                },
+                {
+                  "description": "Distance from the content box's top edge. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+                  "title": "top",
+                  "type": "number"
+                },
+                {
+                  "description": "The frame's width. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+                  "title": "width",
+                  "type": "number"
+                },
+                {
+                  "description": "The frame's height. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+                  "title": "height",
+                  "type": "number"
+                }
+              ],
+              "title": "Box",
+              "type": "array"
+            },
+            "valign": {
+              "default": "top",
+              "enum": [
+                "top",
+                "middle",
+                "bottom"
+              ],
+              "title": "Valign",
+              "type": "string"
+            },
+            "overflow": {
+              "default": "shrink",
+              "enum": [
+                "shrink",
+                "error",
+                "truncate"
+              ],
+              "title": "Overflow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "box"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "[left, top, width, height]. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "description": "Distance from the content box's left edge. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "title": "left",
+              "type": "number"
+            },
+            {
+              "description": "Distance from the content box's top edge. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "title": "top",
+              "type": "number"
+            },
+            {
+              "description": "The frame's width. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "title": "width",
+              "type": "number"
+            },
+            {
+              "description": "The frame's height. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+              "title": "height",
+              "type": "number"
+            }
+          ],
+          "title": "Box",
+          "type": "array"
+        }
+      ],
+      "description": "One frame of a slide layout, measured from the top-left corner of the page\ntemplate's content box. Written as named edges, `{left, top, width, height}`\n(left and top default to 0), as `box: [left, top, width, height]`, or as just\nthat list. A value <= 1 is a fraction of the content box; a value > 1 is points.",
+      "title": "FrameConfig"
+    },
+    "doc.Margins": {
+      "properties": {
+        "top": {
+          "title": "Top",
+          "type": "number"
+        },
+        "left": {
+          "title": "Left",
+          "type": "number"
+        },
+        "right": {
+          "title": "Right",
+          "type": "number"
+        },
+        "bottom": {
+          "title": "Bottom",
+          "type": "number"
+        }
+      },
+      "required": [
+        "top",
+        "left",
+        "right",
+        "bottom"
+      ],
+      "title": "Margins",
+      "type": "object"
+    },
+    "doc.PDFBackground": {
+      "properties": {
+        "filepath": {
+          "title": "Filepath",
+          "type": "string"
+        },
+        "relative-to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/doc.RelativeTo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "filepath"
+      ],
+      "title": "PDFBackground",
+      "type": "object"
+    },
+    "doc.RelativeTo": {
+      "enum": [
+        "config",
+        "source",
+        "cwd"
+      ],
+      "title": "RelativeTo",
+      "type": "string"
+    },
+    "doc.TemplateConfig": {
+      "description": "A single named page template: its content margins and optional PDF background.",
+      "properties": {
+        "margins": {
+          "$ref": "#/$defs/doc.Margins"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/doc.PDFBackground"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "margins"
+      ],
+      "title": "TemplateConfig",
+      "type": "object"
+    },
+    "tablestyle.Body": {
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/tablestyle.TextStyle"
+        },
+        "rows": {
+          "$ref": "#/$defs/tablestyle.BodyRows"
+        }
+      },
+      "title": "Body",
+      "type": "object"
+    },
+    "tablestyle.BodyRows": {
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/tablestyle.RowColors"
+            }
+          ],
+          "title": "Color"
+        },
+        "lines": {
+          "items": {
+            "enum": [
+              "above",
+              "below",
+              "between"
+            ],
+            "type": "string"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "styles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Styles",
+          "type": "object"
+        }
+      },
+      "title": "BodyRows",
+      "type": "object"
+    },
+    "tablestyle.CellPadding": {
+      "properties": {
+        "top": {
+          "title": "Top",
+          "type": "number"
+        },
+        "left": {
+          "title": "Left",
+          "type": "number"
+        },
+        "right": {
+          "title": "Right",
+          "type": "number"
+        },
+        "bottom": {
+          "title": "Bottom",
+          "type": "number"
+        }
+      },
+      "title": "CellPadding",
+      "type": "object"
+    },
+    "tablestyle.HeaderRow": {
+      "properties": {
+        "color": {
+          "title": "Color",
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "enum": [
+              "above",
+              "below",
+              "between"
+            ],
+            "type": "string"
+          },
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "title": "HeaderRow",
+      "type": "object"
+    },
+    "tablestyle.HeaderTextStyle": {
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Align"
+        },
+        "underline": {
+          "default": false,
+          "title": "Underline",
+          "type": "boolean"
+        },
+        "font": {
+          "title": "Font",
+          "description": "A font: a family (Ubuntu), a family and face (Ubuntu-Bold), or one face's full name. Run `ym fonts` to list them.",
+          "anyOf": [
+            {
+              "enum": [
+                "AppleGaramond",
+                "DejaVuSans",
+                "DejaVuSansCondensed",
+                "DejaVuSansMono",
+                "DejaVuSerif",
+                "DejaVuSerifCondensed",
+                "Inter",
+                "Montserrat",
+                "NotoSans",
+                "NotoSerif",
+                "Playfair",
+                "Poppins",
+                "Roboto",
+                "AppleGaramond-Bold",
+                "AppleGaramond-Italic",
+                "AppleGaramond-BoldItalic",
+                "DejaVuSans-Bold",
+                "DejaVuSans-Oblique",
+                "DejaVuSans-BoldOblique",
+                "DejaVuSansCondensed-Bold",
+                "DejaVuSansCondensed-Oblique",
+                "DejaVuSansCondensed-BoldOblique",
+                "DejaVuSansMono-Bold",
+                "DejaVuSansMono-Oblique",
+                "DejaVuSerif-Bold",
+                "DejaVuSerif-Italic",
+                "DejaVuSerif-BoldItalic",
+                "DejaVuSerifCondensed-Bold",
+                "DejaVuSerifCondensed-Italic",
+                "DejaVuSerifCondensed-BoldItalic",
+                "Inter-Bold",
+                "Inter-Italic",
+                "Inter-BoldItalic",
+                "Montserrat-Bold",
+                "Montserrat-Italic",
+                "Montserrat-BoldItalic",
+                "NotoSans-Bold",
+                "NotoSans-Italic",
+                "NotoSans-BoldItalic",
+                "NotoSerif-Bold",
+                "NotoSerif-Italic",
+                "NotoSerif-BoldItalic",
+                "Playfair-Bold",
+                "Playfair-Italic",
+                "Playfair-BoldItalic",
+                "Poppins-Bold",
+                "Poppins-Italic",
+                "Poppins-BoldItalic",
+                "Roboto-Bold",
+                "Roboto-Italic",
+                "Roboto-BoldItalic",
+                "Times",
+                "Courier",
+                "Courier-Bold",
+                "Courier-Oblique",
+                "Courier-BoldOblique",
+                "Helvetica",
+                "Helvetica-Bold",
+                "Helvetica-Oblique",
+                "Helvetica-BoldOblique",
+                "Times-Roman",
+                "Times-Bold",
+                "Times-Italic",
+                "Times-BoldItalic",
+                "Symbol",
+                "ZapfDingbats"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "size": {
+          "title": "Size",
+          "type": "number"
+        },
+        "color": {
+          "title": "Color",
+          "type": "string"
+        },
+        "bold": {
+          "title": "Bold",
+          "type": "boolean"
+        }
+      },
+      "title": "HeaderTextStyle",
+      "type": "object"
+    },
+    "tablestyle.Headers": {
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/tablestyle.HeaderTextStyle"
+        },
+        "row": {
+          "$ref": "#/$defs/tablestyle.HeaderRow"
+        }
+      },
+      "title": "Headers",
+      "type": "object"
+    },
+    "tablestyle.RowColors": {
+      "properties": {
+        "even": {
+          "title": "Even",
+          "type": "string"
+        },
+        "odd": {
+          "title": "Odd",
+          "type": "string"
+        }
+      },
+      "title": "RowColors",
+      "type": "object"
+    },
+    "tablestyle.TextStyle": {
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Align"
+        },
+        "underline": {
+          "default": false,
+          "title": "Underline",
+          "type": "boolean"
+        },
+        "font": {
+          "title": "Font",
+          "description": "A font: a family (Ubuntu), a family and face (Ubuntu-Bold), or one face's full name. Run `ym fonts` to list them.",
+          "anyOf": [
+            {
+              "enum": [
+                "AppleGaramond",
+                "DejaVuSans",
+                "DejaVuSansCondensed",
+                "DejaVuSansMono",
+                "DejaVuSerif",
+                "DejaVuSerifCondensed",
+                "Inter",
+                "Montserrat",
+                "NotoSans",
+                "NotoSerif",
+                "Playfair",
+                "Poppins",
+                "Roboto",
+                "AppleGaramond-Bold",
+                "AppleGaramond-Italic",
+                "AppleGaramond-BoldItalic",
+                "DejaVuSans-Bold",
+                "DejaVuSans-Oblique",
+                "DejaVuSans-BoldOblique",
+                "DejaVuSansCondensed-Bold",
+                "DejaVuSansCondensed-Oblique",
+                "DejaVuSansCondensed-BoldOblique",
+                "DejaVuSansMono-Bold",
+                "DejaVuSansMono-Oblique",
+                "DejaVuSerif-Bold",
+                "DejaVuSerif-Italic",
+                "DejaVuSerif-BoldItalic",
+                "DejaVuSerifCondensed-Bold",
+                "DejaVuSerifCondensed-Italic",
+                "DejaVuSerifCondensed-BoldItalic",
+                "Inter-Bold",
+                "Inter-Italic",
+                "Inter-BoldItalic",
+                "Montserrat-Bold",
+                "Montserrat-Italic",
+                "Montserrat-BoldItalic",
+                "NotoSans-Bold",
+                "NotoSans-Italic",
+                "NotoSans-BoldItalic",
+                "NotoSerif-Bold",
+                "NotoSerif-Italic",
+                "NotoSerif-BoldItalic",
+                "Playfair-Bold",
+                "Playfair-Italic",
+                "Playfair-BoldItalic",
+                "Poppins-Bold",
+                "Poppins-Italic",
+                "Poppins-BoldItalic",
+                "Roboto-Bold",
+                "Roboto-Italic",
+                "Roboto-BoldItalic",
+                "Times",
+                "Courier",
+                "Courier-Bold",
+                "Courier-Oblique",
+                "Courier-BoldOblique",
+                "Helvetica",
+                "Helvetica-Bold",
+                "Helvetica-Oblique",
+                "Helvetica-BoldOblique",
+                "Times-Roman",
+                "Times-Bold",
+                "Times-Italic",
+                "Times-BoldItalic",
+                "Symbol",
+                "ZapfDingbats"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "size": {
+          "title": "Size",
+          "type": "number"
+        },
+        "color": {
+          "title": "Color",
+          "type": "string"
+        }
+      },
+      "title": "TextStyle",
+      "type": "object"
+    },
+    "style.BodyTextStyle": {
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Align"
+        },
+        "underline": {
+          "default": false,
+          "title": "Underline",
+          "type": "boolean"
+        },
+        "font": {
+          "title": "Font",
+          "description": "A font: a family (Ubuntu), a family and face (Ubuntu-Bold), or one face's full name. Run `ym fonts` to list them.",
+          "anyOf": [
+            {
+              "enum": [
+                "AppleGaramond",
+                "DejaVuSans",
+                "DejaVuSansCondensed",
+                "DejaVuSansMono",
+                "DejaVuSerif",
+                "DejaVuSerifCondensed",
+                "Inter",
+                "Montserrat",
+                "NotoSans",
+                "NotoSerif",
+                "Playfair",
+                "Poppins",
+                "Roboto",
+                "AppleGaramond-Bold",
+                "AppleGaramond-Italic",
+                "AppleGaramond-BoldItalic",
+                "DejaVuSans-Bold",
+                "DejaVuSans-Oblique",
+                "DejaVuSans-BoldOblique",
+                "DejaVuSansCondensed-Bold",
+                "DejaVuSansCondensed-Oblique",
+                "DejaVuSansCondensed-BoldOblique",
+                "DejaVuSansMono-Bold",
+                "DejaVuSansMono-Oblique",
+                "DejaVuSerif-Bold",
+                "DejaVuSerif-Italic",
+                "DejaVuSerif-BoldItalic",
+                "DejaVuSerifCondensed-Bold",
+                "DejaVuSerifCondensed-Italic",
+                "DejaVuSerifCondensed-BoldItalic",
+                "Inter-Bold",
+                "Inter-Italic",
+                "Inter-BoldItalic",
+                "Montserrat-Bold",
+                "Montserrat-Italic",
+                "Montserrat-BoldItalic",
+                "NotoSans-Bold",
+                "NotoSans-Italic",
+                "NotoSans-BoldItalic",
+                "NotoSerif-Bold",
+                "NotoSerif-Italic",
+                "NotoSerif-BoldItalic",
+                "Playfair-Bold",
+                "Playfair-Italic",
+                "Playfair-BoldItalic",
+                "Poppins-Bold",
+                "Poppins-Italic",
+                "Poppins-BoldItalic",
+                "Roboto-Bold",
+                "Roboto-Italic",
+                "Roboto-BoldItalic",
+                "Times",
+                "Courier",
+                "Courier-Bold",
+                "Courier-Oblique",
+                "Courier-BoldOblique",
+                "Helvetica",
+                "Helvetica-Bold",
+                "Helvetica-Oblique",
+                "Helvetica-BoldOblique",
+                "Times-Roman",
+                "Times-Bold",
+                "Times-Italic",
+                "Times-BoldItalic",
+                "Symbol",
+                "ZapfDingbats"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "size": {
+          "title": "Size",
+          "type": "number"
+        },
+        "color": {
+          "title": "Color",
+          "type": "string"
+        },
+        "spacing": {
+          "title": "Spacing",
+          "type": "number"
+        },
+        "bullets": {
+          "$ref": "#/$defs/style.BulletStyle"
+        }
+      },
+      "title": "BodyTextStyle",
+      "type": "object"
+    },
+    "style.BulletStyle": {
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Align"
+        },
+        "underline": {
+          "default": false,
+          "title": "Underline",
+          "type": "boolean"
+        },
+        "font": {
+          "title": "Font",
+          "description": "A font: a family (Ubuntu), a family and face (Ubuntu-Bold), or one face's full name. Run `ym fonts` to list them.",
+          "anyOf": [
+            {
+              "enum": [
+                "AppleGaramond",
+                "DejaVuSans",
+                "DejaVuSansCondensed",
+                "DejaVuSansMono",
+                "DejaVuSerif",
+                "DejaVuSerifCondensed",
+                "Inter",
+                "Montserrat",
+                "NotoSans",
+                "NotoSerif",
+                "Playfair",
+                "Poppins",
+                "Roboto",
+                "AppleGaramond-Bold",
+                "AppleGaramond-Italic",
+                "AppleGaramond-BoldItalic",
+                "DejaVuSans-Bold",
+                "DejaVuSans-Oblique",
+                "DejaVuSans-BoldOblique",
+                "DejaVuSansCondensed-Bold",
+                "DejaVuSansCondensed-Oblique",
+                "DejaVuSansCondensed-BoldOblique",
+                "DejaVuSansMono-Bold",
+                "DejaVuSansMono-Oblique",
+                "DejaVuSerif-Bold",
+                "DejaVuSerif-Italic",
+                "DejaVuSerif-BoldItalic",
+                "DejaVuSerifCondensed-Bold",
+                "DejaVuSerifCondensed-Italic",
+                "DejaVuSerifCondensed-BoldItalic",
+                "Inter-Bold",
+                "Inter-Italic",
+                "Inter-BoldItalic",
+                "Montserrat-Bold",
+                "Montserrat-Italic",
+                "Montserrat-BoldItalic",
+                "NotoSans-Bold",
+                "NotoSans-Italic",
+                "NotoSans-BoldItalic",
+                "NotoSerif-Bold",
+                "NotoSerif-Italic",
+                "NotoSerif-BoldItalic",
+                "Playfair-Bold",
+                "Playfair-Italic",
+                "Playfair-BoldItalic",
+                "Poppins-Bold",
+                "Poppins-Italic",
+                "Poppins-BoldItalic",
+                "Roboto-Bold",
+                "Roboto-Italic",
+                "Roboto-BoldItalic",
+                "Times",
+                "Courier",
+                "Courier-Bold",
+                "Courier-Oblique",
+                "Courier-BoldOblique",
+                "Helvetica",
+                "Helvetica-Bold",
+                "Helvetica-Oblique",
+                "Helvetica-BoldOblique",
+                "Times-Roman",
+                "Times-Bold",
+                "Times-Italic",
+                "Times-BoldItalic",
+                "Symbol",
+                "ZapfDingbats"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "size": {
+          "title": "Size",
+          "type": "number"
+        },
+        "color": {
+          "title": "Color",
+          "type": "string"
+        },
+        "spacing": {
+          "title": "Spacing",
+          "type": "number"
+        },
+        "symbol": {
+          "default": "-",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "indent-bullet": {
+          "title": "Indent-Bullet",
+          "type": "number"
+        },
+        "indent-text": {
+          "title": "Indent-Text",
+          "type": "number"
+        }
+      },
+      "title": "BulletStyle",
+      "type": "object"
+    },
+    "style.CodeStyle": {
+      "description": "How `_code` and `_py` blocks look in a text style family: the colour theme,\nthe text size in points (default: 0.9 x the family's body size) and the line\nspacing as a multiple of the size. A block's own `theme` and `size` win.",
+      "properties": {
+        "theme": {
+          "default": "light",
+          "enum": [
+            "light",
+            "dark"
+          ],
+          "title": "Theme",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "spacing": {
+          "default": 1.55,
+          "exclusiveMinimum": 0,
+          "title": "Spacing",
+          "type": "number"
+        }
+      },
+      "title": "CodeStyle",
+      "type": "object"
+    },
+    "style.HeadingRatio": {
+      "enum": [
+        1.067,
+        1.125,
+        1.2,
+        1.25,
+        1.333,
+        1.414,
+        1.5,
+        1.618
+      ],
+      "title": "HeadingRatio",
+      "type": "number"
+    },
+    "style.HeadingStyle": {
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Align"
+        },
+        "underline": {
+          "default": false,
+          "title": "Underline",
+          "type": "boolean"
+        },
+        "font": {
+          "title": "Font",
+          "description": "A font: a family (Ubuntu), a family and face (Ubuntu-Bold), or one face's full name. Run `ym fonts` to list them.",
+          "anyOf": [
+            {
+              "enum": [
+                "AppleGaramond",
+                "DejaVuSans",
+                "DejaVuSansCondensed",
+                "DejaVuSansMono",
+                "DejaVuSerif",
+                "DejaVuSerifCondensed",
+                "Inter",
+                "Montserrat",
+                "NotoSans",
+                "NotoSerif",
+                "Playfair",
+                "Poppins",
+                "Roboto",
+                "AppleGaramond-Bold",
+                "AppleGaramond-Italic",
+                "AppleGaramond-BoldItalic",
+                "DejaVuSans-Bold",
+                "DejaVuSans-Oblique",
+                "DejaVuSans-BoldOblique",
+                "DejaVuSansCondensed-Bold",
+                "DejaVuSansCondensed-Oblique",
+                "DejaVuSansCondensed-BoldOblique",
+                "DejaVuSansMono-Bold",
+                "DejaVuSansMono-Oblique",
+                "DejaVuSerif-Bold",
+                "DejaVuSerif-Italic",
+                "DejaVuSerif-BoldItalic",
+                "DejaVuSerifCondensed-Bold",
+                "DejaVuSerifCondensed-Italic",
+                "DejaVuSerifCondensed-BoldItalic",
+                "Inter-Bold",
+                "Inter-Italic",
+                "Inter-BoldItalic",
+                "Montserrat-Bold",
+                "Montserrat-Italic",
+                "Montserrat-BoldItalic",
+                "NotoSans-Bold",
+                "NotoSans-Italic",
+                "NotoSans-BoldItalic",
+                "NotoSerif-Bold",
+                "NotoSerif-Italic",
+                "NotoSerif-BoldItalic",
+                "Playfair-Bold",
+                "Playfair-Italic",
+                "Playfair-BoldItalic",
+                "Poppins-Bold",
+                "Poppins-Italic",
+                "Poppins-BoldItalic",
+                "Roboto-Bold",
+                "Roboto-Italic",
+                "Roboto-BoldItalic",
+                "Times",
+                "Courier",
+                "Courier-Bold",
+                "Courier-Oblique",
+                "Courier-BoldOblique",
+                "Helvetica",
+                "Helvetica-Bold",
+                "Helvetica-Oblique",
+                "Helvetica-BoldOblique",
+                "Times-Roman",
+                "Times-Bold",
+                "Times-Italic",
+                "Times-BoldItalic",
+                "Symbol",
+                "ZapfDingbats"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/style.HeadingRatio"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Ratio"
+        },
+        "color": {
+          "title": "Color",
+          "type": "string"
+        }
+      },
+      "title": "HeadingStyle",
+      "type": "object"
+    },
+    "node": {
+      "if": {
+        "type": "object"
+      },
+      "then": {
+        "type": "object",
+        "$ref": "#/$defs/mapping"
+      },
+      "else": {
+        "if": {
+          "type": "array"
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "else": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "properties": {
+        "_textstyle": {
+          "type": "string"
+        }
+      },
+      "patternProperties": {
+        "^_(ul|ol)(_.+)?$": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "^_include(_.+)?$": {
+          "if": {
+            "type": "object"
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The partial's `_data` name, or an absolute path."
+              },
+              "with": {
+                "type": "object",
+                "description": "Values for the partial's parameters."
+              },
+              "namespace": {
+                "type": "string",
+                "description": "Run the partial in its own scope; its results go under this name."
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "else": {
+            "type": "string",
+            "description": "The partial's `_data` name, or an absolute path."
+          }
+        },
+        "^_blockquote(_.+)?$": {
+          "$ref": "#/$defs/block_blockquote"
+        },
+        "^_code(_.+)?$": {
+          "$ref": "#/$defs/block_code"
+        },
+        "^_danger(_.+)?$": {
+          "$ref": "#/$defs/block_danger"
+        },
+        "^_dumpjson(_.+)?$": {
+          "$ref": "#/$defs/block_dumpjson"
+        },
+        "^_hc(_.+)?$": {
+          "$ref": "#/$defs/block_hc"
+        },
+        "^_help(_.+)?$": {
+          "$ref": "#/$defs/block_help"
+        },
+        "^_hrule(_.+)?$": {
+          "$ref": "#/$defs/block_hrule"
+        },
+        "^_img(_.+)?$": {
+          "$ref": "#/$defs/block_img"
+        },
+        "^_info(_.+)?$": {
+          "$ref": "#/$defs/block_info"
+        },
+        "^_loadjson(_.+)?$": {
+          "$ref": "#/$defs/block_loadjson"
+        },
+        "^_matplotfig(_.+)?$": {
+          "$ref": "#/$defs/block_matplotfig"
+        },
+        "^_nextpagetemplate(_.+)?$": {
+          "$ref": "#/$defs/block_nextpagetemplate"
+        },
+        "^_note(_.+)?$": {
+          "$ref": "#/$defs/block_note"
+        },
+        "^_p(_.+)?$": {
+          "$ref": "#/$defs/block_p"
+        },
+        "^_pagebreak(_.+)?$": {
+          "$ref": "#/$defs/block_pagebreak"
+        },
+        "^_py(_.+)?$": {
+          "$ref": "#/$defs/block_py"
+        },
+        "^_spacer(_.+)?$": {
+          "$ref": "#/$defs/block_spacer"
+        },
+        "^_table(_.+)?$": {
+          "$ref": "#/$defs/block_table"
+        },
+        "^_tip(_.+)?$": {
+          "$ref": "#/$defs/block_tip"
+        },
+        "^_warning(_.+)?$": {
+          "$ref": "#/$defs/block_warning"
+        }
+      },
+      "propertyNames": {
+        "if": {
+          "pattern": "^_"
+        },
+        "then": {
+          "pattern": "^_(blockquote|code|danger|dumpjson|hc|help|hrule|img|info|loadjson|matplotfig|nextpagetemplate|note|p|pagebreak|py|spacer|table|tip|warning|ul|ol|include|textstyle|slide|frame|content)(_.+)?$",
+          "patternErrorMessage": "Not a block or document key: ymprint would render it as a heading. Blocks: _blockquote, _code, _danger, _dumpjson, _hc, _help, _hrule, _img, _info, _loadjson, _matplotfig, _nextpagetemplate, _note, _p, _pagebreak, _py, _spacer, _table, _tip, _warning."
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/node"
+      }
+    }
+  }
+}
