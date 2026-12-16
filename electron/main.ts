@@ -305,6 +305,7 @@ handle("save-as", async (from: string, to: string, text: string) => {
 handle("discard", (path: string) => fsHost.discardUntitled(path));
 handle("list-folder", (path: string) => fsHost.listFolder(path));
 handle("complete-python", (doc: string, source: string, line: number, column: number) => fsHost.completePython(doc, source, line, column));
+handle("signature-python", (doc: string, source: string, line: number, column: number) => fsHost.signaturePython(doc, source, line, column));
 handle("rename-file", (path: string, stem: string) => fsHost.renameFile(path, stem));
 handle("delete-file", (path: string) => fsHost.deleteFile(path, (p) => shell.trashItem(p)));
 handle("init-project", (folder: string) => fsHost.initProject(folder));

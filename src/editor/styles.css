@@ -251,6 +251,13 @@ kbd { font-size: 11px; opacity: .7; }
 .ym-code-wrap .ym-code .cm-editor .cm-selectionLayer .cm-selectionBackground { background: #d4e6f9; }
 .ym-code-wrap .ym-code .cm-editor.cm-focused .cm-selectionLayer .cm-selectionBackground { background: #b5d5f7; }
 .ym-code .cm-placeholder { color: #a3a9b1; }
+/* Signature help: the call's parameters above the code, the current one in bold. */
+.cm-tooltip:has(> .cm-sig-help) { border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: 0 4px 14px rgba(20, 24, 30, .12); }
+.cm-sig-help { max-width: min(620px, 80vw); padding: 6px 10px; }
+.cm-sig-line { font: 12.5px/1.5 "JetBrains Mono", ui-monospace, monospace; color: #4a5059; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm-sig-name { color: #16181d; font-weight: 600; }
+.cm-sig-active { color: var(--accent-ink, #006b3e); font-weight: 700; background: rgba(0, 168, 98, .1); border-radius: 3px; padding: 0 2px; }
+.cm-sig-doc { margin-top: 4px; font: 12.5px/1.45 Inter, system-ui, sans-serif; color: #5d6470; white-space: pre-wrap; max-height: 7.5em; overflow: auto; }
 .ym-main-fields .ym-row.wide { grid-template-columns: 1fr; }
 .ym-main-fields .ym-row.wide > span { display: none; }
 .ym-object kbd, .inspector kbd, .inspector-empty kbd { font: 600 10.5px Inter, sans-serif; color: var(--mute); background: #f1f3f5; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }

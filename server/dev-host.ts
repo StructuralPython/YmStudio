@@ -75,6 +75,10 @@ createServer(async (req, res) => {
         const { doc, source, line, column } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.completePython(doc, source, line, column));
       }
+      case "/api/signature-python": {
+        const { doc, source, line, column } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.signaturePython(doc, source, line, column));
+      }
       case "/api/rename-file": {
         const { path, stem } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.renameFile(path, stem));

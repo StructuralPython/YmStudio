@@ -32,4 +32,14 @@ describe.skipIf(!python)("Python completions without Jedi", () => {
     const [, r] = ask({ source: "beam_len = 3\nif beam_len >\nbea", line: 3, column: 3 });
     expect(r.items.map((i: any) => i.name)).toEqual(["beam_len"]);
   });
+
+  it("gives the signature of the call the cursor is in, and the parameter it is at", () => {
+    const sig = (source: string) => ask({ kind: "signatures", source, line: source.split("\n").length, column: source.split("\n").pop()!.length })[1].items;
+    expect(sig("def beam(span, load, E=200000):\n    pass\nbeam(6, ")).toEqual([{ name: "beam", params: ["span", "load", "E=200000"], active: 1, doc: "" }]);
+    expect(sig("def beam(span, load, E=200000):\n    pass\nbeam(6, E=")[0].active).toBe(2);
+    expect(sig("import math\nmath.isclose(1, 2, rel_tol=")[0]).toMatchObject({ name: "isclose", active: 2, params: ["a", "b", "rel_tol=1e-09", "abs_tol=0.0"] });
+    expect(sig("print([1, 2], 3, ")[0]).toMatchObject({ name: "print", active: 0 });
+    expect(sig("x = (1, ")).toEqual([]);
+    expect(sig("unknown(1, ")).toEqual([]);
+  });
 });
