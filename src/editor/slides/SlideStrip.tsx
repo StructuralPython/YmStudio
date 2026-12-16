@@ -1,7 +1,8 @@
 /**
  * The slide strip: a deck's slides as thumbnails from the last render (Ctrl 7).
  * ↑ ↓ choose a slide and the editor scrolls to it; Enter puts the cursor in it;
- * Shift ↑ ↓ move it; Ctrl D duplicates it; Delete removes it, after asking.
+ * Shift ↑ ↓ move it; Ctrl D duplicates it; Delete removes it, after asking. The same
+ * are buttons on the slide under the mouse.
  */
 import { useEffect, useRef, useState } from "react";
 
@@ -82,8 +83,21 @@ export function SlideStrip({ slides, current, focusRequest, actions }: {
               <span className="ss-title">{s.title || "Untitled"}</span>
               {!!s.shrunk?.length && <span className="ss-shrunk" title={`Shrunk to fit: ${s.shrunk.join(", ")}`}>shrunk</span>}
             </button>
+            <span className="ss-tools">
+              <button type="button" tabIndex={-1} disabled={i === 0} title="Move up (Shift ↑)"
+                onClick={() => { actions.move(i, -1); setAt(i - 1); }}>↑</button>
+              <button type="button" tabIndex={-1} disabled={i === slides.length - 1} title="Move down (Shift ↓)"
+                onClick={() => { actions.move(i, 1); setAt(i + 1); }}>↓</button>
+              <button type="button" tabIndex={-1} title="Duplicate (Ctrl D)" onClick={() => { actions.duplicate(i); go(i + 1); }}>⧉</button>
+              <button type="button" tabIndex={-1} title="Delete… (Delete)" onClick={() => { setAt(i); focusItem(i); setAsking(i); }}>✕</button>
+            </span>
             {asking === i && (
-              <p className="ss-ask" role="alertdialog">Delete “{s.title || "Untitled"}”? <kbd>Enter</kbd> deletes, <kbd>Esc</kbd> keeps it.</p>
+              <p className="ss-ask" role="alertdialog">Delete “{s.title || "Untitled"}”?
+                <span>
+                  <button type="button" onClick={() => { setAsking(null); actions.remove(i); go(Math.min(i, slides.length - 2)); }}>Delete <kbd>Enter</kbd></button>
+                  <button type="button" onClick={() => { setAsking(null); focusItem(i); }}>Keep <kbd>Esc</kbd></button>
+                </span>
+              </p>
             )}
           </li>
         ))}
@@ -123,6 +137,11 @@ export function Presenter({ pages, start, onClose }: { pages: string[]; start: n
       role="dialog" aria-label={`Presenting: slide ${at + 1} of ${pages.length}`}>
       {pages.length ? <img src={pages[at]} alt={`Slide ${at + 1}`} /> : <p>Render the deck first: there are no pages to show.</p>}
       <span className="pr-count">{at + 1} / {pages.length}</span>
+      <span className="pr-tools" onClick={(e) => e.stopPropagation()}>
+        <button type="button" disabled={at === 0} onClick={() => setAt((i) => Math.max(0, i - 1))} title="Previous (←)">‹</button>
+        <button type="button" disabled={at >= pages.length - 1} onClick={() => setAt((i) => Math.min(pages.length - 1, i + 1))} title="Next (→, or click the slide)">›</button>
+        <button type="button" onClick={onClose} title="End (Esc)">✕</button>
+      </span>
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { CodeField } from "./code/CodeField";
 import { asObject, ObjectBody } from "./blockui/ObjectBody";
 import { leaveBlock } from "./blockui/focus";
 import { IncludeBody } from "./blockui/IncludeBody";
-import { FrameLine, SlideLine } from "./slides/SlideLines";
+import { FrameLine, SlideLine, TextStyleLine } from "./slides/SlideLines";
 import { isFrameKey, isSlideKey } from "../core/slides";
 
 const INCLUDE_KEY = /^_include(_.+)?$/;
@@ -63,6 +63,10 @@ function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; bloc
   // In a deck, `_slide` and `_frame` are small controls, not YAML cards.
   if (isFrameKey(blockKey)) return <FrameLine blockKey={blockKey} blockId={blockId} value={value} onChange={onChange} />;
   if (isSlideKey(blockKey)) return <SlideLine blockKey={blockKey} blockId={blockId} value={value} onChange={onChange} />;
+  // A one-word `_textstyle` switch is a line too.
+  if (/^_textstyle(_.+)?$/.test(blockKey) && typeof value === "string" && !value.includes("\n")) {
+    return <TextStyleLine blockKey={blockKey} value={value} onChange={onChange} />;
+  }
   const hit = schema?.match(blockKey);
   const spec = hit ? schema!.byCode.get(hit.code) : undefined;
   if (INCLUDE_KEY.test(blockKey)) {

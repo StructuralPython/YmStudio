@@ -116,7 +116,7 @@ export function literal(src: string): Inline[] {
   return src ? [{ type: "text", text: src, styles: {} }] : [];
 }
 
-export type MdClass = "mark" | "bold" | "italic" | "code" | "link" | "url";
+export type MdClass = "mark" | "bold" | "italic" | "code" | "link" | "url" | "tag";
 export interface MdRange {
   from: number;
   to: number;
@@ -149,6 +149,11 @@ export function markdownRanges(src: string): MdRange[] {
           i += m[0].length;
           continue;
         }
+      }
+      // ReportLab markup (`<font color=...>`, `<br/>`, `<b>`): shown small and dimmed.
+      if (c === "<") {
+        const m = /^<\/?[a-zA-Z][\w-]*(\s[^<>]*)?\/?>/.exec(src.slice(i, end));
+        if (m) { add(i, i + m[0].length, "tag"); i += m[0].length; continue; }
       }
       if (src.startsWith("**", i)) {
         const e = src.indexOf("**", i + 2);

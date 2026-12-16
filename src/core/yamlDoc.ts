@@ -11,7 +11,7 @@
  * blocks, and anything the editor cannot show natively stays a raw YAML block, so
  * a document always saves back to an equivalent one.
  */
-import { Document, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, YAMLMap, type Node as YNode, type Pair } from "yaml";
+import { YAMLSeq, Document, isAlias, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, YAMLMap, type Node as YNode, type Pair } from "yaml";
 import { literal, plainText, toMarkdown, type Inline } from "./inline";
 import type { SchemaInfo } from "./schema";
 
@@ -149,12 +149,15 @@ export function parseYmDocument(text: string, schema: SchemaInfo): EditorDoc {
   const lines = text.split("\n");
   let i = 0;
   while (i < lines.length && /^\s*(#.*)?$/.test(lines[i])) i++;
-  const preamble = lines.slice(0, i).filter((l) => l.trim()).join("\n");
+  // Comment lines above the first key, with the blank lines after them as written.
+  let k = 0;
+  while (k < i && !lines[k].trim()) k++;
+  const preamble = k < i ? lines.slice(k, i).join("\n") : "";
   const doc = parseDocument(text);
   if (doc.errors.length) throw new Error(doc.errors[0].message);
   const front: Record<string, unknown> = {};
   const blocks = nodeToBlocks(doc.contents as YNode, 1, schema, front);
-  return { preamble, front: Object.keys(front).length ? frontText(doc, Object.keys(front)) : "", blocks };
+  return { preamble, front: Object.keys(front).length ? frontText(doc, Object.keys(front), text) : "", blocks };
 }
 
 /** The top-level pairs of 'doc' (a mapping, or a list of mappings) whose keys are in 'keys'. */
@@ -167,7 +170,18 @@ function topPairs(contents: unknown, keys: string[]): Pair[] {
  * The front matter as the file has it, comments included: its pairs, copied. The
  * comment lines above the file's first key are its preamble, which is kept apart.
  */
-function frontText(doc: Document, keys: string[]): string {
+function frontText(doc: Document, keys: string[], source?: string): string {
+  // As written in the file, where its front matter keys are one run at the top.
+  const all = source && isMap(doc.contents) ? partsOf(doc.contents, doc, true) : null;
+  if (all && source) {
+    const n = all.findIndex((u) => !keys.includes(u.key ?? ""));
+    const run = n < 0 ? all : all.slice(0, n);
+    if (run.length === keys.length) {
+      const text = source.slice(run[0].start, run[run.length - 1].end);
+      const back = parseDocument(text);
+      if (!back.errors.length) return text.endsWith("\n") ? text : text + "\n";
+    }
+  }
   const first = isMap(doc.contents) ? doc.contents.items[0] : isSeq(doc.contents) && isMap(doc.contents.items[0]) ? doc.contents.items[0].items[0] : undefined;
   const map = new YAMLMap();
   for (const pair of topPairs(doc.contents, keys)) {
@@ -456,14 +470,29 @@ function styleStrings(body: Document, lineWidth: number) {
 
 // --- keeping the file's comments and style -------------------------------------
 
-/** A value with trailing whitespace dropped from strings: ymprint ignores it. */
+/** A value with whitespace at line ends dropped from strings: ymprint ignores it. */
 function normalized(v: unknown): unknown {
-  if (typeof v === "string") return v.replace(/\s+$/, "");
+  if (typeof v === "string") return v.replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
   if (Array.isArray(v)) return v.map(normalized);
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normalized(x)]));
   return v;
 }
-const fingerprint = (n: unknown): string => JSON.stringify(normalized(isNode(n) ? n.toJSON() : n));
+/** A node's value, with aliases read through 'doc' (the document the node is in). */
+function plain(n: unknown, doc?: Document): unknown {
+  if (isAlias(n)) {
+    const to = doc ? n.resolve(doc) : undefined;
+    return to ? plain(to, doc) : { "*": n.source };
+  }
+  if (isScalar(n)) return n.value;
+  if (isMap(n)) return Object.fromEntries(n.items.map((p) => [keyText(p.key), plain(p.value, doc)]));
+  if (isSeq(n)) return n.items.map((x) => plain(x, doc));
+  return isNode(n) ? n.toJSON() : n;
+}
+const fingerprint = (n: unknown, doc?: Document): string => JSON.stringify(normalized(plain(n, doc)));
+/** The whole document's value, or null when it can't be read (an alias with no anchor). */
+function docValue(d: Document): string | null {
+  try { d.toString(); return JSON.stringify(normalized(d.toJSON())); } catch { return null; }
+}
 const keyText = (k: unknown): string => String(isScalar(k) ? k.value : k);
 
 type Commented = { commentBefore?: string | null; comment?: string | null; spaceBefore?: boolean };
@@ -494,9 +523,9 @@ function alignment(a: string[], b: string[]): [number, number][] {
  * comments, quoting and layout stay as the file had them; otherwise 'fresh', with
  * the comments of the old node it replaces, and its parts merged the same way.
  */
-function merge(fresh: unknown, old: unknown, root = false): unknown {
+function merge(fresh: unknown, old: unknown, oldDoc: Document, root = false): unknown {
   if (!isNode(fresh) || !isNode(old)) return fresh;
-  if (!root && fingerprint(fresh) === fingerprint(old)) return old.clone();
+  if (!root && fingerprint(fresh) === fingerprint(old, oldDoc)) return old.clone();
   carry(fresh, old);
   if (isMap(fresh) && isMap(old)) {
     const olds = new Map(old.items.map((p) => [keyText(p.key), p]));
@@ -507,16 +536,16 @@ function merge(fresh: unknown, old: unknown, root = false): unknown {
       if (!isNode(pair.key)) pair.key = new Scalar(pair.key);
       // The comment lines above the document's first key are its preamble, written apart.
       carry(pair.key, was.key, { before: !(root && was === first) });
-      pair.value = merge(pair.value, was.value) as any;
+      pair.value = merge(pair.value, was.value, oldDoc) as any;
     }
   } else if (isSeq(fresh) && isSeq(old)) {
-    const a = fresh.items.map(fingerprint), b = old.items.map(fingerprint);
+    const a = fresh.items.map((x) => fingerprint(x)), b = old.items.map((x) => fingerprint(x, oldDoc));
     const pairs = [...alignment(a, b), [a.length, b.length] as [number, number]];
     let i = 0, j = 0;
     for (const [mi, mj] of pairs) {
       // Between equal items, changed ones are paired by position.
-      for (let k = 0; k < Math.min(mi - i, mj - j); k++) fresh.items[i + k] = merge(fresh.items[i + k], old.items[j + k]) as any;
-      if (mi < a.length) fresh.items[mi] = merge(fresh.items[mi], old.items[mj]) as any;
+      for (let k = 0; k < Math.min(mi - i, mj - j); k++) fresh.items[i + k] = merge(fresh.items[i + k], old.items[j + k], oldDoc) as any;
+      if (mi < a.length) fresh.items[mi] = merge(fresh.items[mi], old.items[mj], oldDoc) as any;
       i = mi + 1; j = mj + 1;
     }
   }
@@ -527,15 +556,12 @@ function merge(fresh: unknown, old: unknown, root = false): unknown {
 function keepFormatting(body: Document, original: string) {
   const old = parseDocument(original);
   if (old.errors.length || !isNode(old.contents)) return;
-  // Anchors and aliases point across the tree; merging around them could change values.
-  let aliased = false;
-  visit(old, { Alias: () => { aliased = true; return visit.BREAK; } });
-  if (aliased || /(^|[\s[{,])&[^\s]/m.test(original)) return;
-  const before = fingerprint(body.contents);
+  const before = docValue(body);
   const fresh = (body.contents as YNode).clone() as any; // merge() edits in place
-  body.contents = merge(body.contents, old.contents, true) as any;
-  // Never at the cost of a value: if anything reads differently, write it without.
-  if (fingerprint(body.contents) !== before) {
+  body.contents = merge(body.contents, old.contents, old, true) as any;
+  // Never at the cost of a value: if anything reads differently (an alias whose
+  // anchor was deleted, say), write it without.
+  if (docValue(body) !== before) {
     body.contents = fresh;
     return;
   }
@@ -555,12 +581,12 @@ function keepFrontFormatting(body: Document, front: string) {
   const fd = parseDocument(front);
   if (fd.errors.length || !isMap(fd.contents)) return;
   const written = new Map(fd.contents.items.map((p) => [keyText(p.key), p]));
-  const before = fingerprint(body.contents);
+  const before = docValue(body);
   const fresh = (body.contents as YNode).clone() as any;
   const first = isMap(body.contents) ? body.contents.items[0] : undefined;
   for (const pair of topPairs(body.contents, [...written.keys()])) {
     const was = written.get(keyText(pair.key))!;
-    if (fingerprint(pair.value) !== fingerprint(was.value)) continue;
+    if (fingerprint(pair.value, body) !== fingerprint(was.value, fd)) continue;
     pair.value = isNode(was.value) ? was.value.clone() : was.value;
     if (!isNode(pair.key)) pair.key = new Scalar(pair.key);
     const k = pair.key as Commented, w = (isNode(was.key) ? was.key : {}) as Commented;
@@ -568,17 +594,274 @@ function keepFrontFormatting(body: Document, front: string) {
     if (pair !== first) { k.commentBefore = w.commentBefore ?? undefined; }
     k.comment = w.comment ?? undefined;
   }
-  if (fingerprint(body.contents) !== before) body.contents = fresh;
+  if (docValue(body) !== before) body.contents = fresh;
+}
+
+/** Every comment in a node, in order: a part is unchanged only if these are too. */
+function commentsOf(n: unknown, out: string[] = []): string[] {
+  if (isPair(n)) { commentsOf(n.key, out); commentsOf(n.value, out); return out; }
+  if (!isNode(n)) return out;
+  const c = n as Commented;
+  out.push(c.commentBefore ?? "", c.comment ?? "");
+  if (isMap(n) || isSeq(n)) for (const x of n.items) commentsOf(x, out);
+  return out;
+}
+
+const proseLines = (v: unknown) => String(v).split("\n").map((l) => l.trim()).filter(Boolean);
+
+/**
+ * Paragraphs in a row are saved as one string, a line each, and a list item with
+ * sub-items as `- Item:` over them. Where the file had the paragraphs as separate
+ * items (the same lines), or `- Item` then `- - sub`, they stay as the file has them.
+ */
+function regroup(fresh: unknown, old: unknown) {
+  if (isMap(fresh) && isMap(old)) {
+    const olds = new Map(old.items.map((p) => [keyText(p.key), p.value]));
+    for (const p of fresh.items) {
+      if (!olds.has(keyText(p.key))) continue;
+      const was = olds.get(keyText(p.key));
+      // `{layout: hero}` or `[1, 2]` in the file: a changed value is written the same way.
+      if ((isMap(was) && isMap(p.value)) || (isSeq(was) && isSeq(p.value))) {
+        if ((was as YAMLMap).flow) (p.value as YAMLMap).flow = true;
+      }
+      // `Heading: text`, one paragraph-string as the whole value, as the file has it.
+      const only = isSeq(p.value) && p.value.items.length === 1 ? p.value.items[0] : null;
+      if (isScalar(only) && PROSE.has(only) && isScalar(was) && typeof was.value === "string"
+          && proseLines(was.value).join("\n") === proseLines(only.value).join("\n")) {
+        p.value = prose(String(was.value)) as any;
+        continue;
+      }
+      // `Heading:` over a single block (`_ul:`, a sub-heading), not a one-item list.
+      if (isMap(only) && isMap(was)) {
+        regroup(only, was);
+        if (fingerprint(only) === fingerprint(was)) { p.value = only as any; continue; }
+      }
+      regroup(p.value, was);
+    }
+    return;
+  }
+  if (!isSeq(fresh) || !isSeq(old)) return;
+  // What each of the file's items reads as, if it is paragraphs: a string, or a bare
+  // list of strings (ymprint renders those as paragraphs too).
+  const texts = old.items.map((x) =>
+    isScalar(x) && typeof x.value === "string" ? proseLines(x.value)
+    : isSeq(x) && x.items.length && x.items.every((y) => isScalar(y) && typeof y.value === "string") ? x.items.flatMap((y) => proseLines((y as Scalar).value))
+    : null);
+  const firstKey = (x: unknown) => (isMap(x) && x.items.length ? keyText(x.items[0].key) : null);
+  const subsAfter = new Map<string, unknown>();
+  old.items.forEach((o, i) => {
+    if (isScalar(o) && isSeq(old.items[i + 1])) subsAfter.set(String(o.value), old.items[i + 1]);
+  });
+  // Sub-headings in a row, one list item each, that the file has in one item.
+  const merged: unknown[] = [];
+  for (let i = 0; i < fresh.items.length; i++) {
+    const x = fresh.items[i];
+    const k = firstKey(x);
+    const host = k === null ? undefined : old.items.find((o) => isMap(o) && o.items.length > 1 && firstKey(o) === k) as YAMLMap | undefined;
+    // `- Heading:` with blocks beside it as keys of the same item (`_img:` under it,
+    // at its column): the editor has them as the heading's last blocks.
+    if (host && isMap(x) && x.items.length === 1 && (isSeq(x.items[0].value) || x.items[0].value == null)) {
+      const rest = host.items.slice(1).map((q) => keyText(q.key));
+      const own = isSeq(x.items[0].value) ? x.items[0].value.items : [];
+      const tail = own.slice(own.length - rest.length);
+      if (tail.length === rest.length && tail.every((y, n) => isMap(y) && y.items.length === 1 && keyText(y.items[0].key) === rest[n])) {
+        const head = own.slice(0, own.length - rest.length);
+        const m = new YAMLMap();
+        const first = x.items[0];
+        first.value = (head.length ? Object.assign(x.items[0].value as YAMLSeq, { items: head }) : new Scalar(null)) as any;
+        m.items.push(first, ...tail.map((y) => (y as YAMLMap).items[0]));
+        merged.push(m);
+        continue;
+      }
+    }
+    if (host && isMap(x) && x.items.length === 1) {
+      const keys = host.items.map((q) => keyText(q.key));
+      const run = fresh.items.slice(i, i + keys.length);
+      if (run.length === keys.length && run.every((y, n) => isMap(y) && y.items.length === 1 && firstKey(y) === keys[n])) {
+        const m = new YAMLMap();
+        for (const y of run) m.items.push((y as YAMLMap).items[0]);
+        merged.push(m);
+        i += keys.length - 1;
+        continue;
+      }
+    }
+    merged.push(x);
+  }
+  fresh.items = merged as any;
+  const items: unknown[] = [];
+  for (const x of fresh.items) {
+    if (isMap(x) && x.items.length === 1 && isSeq(x.items[0].value) && subsAfter.has(keyText(x.items[0].key))) {
+      const k = keyText(x.items[0].key), subs = x.items[0].value;
+      regroup(subs, subsAfter.get(k));
+      items.push(isScalar(x.items[0].key) ? x.items[0].key : new Scalar(k), subs);
+      continue;
+    }
+    if (isScalar(x) && PROSE.has(x)) {
+      const want = proseLines(x.value);
+      let run: number[] | null = null;
+      for (let k = 0; k < texts.length && !run; k++) {
+        const got: number[] = [];
+        for (let j = k; j < texts.length && texts[j] && got.flatMap((g) => texts[g]!).length < want.length; j++) got.push(j);
+        const shaped = got.length > 1 || (got.length === 1 && isSeq(old.items[got[0]]));
+        if (shaped && got.flatMap((g) => texts[g]!).join("\n") === want.join("\n")) run = got;
+      }
+      if (run) {
+        items.push(...run.map((j) => { const o = old.items[j]; return isScalar(o) ? prose(String(o.value)) : (o as YNode).clone(); }));
+        continue;
+      }
+      // Edited: the file had these paragraphs as one-line items, as many, mostly the same.
+      if (want.length > 1) {
+        const one = (j: number) => isScalar(old.items[j]) && texts[j]?.length === 1;
+        let found = false;
+        for (let k = 0; k + want.length <= texts.length && !found; k++) {
+          const span = want.map((_, n) => k + n);
+          if (!span.every(one)) continue;
+          const kept = span.filter((j, n) => texts[j]![0] === want[n]).length;
+          if (kept >= want.length - 1 && kept > 0) found = true;
+        }
+        if (found) { items.push(...want.map((l) => prose(l))); continue; }
+      }
+    }
+    const k = firstKey(x);
+    if (k !== null) regroup(x, old.items.find((o) => firstKey(o) === k));
+    items.push(x);
+  }
+  fresh.items = items as any;
+}
+
+/** A pair of a block mapping, or an item of a block list, and where it is in its text. */
+type Part = { key: string | null; value: YNode; notes: string; sig: string; start: number; end: number; keyEnd: number };
+
+/** The parts of a block mapping or list, or null (a flow collection, a scalar, no ranges). */
+function partsOf(c: unknown, doc: Document, root = false): Part[] | null {
+  // The comment lines above the document's first key are its preamble, written apart.
+  const notes = (n: unknown, i: number) => (root && i === 0 ? commentsOf(n).slice(1) : commentsOf(n)).join("\n");
+  const part = (key: string | null, value: unknown, start: number | undefined, n: unknown, i: number): Part | null => {
+    if (!isNode(value) || !value.range || start === undefined) return null;
+    const ns = notes(n, i);
+    const k = isPair(n) && isNode(n.key) ? n.key.range?.[1] ?? start : start;
+    return { key, value, notes: ns, sig: fingerprint(value, doc) + "\u0000" + ns, start, end: value.range[1], keyEnd: k };
+  };
+  let out: (Part | null)[];
+  if (isMap(c) && !c.flow) out = c.items.map((p, i) => part(keyText(p.key), p.value, isNode(p.key) ? p.key.range?.[0] : undefined, p, i));
+  else if (isSeq(c) && !c.flow) out = c.items.map((x, i) => part(null, x, isNode(x) ? x.range?.[0] : undefined, x, i));
+  else return null;
+  return out.every(Boolean) && out.length ? (out as Part[]) : null;
+}
+
+const column = (text: string, at: number) => at - (text.lastIndexOf("\n", at - 1) + 1);
+const sameText = (x: string) => x.replace(/\s+/g, " ").trim();
+/**
+ * 'chunk' with its lines moved 'by' columns, all of them alike so it reads the same;
+ * its first line too when it starts one ('after' ends with a line break).
+ */
+function shift(chunk: string, by: number, after = ""): string {
+  if (!by) return chunk;
+  const lead = !after || after.endsWith("\n") ? "\n" : "";
+  const moved = (lead + chunk).replace(/\n( *)(?=[^\n])/g, (_m, sp: string) => "\n" + " ".repeat(Math.max(0, sp.length + by)));
+  return moved.slice(lead.length);
+}
+
+/**
+ * Writing the saved text ('text', as the yaml library lays it out) over 'original':
+ * every part whose value and comments didn't change is the file's own text, and so
+ * are the blank lines and comments between two of them; a changed mapping or list
+ * is done the same way inside; what is new is moved to the file's indentation.
+ */
+class Splicer {
+  constructor(private text: string, private original: string, private now: Document, private old: Document) {}
+
+  /** The text from the first of 'is' to the end of the last. 'by': the indentation shift at this level. */
+  parts(is: Part[], was: Part[], by: number, keyed: boolean): string {
+    const pair = keyed ? this.byKey(is, was) : this.byOrder(is, was);
+    let out = "";
+    is.forEach((u, i) => {
+      if (i > 0) {
+        const gap = this.text.slice(is[i - 1].end, u.start);
+        const a = pair[i - 1], b = pair[i];
+        const oldGap = a && b && b.j === a.j + 1 ? this.original.slice(was[a.j].end, was[b.j].start) : null;
+        out += oldGap !== null && sameText(oldGap) === sameText(gap) ? oldGap : shift(gap, by, out);
+      }
+      const m = pair[i];
+      if (m?.same) out += this.original.slice(was[m.j].start, was[m.j].end);
+      else if (m) out += this.part(u, was[m.j], by, out);
+      else out += shift(this.text.slice(u.start, u.end), by, out);
+    });
+    return out;
+  }
+
+  /** A changed part: inside it, if both are block collections of the same kind. */
+  private part(u: Part, w: Part, by: number, before: string): string {
+    const inNow = partsOf(u.value, this.now), inOld = partsOf(w.value, this.old);
+    if (!inNow || !inOld || isMap(u.value) !== isMap(w.value)) return shift(this.text.slice(u.start, u.end), by, before);
+    // The key as the file writes it (its quotes), when the rest of the line is the same.
+    const head = this.text.slice(u.start, inNow[0].start), oldHead = this.original.slice(w.start, inOld[0].start);
+    const sameHead = sameText(this.text.slice(u.keyEnd, inNow[0].start)) === sameText(this.original.slice(w.keyEnd, inOld[0].start));
+    const inner = column(this.original, inOld[0].start) - column(this.text, inNow[0].start);
+    const start = sameHead ? oldHead : shift(head, by, before);
+    const body = this.parts(inNow, inOld, inner, isMap(u.value));
+    return start + body + this.tail(this.text.slice(inNow[inNow.length - 1].end, u.end), this.original.slice(inOld[inOld.length - 1].end, w.end), inner, body);
+  }
+
+  /** What follows the last part: the file's, if it holds the same comments. */
+  tail(now: string, was: string, by: number, before: string) {
+    return sameText(now) === sameText(was) ? was : shift(now, by, before);
+  }
+
+  /** Mapping pairs: each with the file's pair of the same key. */
+  private byKey(is: Part[], was: Part[]) {
+    const used = new Set<number>();
+    return is.map((u) => {
+      const j = was.findIndex((w, k) => !used.has(k) && w.key === u.key);
+      if (j < 0) return null;
+      used.add(j);
+      return { j, same: was[j].sig === u.sig };
+    });
+  }
+
+  /** List items: equal ones in order (longest common run), changed ones between them by position. */
+  private byOrder(is: Part[], was: Part[]) {
+    const out: ({ j: number; same: boolean } | null)[] = is.map(() => null);
+    const marks = [...alignment(is.map((u) => u.sig), was.map((w) => w.sig)), [is.length, was.length] as [number, number]];
+    let i = 0, j = 0;
+    for (const [mi, mj] of marks) {
+      for (let k = 0; k < Math.min(mi - i, mj - j); k++) out[i + k] = { j: j + k, same: false };
+      if (mi < is.length) out[mi] = { j: mj, same: true };
+      i = mi + 1; j = mj + 1;
+    }
+    return out;
+  }
+}
+
+/** The saved text written over the file's own, where it reads the same as 'text'. */
+function keepSections(text: string, original: string): string {
+  const old = parseDocument(original), now = parseDocument(text);
+  if (old.errors.length || now.errors.length) return text;
+  const was = partsOf(old.contents, old, true), is = partsOf(now.contents, now, true);
+  if (!was || !is || isMap(old.contents) !== isMap(now.contents)) return text;
+  const by = column(original, was[0].start) - column(text, is[0].start);
+  const splicer = new Splicer(text, original, now, old);
+  const body = splicer.parts(is, was, by, isMap(now.contents));
+  const out = text.slice(0, is[0].start) + body + splicer.tail(text.slice(is[is.length - 1].end), original.slice(was[was.length - 1].end), 0, body);
+  const back = parseDocument(out);
+  return !back.errors.length && docValue(back) === docValue(now) ? out : text;
 }
 
 export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number; original?: string } = {}): string {
   const lineWidth = opts.lineWidth ?? DEFAULT_LINE_WIDTH;
   const front = doc.front.trim() ? (parseDocument(doc.front).toJSON() ?? {}) : {};
   const value = blocksToValue(doc.blocks, front);
-  const body = new Document(value);
+  // The file's anchors come back with its formatting; none are made up here.
+  const body = new Document(value, { aliasDuplicateObjects: false });
+  if (opts.original) {
+    const old = parseDocument(opts.original);
+    if (!old.errors.length) regroup(body.contents, old.contents);
+  }
   styleStrings(body, lineWidth);
   if (opts.original) keepFormatting(body, opts.original);
   if (doc.front.trim()) keepFrontFormatting(body, doc.front);
-  const text = body.toString({ lineWidth, minContentWidth: 20 });
+  const empty = isMap(body.contents) && !body.contents.items.length;
+  let text = empty ? "" : body.toString({ lineWidth, minContentWidth: 20, flowCollectionPadding: false });
+  if (opts.original) text = keepSections(text, opts.original);
   return (doc.preamble ? doc.preamble + "\n" : "") + text;
 }

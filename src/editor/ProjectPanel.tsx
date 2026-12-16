@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { BuildResult, BuildStep, Host, ProjectInfo, ProjectStep } from "../host/host";
-import { joinPath } from "../core/paths";
+import { dirName, joinPath } from "../core/paths";
 
 type Project = Extract<ProjectInfo, { config: string }>;
 
@@ -20,7 +20,7 @@ const STATUS_LABEL: Record<string, string> = {
   planned: "planned",
 };
 
-export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusRequest = 0, onClose, beforeFileChange, onRenamed, onDeleted }: {
+export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refreshKey, focusRequest = 0, onClose, beforeFileChange, onRenamed, onDeleted }: {
   host: Host;
   /** The open document, if any */
   docPath: string | null;
@@ -46,7 +46,9 @@ export function ProjectPanel({ host, docPath, folder, onOpen, refreshKey, focusR
   const [newPath, setNewPath] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   // An opened project (folder) wins over the project around the document, as in VS Code.
-  const where = folder ?? docPath;
+  const where = openedFolder ?? docPath;
+  // Outside any project, the pane lists the opened folder, else the document's own.
+  const folder = openedFolder ?? (docPath ? dirName(docPath) : null);
   // A folder that isn't a ymprint project: its documents, to open, and a way to make it one.
   const [listing, setListing] = useState<{ root: string; files: string[]; truncated: boolean } | null>(null);
   const seq = useRef(0);
