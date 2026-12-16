@@ -654,7 +654,9 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
   toolOutput(`render ${basename(docPath)}`, `rendered in ${rendered} ms by ${r.via}, ${ms} ms with page images`);
   // Whether a render of unsaved text would work: tells the editor it can preview as you type.
   const canRenderText = r.via === "daemon" && !!daemon?.features.has("text");
-  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, size: (await stat(r.pdf)).size, slides: r.slides };
+  // Whether `_frame` works anywhere in a slide (ymprint 0.28+): the editor then has no frame rules of its own.
+  const nestedFrames = r.via === "daemon" && !!daemon?.features.has("nested_frame");
+  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, nestedFrames, size: (await stat(r.pdf)).size, slides: r.slides };
 }
 
 // ---- Projects (through the daemon, ymprint 0.22+) ----------------------------

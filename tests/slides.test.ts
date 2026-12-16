@@ -53,11 +53,11 @@ function content(text: string, title: string): unknown[] {
 }
 
 /** The document after a slide's content is replaced by a rewrite's entries. */
-function apply(text: string, slideIndex: number, r: Rewrite, layoutTo?: string): string {
+function apply(text: string, slideIndex: number, r: Rewrite, layoutTo?: string, nested = false): string {
   if ("error" in r) throw new Error(r.error);
   const { doc, blocks, flat } = load(text);
   const layouts = deckLayouts(doc.front);
-  const slide = readSlides(flat, layouts)[slideIndex];
+  const slide = readSlides(flat, layouts, nested)[slideIndex];
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const content = new Set(slide.items.map((it) => it.id));
   const at = blocks.findIndex((b) => content.has(b.id));
@@ -96,10 +96,10 @@ describe("reading a deck", () => {
 });
 
 describe("sending blocks to another frame", () => {
-  const slideOf = (text: string, i: number) => {
+  const slideOf = (text: string, i: number, nested = false) => {
     const { doc, blocks, flat } = load(text);
     const layouts = deckLayouts(doc.front);
-    return { slide: readSlides(flat, layouts)[i], layouts, blocks };
+    return { slide: readSlides(flat, layouts, nested)[i], layouts, blocks };
   };
 
   it("Ctrl ] puts a block at the start of the next frame, writing the _frame line before it", () => {
@@ -133,12 +133,42 @@ describe("sending blocks to another frame", () => {
     expect(sendToFrame(slide, [idOf(blocks, "Alpha")], "next", layouts)).toEqual({ error: "body is the last frame of default." });
   });
 
-  it("keeps a sub-section in its frame, and puts its frame last", () => {
+  it("with an older ymprint, keeps a sub-section in its frame, and puts its frame last", () => {
     const text = "_doc:\n  slides: true\nS:\n  - _slide: two-column\n  - A\n  - B\n  - More:\n    - C\n";
     const { slide, layouts, blocks } = slideOf(text, 0);
     expect("error" in sendToFrame(slide, [idOf(blocks, "C")], "next", layouts)).toBe(true);
     const out = apply(text, 0, sendToFrame(slide, [idOf(blocks, "A")], "next", layouts));
     expect(content(out, "S")).toEqual([{ _slide: "two-column" }, { _frame: "right" }, "A", { _frame: "left" }, "B", { More: ["C"] }]);
+  });
+});
+
+describe("with ymprint 0.28, which reads _frame anywhere in a slide", () => {
+  const SUB = "_doc:\n  slides: true\nS:\n  - _slide: two-column\n  - A\n  - More:\n    - B\n    - C\n";
+  const slideOf = (text: string) => {
+    const { doc, blocks, flat } = load(text);
+    const layouts = deckLayouts(doc.front);
+    return { slide: readSlides(flat, layouts, true)[0], layouts, blocks };
+  };
+
+  it("reads a _frame line in a sub-section as starting a frame", () => {
+    const text = "_doc:\n  slides: true\nS:\n  - _slide: two-column\n  - A\n  - More:\n    - B\n    - _frame: right\n    - C\n";
+    const { slide } = slideOf(text);
+    expect(slide.items.map((it) => [it.frame, it.directive, it.sub])).toEqual([
+      ["left", false, false], ["left", false, false], ["left", false, false], ["right", true, false], ["right", false, false],
+    ]);
+  });
+
+  it("sends a block in a sub-section to another frame, writing the _frame line in the sub-section", () => {
+    const { slide, layouts, blocks } = slideOf(SUB);
+    const out = apply(SUB, 0, sendToFrame(slide, [idOf(blocks, "C")], "next", layouts), undefined, true);
+    expect(content(out, "S")).toEqual([{ _slide: "two-column" }, "A", { More: ["B", { _frame: "right" }, "C"] }]);
+  });
+
+  it("lets two frames hold sub-headings", () => {
+    const text = "_doc:\n  slides: true\nS:\n  - _slide: two-column\n  - One:\n    - a\n    - _frame: right\n  - Two:\n    - b\n";
+    const { slide, layouts, blocks } = slideOf(text);
+    const r = sendToFrame(slide, [idOf(blocks, "a")], "next", layouts);
+    expect("error" in r).toBe(false);
   });
 });
 

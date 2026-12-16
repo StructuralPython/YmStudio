@@ -21,6 +21,8 @@ export interface RenderResult {
   pageUrls?: string[];
   /** A slide deck's layouts and where its slides' frames landed (ymprint 0.27+). */
   slides?: SlideMap;
+  /** `_frame` works anywhere in a slide's content, not only under its heading (ymprint 0.28+). */
+  nestedFrames?: boolean;
 }
 
 export interface Host {
