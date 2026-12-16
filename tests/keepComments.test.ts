@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readSchema } from "../src/core/schema";
@@ -92,4 +92,67 @@ describe("comments in the Front matter tab", () => {
     const out = save(() => {}, (f) => f.replace("span: 6", "span: 7"));
     expect(out).toContain("  span: 7 # metres\n");
   });
+});
+
+describe("a file with anchors and aliases", () => {
+  const DECK = `_doc:
+  page-size: [1920, 1080]     # 1080p
+  templates:
+    hero:                     # first
+      margins: &margins {top: 90, left: 120}
+    content:
+      margins: *margins
+Intro:
+  - First slide.
+Next:
+  - Second slide.
+`;
+  const load = () => parseYmDocument(DECK, schema);
+  it("is saved unchanged when nothing changed", () => {
+    const d = load();
+    expect(serializeYmDocument(d, { original: DECK })).toBe(DECK);
+  });
+  it("keeps its anchors and flow style around an edit", () => {
+    const d = load();
+    const blocks = d.blocks.map((b) => (b.type === "paragraph" && JSON.stringify(b).includes("Second") ? { ...b, content: [{ type: "text", text: "Changed.", styles: {} }] } : b)) as EditorBlock[];
+    const out = serializeYmDocument({ ...d, blocks }, { original: DECK });
+    expect(out).toBe(DECK.replace("Second slide.", "Changed."));
+  });
+  it("keeps an alias when the section using it changes", () => {
+    const d = load();
+    const front = d.front.replace("content:\n      margins: *margins", "content:\n      margins: *margins\n      background: x.pdf");
+    const out = serializeYmDocument({ ...d, front }, { original: DECK });
+    expect(out).toContain("margins: &margins {top: 90, left: 120}");
+    expect(out).toContain("background: x.pdf");
+    expect(out).toContain("Intro:\n  - First slide.\nNext:\n  - Second slide.\n");
+  });
+});
+
+describe("real decks are saved unchanged when nothing changed", () => {
+  const decks = [
+    join(__dirname, "../../ymprint/Examples/Slides/slides.yml"),
+    join(__dirname, "../../Carousels/decks/20261215-ymprint/ymprint-all-in-one.yml"),
+    ...readdirSync(join(__dirname, "../examples/demo")).filter((f) => f.endsWith(".yml")).map((f) => join(__dirname, "../examples/demo", f)),
+  ];
+  for (const path of decks) {
+    it(path.split("/").slice(-2).join("/"), () => {
+      let text: string;
+      try { text = readFileSync(path, "utf8"); } catch { return; }
+      const d = parseYmDocument(text, schema);
+      expect(serializeYmDocument(d, { original: text })).toBe(text);
+    });
+    it(path.split("/").slice(-2).join("/") + ": an edit changes only its own line", () => {
+      let text: string;
+      try { text = readFileSync(path, "utf8"); } catch { return; }
+      const d = parseYmDocument(text, schema);
+      const i = d.blocks.findIndex((b, n) => n > 0 && b.type === "paragraph" && JSON.stringify(b).length < 200);
+      if (i < 0) return;
+      const blocks = d.blocks.map((b, n) => (n === i ? { type: "paragraph", content: [{ type: "text", text: "Edited here.", styles: {} }] } : b)) as EditorBlock[];
+      const out = serializeYmDocument({ ...d, blocks }, { original: text }).split("\n");
+      const was = text.split("\n");
+      const added = out.filter((l) => !was.includes(l)), removed = was.filter((l) => !out.includes(l));
+      expect(added.map((l) => l.trim())).toEqual(["- Edited here."]);
+      expect(removed.length, removed.join(" ⏎ ")).toBeLessThanOrEqual(3); // the edited paragraph, wrapped
+    });
+  }
 });

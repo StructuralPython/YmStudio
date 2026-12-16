@@ -13,7 +13,9 @@ export interface BlockPatch {
   insert: EditorBlock[];
 }
 
-const same = (a: EditorBlock, b: EditorBlock) => JSON.stringify(a) === JSON.stringify(b);
+// Blocks from the editor carry their id; blocks read from YAML don't. An id is not content.
+const withoutId = (b: EditorBlock) => JSON.stringify(b, (k, v) => (k === "id" ? undefined : v));
+const same = (a: EditorBlock, b: EditorBlock) => withoutId(a) === withoutId(b);
 
 /**
  * The smallest run of top-level blocks to replace to turn 'old' into 'next':

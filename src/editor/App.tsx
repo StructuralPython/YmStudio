@@ -10,6 +10,8 @@ import {
   type DefaultReactSuggestionItem,
 } from "@blocknote/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EditorState } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
 import { ProjectPanel } from "./ProjectPanel";
 import { DEFAULT_LINE_WIDTH, locateBlock, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
@@ -453,7 +455,14 @@ export function App({ host }: { host: Host }) {
       setEnv({ schema: si, host, docPath: abs });
       setDoc({ preamble: parsed.preamble, front: parsed.front });
       loading.current = true;
-      editor.replaceBlocks(editor.document, toEditor(parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] }]) as any);
+      // Opening a document is not an edit: it stays out of undo, and the last
+      // document's undo history goes (Ctrl Z would otherwise empty the page, or
+      // replay another document's edits here).
+      editor.transact((tr) => {
+        tr.setMeta("addToHistory", false);
+        editor.replaceBlocks(editor.document, toEditor(parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] }]) as any);
+      });
+      freshHistory((editor as any).prosemirrorView);
       setTimeout(() => { loading.current = false; }, 0);
       baseText.current = text;
       const normalized = serializeYmDocument(parsed, { lineWidth: widthRef.current, original: text });
@@ -1638,8 +1647,8 @@ export function App({ host }: { host: Host }) {
         <LayoutPicker layouts={layouts} current={slides[picker.slide].layout}
           used={[...new Set(slides.map((s) => s.layout))]}
           onPreview={setPickPreview}
-          onPick={(l) => { const i = picker.slide; setPicker(null); setPickPreview(null); applyLayout(i, l); requestAnimationFrame(() => editor.focus()); }}
-          onClose={() => { setPicker(null); setPickPreview(null); requestAnimationFrame(() => editor.focus()); }} />
+          onPick={(l) => { const i = picker.slide; setPicker(null); setPickPreview(null); applyLayout(i, l); backToEditor(editor); }}
+          onClose={() => { setPicker(null); setPickPreview(null); backToEditor(editor); }} />
       )}
       {board && (() => {
         const b = boardFrames(board.slide);
@@ -1648,18 +1657,18 @@ export function App({ host }: { host: Host }) {
         return (
           <Board key={board.n} title={s.title} layout={s.layout} aspect={b.aspect} frames={b.frames}
             onChange={(m) => fromBoard(board.slide, m)}
-            onClose={() => { setBoard(null); requestAnimationFrame(() => editor.focus()); }} />
+            onClose={() => { setBoard(null); backToEditor(editor); }} />
         );
       })()}
       {presenting !== null && (
-        <Presenter pages={shownRender?.pageUrls ?? []} start={presenting} onClose={() => { setPresenting(null); requestAnimationFrame(() => editor.focus()); }} />
+        <Presenter pages={shownRender?.pageUrls ?? []} start={presenting} onClose={() => { setPresenting(null); backToEditor(editor); }} />
       )}
       {frameMenu && (
         <QuickOpen initial="" files={frameMenu} commands={[]} placeholder="Send to which frame? Type to filter, Enter sends"
-          onClose={() => { setFrameMenu(null); requestAnimationFrame(() => editor.focus()); }} />
+          onClose={() => { setFrameMenu(null); backToEditor(editor); }} />
       )}
       {quick !== null && (
-        <QuickOpen initial={quick} files={quickFiles} onClose={() => { setQuick(null); requestAnimationFrame(() => editor.focus()); }}
+        <QuickOpen initial={quick} files={quickFiles} onClose={() => { setQuick(null); backToEditor(editor); }}
           commands={commandList.map((c) => ({ label: c.label, detail: c.keys, run: () => runCommand(c.id) }))} />
       )}
     </div>
@@ -1761,6 +1770,22 @@ function PdfPanel({ render, lastGood, rendering, onTraceback, cursor, onGoTo }: 
       )}
     </div>
   );
+}
+
+/**
+ * After a dialog closes, the editor gets the keys again: on the next frame, unless
+ * another dialog opened meanwhile (Esc then Ctrl Shift P at once would otherwise
+ * type into the document).
+ */
+function backToEditor(editor: { focus(): void }) {
+  requestAnimationFrame(() => { if (!document.querySelector("[role=dialog]")) editor.focus(); });
+}
+
+/** Starts the editor's undo history afresh, keeping the document and every plugin. */
+function freshHistory(view: EditorView | undefined) {
+  if (!view) return;
+  const { doc, plugins, selection } = view.state;
+  view.updateState(EditorState.create({ doc, plugins, selection }));
 }
 
 /**

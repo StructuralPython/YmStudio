@@ -245,6 +245,9 @@ describe("string styles", () => {
 
 // Saving never changes a value: every string reads back as it was (paragraphs
 // and list items may gain the trailing newline of `>`, which ymprint ignores).
+// Examples with content after a sub-section at the parent's level (see above).
+const BESIDE_A_SUBSECTION = ["Document Configuration", "Text Styles", "YMPrint blocks"];
+
 describe.runIf(ymls.length)("ymprint examples keep their values", () => {
   const strip = (v: any): any =>
     typeof v === "string" ? v.replace(/\n$/, "")
@@ -258,12 +261,20 @@ describe.runIf(ymls.length)("ymprint examples keep their values", () => {
         const once = serializeYmDocument(doc, { lineWidth: width });
         // The data the editor holds, before any string styling is applied
         const data = new Document(blocksToValue(doc.blocks, doc.front ? parse(doc.front) : {})).toJSON();
-        expect(strip(parse(once))).toEqual(strip(data));
+        expect(strip(parse(once) ?? {})).toEqual(strip(data));
         expect(serializeYmDocument(parseYmDocument(once, schema), { lineWidth: width })).toBe(once);
-        // Saved over the original file (keeping its comments and layout): the same values.
+        // Saved over the original file without an edit: the file as it was, its forms
+        // too (separate paragraph items, `- Item` then `- - sub`), not the editor's.
         const text = readFileSync(path, "utf8");
         const kept = serializeYmDocument(parseYmDocument(text, schema), { lineWidth: width, original: text });
-        expect(strip(parse(kept))).toEqual(strip(data));
+        if (BESIDE_A_SUBSECTION.some((n) => path.includes(n))) {
+          // Content after a sub-section at its parent's level: the editor holds it in
+          // the sub-section, so that part is written its way; it reads back the same.
+          const blocks = (t: string) => JSON.stringify(parseYmDocument(t, schema).blocks, (k, v) => (k === "id" ? undefined : v));
+          expect(blocks(kept)).toBe(blocks(text));
+        } else {
+          expect(kept).toBe(text);
+        }
       });
     }
   }
