@@ -1041,8 +1041,10 @@ export function App({ host }: { host: Host }) {
   const slideMap = shownRender?.slides ?? null;
   const deck = !!doc && configText === null && isDeck(doc.front, slideMap);
   const layouts = useMemo(() => deckLayouts(doc?.front ?? "", slideMap), [doc?.front, slideMap]);
-  const slides = useMemo(() => (deck ? readSlides(flatBlocks(editor.document), layouts) : []),
-    [deck, layouts, docTick, editor]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ymprint 0.28+ reads `_frame` anywhere in a slide; an older one only under the slide's heading.
+  const nestedFrames = !!shownRender?.nestedFrames;
+  const slides = useMemo(() => (deck ? readSlides(flatBlocks(editor.document), layouts, nestedFrames) : []),
+    [deck, layouts, nestedFrames, docTick, editor]); // eslint-disable-line react-hooks/exhaustive-deps
   const here = useMemo(() => slideAt(slides, topCursor), [slides, topCursor]);
   const [picker, setPicker] = useState<{ slide: number } | null>(null);
   const [pickPreview, setPickPreview] = useState<string | null>(null);
@@ -1242,7 +1244,7 @@ export function App({ host }: { host: Host }) {
       return [f.name, keep.map((b, i) => {
         const k = `${f.name}\u0000${i}`;
         byKey.set(k, b);
-        if (b.type === "heading") sub = true;
+        if (b.type === "heading" && !nestedFrames) sub = true;
         if (sub) subIds.add(k);
         return k;
       })];

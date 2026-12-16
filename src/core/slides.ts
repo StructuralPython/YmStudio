@@ -123,7 +123,7 @@ export interface SlideItem {
   frame: string;
   /** A `_frame` line (the frame it starts) */
   directive: boolean;
-  /** Inside a sub-section: from the slide's first sub-heading on */
+  /** Held to its frame: in a sub-section, with a ymprint older than 0.28 (from the slide's first sub-heading on) */
   sub: boolean;
 }
 
@@ -165,8 +165,12 @@ export function slideLayout(value: unknown): string {
 export const isFrameKey = (key?: string) => !!key && FRAME_KEY.test(key);
 export const isSlideKey = (key?: string) => !!key && SLIDE_KEY.test(key);
 
-/** The deck's slides, from the editor's top-level blocks. */
-export function readSlides(blocks: FlatBlock[], layouts: Layouts): Slide[] {
+/**
+ * The deck's slides, from the editor's top-level blocks. With 'nested' (ymprint
+ * 0.28+, which reads `_frame` anywhere in a slide's content) a `_frame` line in a
+ * sub-section starts a frame too, and no block is held to its frame.
+ */
+export function readSlides(blocks: FlatBlock[], layouts: Layouts, nested = false): Slide[] {
   const slides: Slide[] = [];
   let i = blocks.findIndex((b) => b.type === "heading" && b.level === 1);
   while (i >= 0 && i < blocks.length) {
@@ -191,7 +195,7 @@ export function readSlides(blocks: FlatBlock[], layouts: Layouts): Slide[] {
     let sub = false;
     const items: SlideItem[] = [];
     for (const b of body.slice(start)) {
-      if (b.type === "heading") sub = true;
+      if (b.type === "heading" && !nested) sub = true;
       if (b.type === "ym" && isFrameKey(b.key) && !sub) {
         const named = json(b.value);
         frame = typeof named === "string" && named ? named : frame;
@@ -241,7 +245,7 @@ export function writeFrames(groups: [string, string[]][], defaultFrame: string, 
   const filled = groups.filter(([, ids]) => ids.length);
   const withSub = filled.filter(([, ids]) => ids.some((id) => subIds.has(id)));
   if (withSub.length > 1) {
-    return { error: `Frames ${withSub.map(([f]) => f).join(" and ")} both hold sub-headings: ymprint reads _frame only directly under the slide's heading, so only one frame can.` };
+    return { error: `Frames ${withSub.map(([f]) => f).join(" and ")} both hold sub-headings: this ymprint reads _frame only directly under the slide's heading, so only one frame can. ymprint 0.28 reads it anywhere.` };
   }
   const ordered = [...filled.filter((g) => !withSub.includes(g)), ...withSub];
   // The default frame needs no `_frame` line when it comes first.
@@ -279,7 +283,7 @@ export function sendToFrame(slide: Slide, ids: string[], target: "next" | "prev"
   const content = contentFrames(frames);
   const moving = slide.items.filter((it) => ids.includes(it.id) && !it.directive);
   if (!moving.length) return { error: "Put the cursor in a block of the slide's content to move it." };
-  if (moving.some((it) => it.sub)) return { error: "A block in a sub-section stays in its frame: ymprint reads _frame only directly under the slide's heading." };
+  if (moving.some((it) => it.sub)) return { error: "A block in a sub-section stays in its frame: this ymprint reads _frame only directly under the slide's heading. ymprint 0.28 reads it anywhere." };
   const from = moving[0].frame;
   const order = content.includes(from) ? content : frames.map((f) => f.name);
   let to: string;
