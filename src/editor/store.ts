@@ -1,6 +1,13 @@
 import { useSyncExternalStore } from "react";
 import type { SchemaInfo } from "../core/schema";
 import type { Host, VarReport } from "../host/host";
+import type { Layouts } from "../core/slides";
+
+/** A slide deck's layouts, and the layout of the slide each block is in. */
+export interface DeckEnv {
+  layouts: Layouts;
+  layoutOf: Map<string, string>;
+}
 
 /**
  * What every ymprint block needs to draw itself: the schema, the host and the
@@ -24,6 +31,8 @@ export interface EditorEnv {
   blockError: { id: string; message: string } | null;
   /** The document's Python (its `_py` and `_hc` sources) before a block, for completions */
   pythonBefore: ((blockId: string) => string) | null;
+  /** The open document's deck, when it is one: `_slide` and `_frame` lines offer its layouts and frames */
+  deck: DeckEnv | null;
 }
 
 /**
@@ -57,7 +66,7 @@ export function setBlockUi(ui: BlockUi) {
 
 let env: EditorEnv = {
   schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map(), pythonBefore: null,
-  blockUi: initialBlockUi(), activeBlock: null, blockError: null,
+  blockUi: initialBlockUi(), activeBlock: null, blockError: null, deck: null,
 };
 const listeners = new Set<() => void>();
 

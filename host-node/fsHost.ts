@@ -292,6 +292,23 @@ export async function loadSchema(docPath: string): Promise<{ schema: unknown; fr
   return { schema: JSON.parse(stdout), from: `${ymCommand().join(" ")} schema` };
 }
 
+/**
+ * A slide deck's render, as ymprint 0.27+ reports it: the layouts the deck can use,
+ * and where each slide and its frames landed (points from the page's top-left).
+ */
+export interface SlideMap {
+  layouts: Record<string, { frames: { name: string; box: number[]; fraction: number[]; valign: string; overflow: string }[] }>;
+  pages: {
+    slide: number;
+    page: number;
+    title: string;
+    layout: string;
+    template: string;
+    size: [number, number];
+    frames: { name: string; box: [number, number, number, number]; scale: number; filled: boolean }[];
+  }[];
+}
+
 /** A font family a document can name, as `ym fonts --json` lists it. */
 export interface FontInfo {
   family: string;
@@ -530,7 +547,7 @@ export interface RenderErrorAt {
 }
 
 type Rendered =
-  | { ok: true; pdf: string; log: string; via: "daemon" | "convert" }
+  | { ok: true; pdf: string; log: string; via: "daemon" | "convert"; slides?: SlideMap }
   | { ok: false; log: string; error?: RenderErrorAt; unsupported?: boolean };
 
 async function renderWithDaemon(docPath: string, dest: string, text?: string): Promise<Rendered | null> {
@@ -554,7 +571,7 @@ async function renderWithDaemon(docPath: string, dest: string, text?: string): P
   }
   const warnings: string[] = m.warnings ?? [];
   const locked = m.locked ? [`${basename(dest)} is open in another program; showing a copy: ${m.pdf}`] : [];
-  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon" };
+  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon", ...(m.slides ? { slides: m.slides as SlideMap } : {}) };
 }
 
 async function renderWithConvert(docPath: string, dest: string): Promise<Rendered> {
@@ -637,7 +654,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
   toolOutput(`render ${basename(docPath)}`, `rendered in ${rendered} ms by ${r.via}, ${ms} ms with page images`);
   // Whether a render of unsaved text would work: tells the editor it can preview as you type.
   const canRenderText = r.via === "daemon" && !!daemon?.features.has("text");
-  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, size: (await stat(r.pdf)).size };
+  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, size: (await stat(r.pdf)).size, slides: r.slides };
 }
 
 // ---- Projects (through the daemon, ymprint 0.22+) ----------------------------

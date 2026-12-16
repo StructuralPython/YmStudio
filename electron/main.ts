@@ -277,7 +277,7 @@ handle("render", async (doc: string, text?: string) => {
   if (!r.ok) return r;
   // The PDF's file is rewritten in place: a query keeps the viewer from showing a cached copy.
   const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}&v=${Date.now()}`;
-  return { ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
+  return { ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, slides: r.slides, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
 });
 handle("pick-folder", async (purpose?: string) => {
   const r = purpose === "new-project"
