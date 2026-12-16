@@ -29,9 +29,11 @@ export function score(query: string, text: string): number | null {
   return gaps + (name.includes(q[0]) ? 0 : 50);
 }
 
-export function QuickOpen({ initial, files, commands, onClose }: {
+export function QuickOpen({ initial, files, commands, onClose, placeholder }: {
   /** ">" starts in the command list */
   initial: string;
+  /** The input's hint, for a list that isn't documents */
+  placeholder?: string;
   files: QuickItem[];
   commands: QuickItem[];
   onClose: () => void;
@@ -64,7 +66,7 @@ export function QuickOpen({ initial, files, commands, onClose }: {
     <div className="quick-backdrop" onMouseDown={onClose}>
       <div className="quick" role="dialog" aria-label={isCommands ? "Commands" : "Quick Open"} onMouseDown={(e) => e.stopPropagation()}>
         <input ref={input} value={query} spellCheck={false}
-          placeholder={isCommands ? "Type a command" : "Type to find a document; > for commands"}
+          placeholder={placeholder ?? (isCommands ? "Type a command" : "Type to find a document; > for commands")}
           role="combobox" aria-expanded="true" aria-controls="quick-list"
           aria-activedescendant={shown[at] ? `quick-${at}` : undefined}
           onChange={(e) => setQuery(e.target.value)}

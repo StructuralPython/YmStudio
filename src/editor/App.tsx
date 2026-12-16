@@ -1,6 +1,4 @@
 import {
-  BlockNoteSchema,
-  defaultBlockSpecs,
   filterSuggestionItems,
   insertOrUpdateBlockForSlashMenu,
   type PartialBlock,
@@ -34,25 +32,17 @@ import { PasteToast, readClipboard, type PasteState } from "./paste/smartPaste";
 import { blockDiff, yamlProblems, type Problem } from "../core/sync";
 import { YamlPane } from "./yaml/YamlPane";
 import type { VarsMessage } from "./vars/VarsWindow";
-import { ymBlock } from "./YmBlock";
+import { schema, type Editor } from "./editorSchema";
+import {
+  BUILTIN_LAYOUTS, contentFrames, deckLayouts, isDeck, previewFrames, readSlides, relayout, sendToFrame, slideAt,
+  slideMoveTarget, withLayout, writeFrames, type Entry, type FlatBlock, type Slide,
+} from "../core/slides";
+import { laneOf, noLanes, setLanes, slideLanes, type ChipInfo, type LaneInfo } from "./slides/lanes";
+import { LayoutPicker } from "./slides/LayoutPicker";
+import { Presenter, SlideStrip } from "./slides/SlideStrip";
+import { Board, isEmptyBlock, type BoardFrame } from "./slides/Board";
 import { htmlToMarkdown, markdownMarks, wrapSelection } from "./markdownMarks";
 
-/**
- * Only what a ymprint document can hold: no tables, media, colours or underline.
- * No styles, and no links (refused below): inline Markdown stays in the text, as written, and is
- * styled in place (markdownMarks), so typing `**` never hides it.
- */
-const schema = BlockNoteSchema.create({
-  blockSpecs: {
-    paragraph: defaultBlockSpecs.paragraph,
-    heading: defaultBlockSpecs.heading,
-    bulletListItem: defaultBlockSpecs.bulletListItem,
-    numberedListItem: defaultBlockSpecs.numberedListItem,
-    ym: ymBlock(),
-  },
-  styleSpecs: {},
-});
-type Editor = typeof schema.BlockNoteEditor;
 
 // --- editor blocks <-> the document model ------------------------------------------
 
@@ -115,6 +105,9 @@ function styled(c: any) {
 interface SlashActions {
   /** `_export` lives in the front matter: add it there (or find it) and go to it. */
   addExport(): void;
+  /** In a deck: the frames of the cursor's slide's layout, and the cursor's frame (null outside a deck). */
+  deckFrames(): { frames: string[]; current: string | null } | null;
+  newSlide(): void;
 }
 
 function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActions): DefaultReactSuggestionItem[] {
@@ -160,7 +153,77 @@ function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActio
       aliases: ["_export", "export", "publish"], group: `${app} blocks`,
       onItemClick: () => actions.addExport() },
   ];
-  return [...text, ...[...blocks, ...structure].sort((a, b) => a.title.localeCompare(b.title))];
+  const deck = actions.deckFrames();
+  const slide: DefaultReactSuggestionItem[] = deck
+    ? [
+      ...deck.frames.map((f) => ({
+        title: `Frame: ${f}`,
+        subtext: f === deck.current ? "The frame you're in: start it again here" : `What follows goes to the ${f} frame`,
+        badge: "_frame",
+        aliases: ["frame", "_frame", f],
+        group: "Slide",
+        onItemClick: () => { insertOrUpdateBlockForSlashMenu(editor, { type: "ym", props: { key: "_frame", value: JSON.stringify(f) } }); },
+      })),
+      { title: "New slide", subtext: "After this one, with the same layout (Ctrl Shift Enter)", aliases: ["slide", "new slide"], group: "Slide",
+        onItemClick: () => actions.newSlide() },
+    ]
+    : [];
+  return [...text, ...slide, ...[...blocks, ...structure].sort((a, b) => a.title.localeCompare(b.title))];
+}
+
+// --- slides: helpers --------------------------------------------------------------------
+
+/** What slides need of the editor's top-level blocks. */
+function flatBlocks(blocks: any[]): FlatBlock[] {
+  return blocks.map((b) => ({
+    id: b.id,
+    type: b.type,
+    level: b.props?.level,
+    key: b.type === "ym" ? b.props.key : undefined,
+    value: b.type === "ym" ? b.props.value : undefined,
+    text: b.type === "heading" ? (b.content ?? []).map((c: any) => c.text ?? "").join("") : undefined,
+  }));
+}
+
+/** The top-level block a block is in (a list item's sub-items are in it). */
+function topLevelId(editor: Editor, id: string): string {
+  let at = id;
+  for (let i = 0; i < 50; i++) {
+    const parent = editor.getParentBlock(at);
+    if (!parent) return at;
+    at = parent.id;
+  }
+  return at;
+}
+
+/** A copy of a block, and its children, with no ids: new blocks when inserted. */
+function withoutIds(b: any): any {
+  if (!b) return b;
+  const { id: _id, children, ...rest } = b;
+  return { ...rest, children: (children ?? []).map(withoutIds) };
+}
+
+function slideLayoutName(block: any): string {
+  try {
+    const v = JSON.parse(block.props.value);
+    return typeof v === "string" ? v : v?.layout ?? "default";
+  } catch {
+    return "default";
+  }
+}
+
+/** A frame counts as shrunk below this scale: 99.5 % is a rounding, not a shrink. */
+const SHRUNK = 0.995;
+
+/** A heading's text without its inline markup (`**`, `<font …>`), for a list of slides. */
+function plainTitle(text: string): string {
+  return text.replace(/<[^>]+>/g, "").replace(/(\*\*|__|\*|`)/g, "").trim();
+}
+
+/** `_doc.page-size` when it is [width, height]; a 16:9 page otherwise. */
+function pageSizeOf(front: string): [number, number] {
+  const m = /page-size:\s*\[\s*([\d.]+)\s*,\s*([\d.]+)\s*\]/.exec(front);
+  return m ? [Number(m[1]), Number(m[2])] : [960, 540];
 }
 
 // --- images from the clipboard or dropped files --------------------------------------
@@ -264,7 +327,7 @@ export function App({ host }: { host: Host }) {
   const [rendering, setRendering] = useState(false);
   const editor = useCreateBlockNote({
     schema,
-    extensions: [markdownMarks],
+    extensions: [markdownMarks, slideLanes],
     // No link objects: a URL, or [label](url), stays text as typed.
     links: { isValidLink: () => false },
     pasteHandler: ({ event, defaultPasteHandler }) => {
@@ -865,7 +928,7 @@ export function App({ host }: { host: Host }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         renderPdf();
       }
@@ -967,6 +1030,303 @@ export function App({ host }: { host: Host }) {
     return () => { window.removeEventListener("keydown", onKey, true); page?.removeEventListener("focusin", remember); };
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // --- slides: frame lanes, layouts, the strip, the board and presenting ---------------
+  //
+  // In a deck (`_doc.slides: true`, or a render that reported slides) each top-level
+  // heading is a slide. Everything here reads the slides from the editor's blocks
+  // and writes back what an author would: `_slide` and `_frame` lines.
+  const [docTick, setDocTick] = useState(0);
+  const [topCursor, setTopCursor] = useState<string | null>(null);
+  const shownRender = render?.ok ? render : lastGood;
+  const slideMap = shownRender?.slides ?? null;
+  const deck = !!doc && configText === null && isDeck(doc.front, slideMap);
+  const layouts = useMemo(() => deckLayouts(doc?.front ?? "", slideMap), [doc?.front, slideMap]);
+  const slides = useMemo(() => (deck ? readSlides(flatBlocks(editor.document), layouts) : []),
+    [deck, layouts, docTick, editor]); // eslint-disable-line react-hooks/exhaustive-deps
+  const here = useMemo(() => slideAt(slides, topCursor), [slides, topCursor]);
+  const [picker, setPicker] = useState<{ slide: number } | null>(null);
+  const [pickPreview, setPickPreview] = useState<string | null>(null);
+  const [board, setBoard] = useState<{ slide: number; n: number } | null>(null);
+  const [presenting, setPresenting] = useState<number | null>(null);
+  const [stripFocus, setStripFocus] = useState(0);
+  const [frameMenu, setFrameMenu] = useState<QuickItem[] | null>(null);
+  const deckRef = useRef({ deck, slides, layouts, here });
+  deckRef.current = { deck, slides, layouts, here };
+
+  // The lanes, the layout chips, and what `_slide` / `_frame` lines offer.
+  useEffect(() => {
+    const view = (editor as any).prosemirrorView;
+    if (!deck) {
+      setLanes(view, noLanes());
+      if (getEnv().deck) setEnv({ deck: null });
+      return;
+    }
+    const byBlock = new Map<string, LaneInfo>();
+    const chips = new Map<string, ChipInfo>();
+    const layoutOf = new Map<string, string>();
+    for (const s of slides) {
+      const previewing = picker?.slide === s.index && pickPreview ? pickPreview : null;
+      const lay = previewing ?? s.layout;
+      const frames = layouts[lay] ?? BUILTIN_LAYOUTS.default;
+      const moved = previewing ? previewFrames(s, previewing, layouts) : null;
+      const first = contentFrames(frames)[0];
+      s.blockIds.forEach((id) => layoutOf.set(id, s.layout));
+      let prev: string | null = null;
+      let afterLine = false;
+      for (const it of s.items) {
+        if (it.directive) {
+          if (!moved) byBlock.set(it.id, { lane: laneOf(frames, it.frame), frame: it.frame });
+          prev = it.frame;
+          afterLine = !moved;
+          continue;
+        }
+        const frame = moved?.get(it.id) ?? it.frame;
+        const start = frame !== prev ? (afterLine ? undefined : frame === first ? "dashed" : "solid") : undefined;
+        byBlock.set(it.id, { lane: laneOf(frames, frame), frame, start, preview: !!moved });
+        prev = frame;
+        afterLine = false;
+      }
+      chips.set(s.headingId, { layout: lay, frames, current: here?.slide.index === s.index ? here.frame : null, preview: !!previewing });
+    }
+    setEnv({ deck: { layouts, layoutOf } });
+    setLanes(view, { byBlock, chips });
+  }, [deck, slides, layouts, here, picker, pickPreview, editor]);
+
+  /** A slide's content replaced: blocks (snapshots) and `_frame` lines; with 'layout', its `_slide` too. One undo step. */
+  const rewriteSlide = (slide: Slide, entries: ({ block: any } | { frame: string })[], layout?: string) => {
+    const anchor = slide.settingIds.length ? slide.settingIds[slide.settingIds.length - 1] : slide.headingId;
+    const made = entries.map((e) => ("block" in e ? e.block : { type: "ym", props: { key: "_frame", value: JSON.stringify(e.frame) } }));
+    editor.transact(() => {
+      const ids = slide.items.map((it) => it.id).filter((id) => editor.getBlock(id));
+      if (ids.length) editor.removeBlocks(ids);
+      if (made.length) editor.insertBlocks(made as any, anchor, "after");
+      if (layout !== undefined) {
+        const own = slide.slideBlockId ? editor.getBlock(slide.slideBlockId) : undefined;
+        if (own) {
+          let v: unknown = null;
+          try { v = JSON.parse((own.props as any).value); } catch { /* replaced */ }
+          editor.updateBlock(own, { props: { value: JSON.stringify(withLayout(v, layout)) } as any });
+        } else editor.insertBlocks([{ type: "ym", props: { key: "_slide", value: JSON.stringify(layout) } }] as any, slide.headingId, "after");
+      }
+    });
+  };
+  const snapshots = (entries: Entry[]) => entries.map((e) => ("id" in e ? { block: editor.getBlock(e.id) } : e));
+
+  /** The top-level blocks an action applies to: those selected, else the cursor's (or the focused card's). */
+  const targetBlocks = (): string[] => {
+    const active = document.activeElement as HTMLElement | null;
+    const card = active?.closest?.(".ym-card") ? active.closest(".page [data-id]")?.getAttribute("data-id") : null;
+    const ids = card ? [card] : (editor.getSelection()?.blocks.map((b) => b.id) ?? [editor.getTextCursorPosition().block.id]);
+    return [...new Set(ids.map((id) => topLevelId(editor, id)))];
+  };
+  const moveToFrame = (target: "next" | "prev" | string) => {
+    const { slides: ss, layouts: ls } = deckRef.current;
+    const ids = targetBlocks();
+    const at = slideAt(ss, ids[0]);
+    if (!at) return setStatus("Put the cursor in a slide's content to send it to another frame.");
+    const r = sendToFrame(at.slide, ids, target, ls);
+    if ("error" in r) return setStatus(r.error);
+    rewriteSlide(at.slide, snapshots(r.entries));
+    setStatus(r.note ?? "");
+    requestAnimationFrame(() => {
+      try { editor.setTextCursorPosition(ids[0], "end"); } catch { /* a block with no text */ }
+      flash(ids);
+    });
+  };
+  const openFrameMenu = () => {
+    const { slides: ss, layouts: ls } = deckRef.current;
+    const at = slideAt(ss, targetBlocks()[0]);
+    if (!at) return setStatus("Put the cursor in a slide's content to send it to another frame.");
+    const frames = ls[at.slide.layout] ?? BUILTIN_LAYOUTS.default;
+    setFrameMenu(frames.map((f, i) => ({ label: `${i + 1}  ${f.name}`, detail: f.name === at.frame ? "here now" : undefined, run: () => moveToFrame(f.name) })));
+  };
+  const applyLayout = (index: number, layout: string) => {
+    const s = deckRef.current.slides[index];
+    if (!s) return;
+    const r = relayout(s, layout, deckRef.current.layouts);
+    if ("error" in r) return setStatus(r.error);
+    rewriteSlide(s, snapshots(r.entries), layout);
+    setStatus(`${r.note}. Ctrl Z undoes it.`);
+  };
+  const openPicker = (fromId?: string | null) => {
+    const { slides: ss, here: h } = deckRef.current;
+    const s = fromId ? slideAt(ss, topLevelId(editor, fromId))?.slide : h?.slide ?? ss[0];
+    if (!s) return setStatus("Put the cursor in a slide to pick its layout.");
+    setPickPreview(null);
+    setPicker({ slide: s.index });
+  };
+  const newSlide = () => {
+    const { slides: ss } = deckRef.current;
+    const cur = topLevelId(editor, editor.getTextCursorPosition().block.id);
+    const s = slideAt(ss, cur)?.slide;
+    const after = s ? s.blockIds[s.blockIds.length - 1] : cur;
+    const own = s?.slideBlockId ? editor.getBlock(s.slideBlockId) : undefined;
+    const made = editor.insertBlocks([
+      { type: "heading", props: { level: 1 }, content: "" },
+      ...(own ? [{ type: "ym", props: { key: "_slide", value: (own.props as any).value } }] : []),
+      { type: "paragraph", content: "" },
+    ] as any, after, "after");
+    editor.setTextCursorPosition(made[0].id, "start");
+    editor.focus();
+    setStatus(own ? `New slide, ${slideLayoutName(own)} like the one before: type its title` : "New slide: type its title");
+  };
+  const goToFrame = (index: number, frame: string) => {
+    const s = deckRef.current.slides[index];
+    if (!s) return;
+    const it = s.items.find((x) => x.frame === frame && !x.directive);
+    const id = it?.id ?? s.headingId;
+    try { editor.setTextCursorPosition(id, it ? "start" : "end"); } catch { /* a block with no text */ }
+    editor.focus();
+    document.querySelector(`.page [data-id="${id}"]`)?.scrollIntoView({ block: "center" });
+    flash([id]);
+    if (!it && frame !== "title") setStatus(`${frame} is empty: Ctrl ] or Ctrl Shift ] sends a block there.`);
+  };
+  const stripActions = {
+    show: (i: number) => {
+      const s = deckRef.current.slides[i];
+      if (s) document.querySelector(`.page [data-id="${s.headingId}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    },
+    enter: (i: number) => {
+      const s = deckRef.current.slides[i];
+      if (!s) return;
+      editor.setTextCursorPosition(s.headingId, "end");
+      editor.focus();
+    },
+    move: (i: number, dir: -1 | 1) => {
+      const { slides: ss } = deckRef.current;
+      const t = slideMoveTarget(ss, i, dir);
+      if (!t) return;
+      const blocks = ss[i].blockIds.map((id) => editor.getBlock(id)).filter(Boolean);
+      editor.transact(() => {
+        editor.removeBlocks(ss[i].blockIds);
+        editor.insertBlocks(blocks as any, t.ref, t.place);
+      });
+      setStatus(`Slide moved ${dir < 0 ? "up" : "down"}: Ctrl Z undoes it`);
+    },
+    duplicate: (i: number) => {
+      const s = deckRef.current.slides[i];
+      if (!s) return;
+      const copies = s.blockIds.map((id) => withoutIds(editor.getBlock(id)));
+      editor.insertBlocks(copies as any, s.blockIds[s.blockIds.length - 1], "after");
+      setStatus("Slide duplicated");
+    },
+    remove: (i: number) => {
+      const s = deckRef.current.slides[i];
+      if (!s) return;
+      editor.removeBlocks(s.blockIds);
+      setStatus(`Deleted “${s.title || "Untitled"}”: Ctrl Z brings it back`);
+    },
+  };
+  const present = () => {
+    const pages = shownRender?.pageUrls ?? [];
+    if (!pages.length) return setStatus("Render the deck first (Ctrl Enter): presenting shows its pages.");
+    const page = here ? slideMap?.pages[here.slide.index]?.page : undefined;
+    setPresenting(page ? page - 1 : 0);
+  };
+  const openBoard = () => {
+    const { slides: ss, here: h } = deckRef.current;
+    const s = h?.slide ?? ss[0];
+    if (!s) return setStatus("Put the cursor in a slide to see it as a board.");
+    setBoard((b) => ({ slide: s.index, n: (b?.n ?? 0) + 1 }));
+  };
+  /** The board's frames, written back as the slide's content. */
+  const fromBoard = (index: number, byFrame: Map<string, any[]>) => {
+    const s = deckRef.current.slides[index];
+    if (!s) return;
+    const frames = deckRef.current.layouts[s.layout] ?? BUILTIN_LAYOUTS.default;
+    const byKey = new Map<string, any>();
+    const subIds = new Set<string>();
+    const groups: [string, string[]][] = frames.map((f) => {
+      const keep = (byFrame.get(f.name) ?? []).filter((b) => !isEmptyBlock(b));
+      let sub = false;
+      return [f.name, keep.map((b, i) => {
+        const k = `${f.name}\u0000${i}`;
+        byKey.set(k, b);
+        if (b.type === "heading") sub = true;
+        if (sub) subIds.add(k);
+        return k;
+      })];
+    });
+    const r = writeFrames(groups, contentFrames(frames)[0], subIds);
+    if ("error" in r) return setStatus(r.error);
+    rewriteSlide(s, r.entries.map((e) => ("id" in e ? { block: byKey.get(e.id) } : e)));
+  };
+  const slideKeys = useRef({ moveToFrame, openFrameMenu, openPicker, newSlide, openBoard, present, overlay: false, deck });
+  slideKeys.current = {
+    moveToFrame, openFrameMenu, openPicker, newSlide, openBoard, present, deck,
+    overlay: !!(picker || board || presenting !== null || frameMenu || quick !== null),
+  };
+  // Slide keys: Ctrl ] / Ctrl [ (next / previous frame), Ctrl Shift ] (a frame by name),
+  // Ctrl Shift L (layout), Ctrl Shift Enter (new slide), Ctrl Shift B (board), Ctrl 7
+  // (the strip), F5 (present). Only in a deck, and not while something is open over it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = slideKeys.current;
+      if (!k.deck || k.overlay) return;
+      const mod = e.ctrlKey || e.metaKey;
+      let fn: (() => void) | null = null;
+      if (e.key === "F5" && !mod && !e.altKey && !e.shiftKey) fn = k.present;
+      else if (mod && !e.altKey) {
+        if (e.code === "BracketRight") fn = e.shiftKey ? k.openFrameMenu : () => k.moveToFrame("next");
+        else if (e.code === "BracketLeft" && !e.shiftKey) fn = () => k.moveToFrame("prev");
+        else if (e.code === "KeyL" && e.shiftKey) fn = () => k.openPicker();
+        else if (e.key === "Enter" && e.shiftKey) fn = k.newSlide;
+        else if (e.code === "KeyB" && e.shiftKey) fn = k.openBoard;
+        else if (e.code === "Digit7" && !e.shiftKey) fn = () => setStripFocus((n) => n + 1);
+      }
+      if (!fn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      fn();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  // The chip (or a `_slide` line's Pick…) opens the picker; a `_slide` line's menu changes the layout.
+  useEffect(() => {
+    const onPick = (e: Event) => slideKeys.current.openPicker((e as CustomEvent<string>).detail);
+    const onSet = (e: Event) => {
+      const { blockId, layout } = (e as CustomEvent<{ blockId: string; layout: string }>).detail;
+      const s = deckRef.current.slides.find((x) => x.slideBlockId === blockId);
+      if (s) applyLayoutRef.current(s.index, layout);
+    };
+    window.addEventListener("ym:layout-picker", onPick);
+    window.addEventListener("ym:set-layout", onSet);
+    return () => { window.removeEventListener("ym:layout-picker", onPick); window.removeEventListener("ym:set-layout", onSet); };
+  }, []);
+  const applyLayoutRef = useRef(applyLayout);
+  applyLayoutRef.current = applyLayout;
+  const slashRef = useRef<Pick<SlashActions, "deckFrames" | "newSlide">>({ deckFrames: () => null, newSlide });
+  slashRef.current = {
+    newSlide,
+    deckFrames: () => {
+      const { deck: d, layouts: ls, here: h, slides: ss } = deckRef.current;
+      if (!d) return null;
+      const s = h?.slide ?? ss[0];
+      const frames = ls[s?.layout ?? "default"] ?? BUILTIN_LAYOUTS.default;
+      return { frames: frames.map((f) => f.name), current: h?.frame ?? null };
+    },
+  };
+  const boardFrames = (index: number): { frames: BoardFrame[]; aspect: number } | null => {
+    const s = slides[index];
+    if (!s) return null;
+    const lay = layouts[s.layout] ?? BUILTIN_LAYOUTS.default;
+    const page = slideMap?.pages[index];
+    const fromRender = page && page.layout === s.layout ? page : null;
+    const size = fromRender?.size ?? pageSizeOf(doc?.front ?? "");
+    return {
+      aspect: size[0] / size[1],
+      frames: lay.map((f) => {
+        const r = fromRender?.frames.find((x) => x.name === f.name);
+        const box: [number, number, number, number] = r
+          ? [r.box[0] / size[0], r.box[1] / size[1], r.box[2] / size[0], r.box[3] / size[1]]
+          : [0.05 + f.box[0] * 0.9, 0.06 + f.box[1] * 0.88, f.box[2] * 0.9, f.box[3] * 0.88];
+        const blocks = s.items.filter((it) => it.frame === f.name && !it.directive).map((it) => editor.getBlock(it.id)).filter(Boolean);
+        return { frame: f, box, blocks };
+      }),
+    };
+  };
+
 
   // Dropped image files: saved to _graphics/ and placed after the block under the pointer.
   const wrap = useRef<HTMLDivElement>(null);
@@ -1037,6 +1397,16 @@ export function App({ host }: { host: Host }) {
     { id: "render", label: "Render PDF", keys: "Ctrl Enter", run: () => renderPdf() },
     { id: "toggle-project", label: "Show or Hide the Project Pane", keys: "Ctrl B", run: () => toggleProject(!showProject) },
     { id: "close-folder", label: "Close Project", run: () => { setProjectFolder(null); setProjectTick((t) => t + 1); } },
+    ...(deck ? [
+      { id: "frame-next", label: "Send Block to the Next Frame", keys: "Ctrl ]", run: () => moveToFrame("next") },
+      { id: "frame-prev", label: "Send Block to the Previous Frame", keys: "Ctrl [", run: () => moveToFrame("prev") },
+      { id: "frame-pick", label: "Send Block to a Frame…", keys: "Ctrl Shift ]", run: openFrameMenu },
+      { id: "layout", label: "Pick the Slide's Layout…", keys: "Ctrl Shift L", run: () => openPicker() },
+      { id: "new-slide", label: "New Slide", keys: "Ctrl Shift Enter", run: newSlide },
+      { id: "board", label: "Board View of the Slide", keys: "Ctrl Shift B", run: openBoard },
+      { id: "strip", label: "Go to the Slide Strip", keys: "Ctrl 7", run: () => setStripFocus((n) => n + 1) },
+      { id: "present", label: "Present from This Slide", keys: "F5", run: present },
+    ] : []),
   ];
   const commandsRef = useRef(commandList);
   commandsRef.current = commandList;
@@ -1107,7 +1477,11 @@ export function App({ host }: { host: Host }) {
 
   const dirty = yaml !== savedYaml;
   dirtyRef.current = dirty;
-  const items = useMemo(() => (q: string) => Promise.resolve(filterSuggestionItems(slashItems(editor, info, { addExport: () => addExportRef.current() }), q)), [editor, info]);
+  const items = useMemo(() => (q: string) => Promise.resolve(filterSuggestionItems(slashItems(editor, info, {
+    addExport: () => addExportRef.current(),
+    deckFrames: () => slashRef.current.deckFrames(),
+    newSlide: () => slashRef.current.newSlide(),
+  }), q)), [editor, info]);
   const name = (docPath ? baseName(docPath).replace(untitled ? /\.ya?ml$/i : /$^/, "") : "No document");
 
   return (
@@ -1157,6 +1531,19 @@ export function App({ host }: { host: Host }) {
             onRenamed={(from, to) => { if (from === getEnv().docPath) { forgetDoc(); load(to).catch(fail); } }}
             onDeleted={(p) => { if (p === getEnv().docPath) { forgetDoc(); setStatus(`${baseName(p)} deleted`); } }} />
         )}
+        <div className="editor-col">
+        {deck && (
+          <SlideStrip current={here?.slide.index ?? null} focusRequest={stripFocus} actions={stripActions}
+            slides={slides.map((s, i) => {
+              const p = slideMap?.pages[i];
+              return {
+                // The title as the PDF shows it (markup and variables done), when rendered.
+                title: p?.title ?? plainTitle(s.title),
+                thumb: p && shownRender?.pageUrls?.[p.page - 1],
+                shrunk: p?.frames.filter((f) => f.scale < SHRUNK).map((f) => f.name),
+              };
+            })} />
+        )}
         <section className="page" ref={wrap}>
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
@@ -1170,16 +1557,18 @@ export function App({ host }: { host: Host }) {
           )}
           {!docPath && <Welcome recent={recentDocs} onCommand={runCommand} onOpen={(p) => load(p).catch(fail)} />}
           <BlockNoteView editor={editor} slashMenu={false} theme="light" className={configText !== null ? "hidden-editor" : undefined}
-            onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); }}
+            onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); setDocTick((t) => t + 1); }}
             onSelectionChange={() => {
               const b = editor.getTextCursorPosition().block;
               setCursorId(b.id);
+              setTopCursor(topLevelId(editor, b.id));
               if (b.type === "ym") setEnvStore({ activeBlock: b.id });
             }}>
             <SuggestionMenuController triggerCharacter="/" getItems={items} />
             <SuggestionMenuController triggerCharacter="{{" getItems={varItems} />
           </BlockNoteView>
         </section>
+        </div>
         <aside className="side">
           <nav className="tabs">
             {sidePanels.map((p) => (
@@ -1209,7 +1598,8 @@ export function App({ host }: { host: Host }) {
               <pre className="yaml-text" data-testid="yaml" aria-hidden>{yaml}</pre>
             </div>
           )}
-          {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} onTraceback={() => setPanel("traceback")} />}
+          {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} onTraceback={() => setPanel("traceback")}
+            cursor={deck && here ? { slide: here.slide.index, frame: here.frame } : null} onGoTo={goToFrame} />}
           {panel === "traceback" && (
             <TracebackPanel entry={trace} onGoTo={(id) => focusMain(id)} />
           )}
@@ -1242,6 +1632,30 @@ export function App({ host }: { host: Host }) {
           )}
         </aside>
       </main>
+      {picker && slides[picker.slide] && (
+        <LayoutPicker layouts={layouts} current={slides[picker.slide].layout}
+          used={[...new Set(slides.map((s) => s.layout))]}
+          onPreview={setPickPreview}
+          onPick={(l) => { const i = picker.slide; setPicker(null); setPickPreview(null); applyLayout(i, l); requestAnimationFrame(() => editor.focus()); }}
+          onClose={() => { setPicker(null); setPickPreview(null); requestAnimationFrame(() => editor.focus()); }} />
+      )}
+      {board && (() => {
+        const b = boardFrames(board.slide);
+        const s = slides[board.slide];
+        if (!b || !s) return null;
+        return (
+          <Board key={board.n} title={s.title} layout={s.layout} aspect={b.aspect} frames={b.frames}
+            onChange={(m) => fromBoard(board.slide, m)}
+            onClose={() => { setBoard(null); requestAnimationFrame(() => editor.focus()); }} />
+        );
+      })()}
+      {presenting !== null && (
+        <Presenter pages={shownRender?.pageUrls ?? []} start={presenting} onClose={() => { setPresenting(null); requestAnimationFrame(() => editor.focus()); }} />
+      )}
+      {frameMenu && (
+        <QuickOpen initial="" files={frameMenu} commands={[]} placeholder="Send to which frame? Type to filter, Enter sends"
+          onClose={() => { setFrameMenu(null); requestAnimationFrame(() => editor.focus()); }} />
+      )}
       {quick !== null && (
         <QuickOpen initial={quick} files={quickFiles} onClose={() => { setQuick(null); requestAnimationFrame(() => editor.focus()); }}
           commands={commandList.map((c) => ({ label: c.label, detail: c.keys, run: () => runCommand(c.id) }))} />
@@ -1254,10 +1668,48 @@ export function App({ host }: { host: Host }) {
  * The PDF tab. After a failed render it keeps the last good pages (dimmed), with a
  * quiet note: the error is on its block, and its traceback in the Traceback tab,
  * so a half-typed block doesn't blank the preview.
+ *
+ * A deck's pages show each slide's frames as outlines (from the render's slide map),
+ * the cursor's frame lit, and a badge on a frame whose content was shrunk to fit.
+ * With the pages focused (Ctrl 0) the arrow keys go from frame to frame, and Enter
+ * (or a click) puts the cursor at that frame's first block.
  */
-function PdfPanel({ render, lastGood, rendering, onTraceback }: { render: RenderResult | null; lastGood: RenderResult | null; rendering: boolean; onTraceback: () => void }) {
+function PdfPanel({ render, lastGood, rendering, onTraceback, cursor, onGoTo }: {
+  render: RenderResult | null;
+  lastGood: RenderResult | null;
+  rendering: boolean;
+  onTraceback: () => void;
+  /** The slide (0-based) and frame the cursor is in */
+  cursor?: { slide: number; frame: string | null } | null;
+  onGoTo?: (slide: number, frame: string) => void;
+}) {
+  const shown = render ? (render.ok ? render : lastGood) : null;
+  const map = shown?.slides;
+  const outlines = useMemo(() => (map?.pages ?? []).flatMap((p, si) => p.frames.map((f) => ({ slide: si, page: p.page, frame: f.name }))), [map]);
+  const [focus, setFocus] = useState<number | null>(null);
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const cursorPage = cursor ? map?.pages[cursor.slide]?.page : undefined;
+  // The page of the slide the cursor is in comes into view (unless the pages are being used).
+  useEffect(() => {
+    const el = pagesRef.current;
+    if (!el || cursorPage == null || el.contains(document.activeElement)) return;
+    el.querySelector(`[data-page="${cursorPage}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [cursorPage]);
   if (!render) return <p className="hint">{rendering ? "Rendering…" : "Render the PDF to preview it here."}</p>;
-  const shown = render.ok ? render : lastGood;
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!outlines.length) return;
+    const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
+    if (step) {
+      e.preventDefault();
+      const from = focus ?? Math.max(0, outlines.findIndex((o) => o.slide === cursor?.slide && o.frame === cursor?.frame)) - (step > 0 ? 1 : -1);
+      const next = Math.min(outlines.length - 1, Math.max(0, from + step));
+      setFocus(next);
+      pagesRef.current?.querySelector(`[data-page="${outlines[next].page}"]`)?.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && focus != null) {
+      e.preventDefault();
+      onGoTo?.(outlines[focus].slide, outlines[focus].frame);
+    } else if (e.key === "Escape") setFocus(null);
+  };
   return (
     <div className="pdf-panel">
       {/* An error is the block's to show; here, only a quiet note that these pages are older. */}
@@ -1268,9 +1720,40 @@ function PdfPanel({ render, lastGood, rendering, onTraceback }: { render: Render
         </p>
       )}
       {shown && (
-        <div className={["pages", rendering ? "busy" : "", render.ok ? "" : "stale"].join(" ").trim()} tabIndex={0} aria-label="PDF pages">
+        <div className={["pages", rendering ? "busy" : "", render.ok ? "" : "stale"].join(" ").trim()} tabIndex={0} aria-label="PDF pages"
+          ref={pagesRef} onKeyDown={onKey} onBlur={() => setFocus(null)}>
           {shown.pageUrls?.length
-            ? shown.pageUrls.map((u, i) => <img key={i} src={u} alt={`PDF page ${i + 1}`} />)
+            ? shown.pageUrls.map((u, i) => {
+              const si = map?.pages.findIndex((p) => p.page === i + 1) ?? -1;
+              const slide = si >= 0 ? map!.pages[si] : null;
+              return (
+                <div key={i} className="pdf-page" data-page={i + 1}>
+                  <img src={u} alt={`PDF page ${i + 1}`} />
+                  {slide && (
+                    <svg className="frame-outlines" viewBox={`0 0 ${slide.size[0]} ${slide.size[1]}`} preserveAspectRatio="none" aria-hidden>
+                      {slide.frames.map((f) => {
+                        const k = outlines.findIndex((o) => o.slide === si && o.frame === f.name);
+                        const on = cursor?.slide === si && cursor.frame === f.name;
+                        const [x, y, w, h] = f.box;
+                        return (
+                          <g key={f.name} className={`fo${on ? " on" : ""}${k === focus ? " focus" : ""}${f.filled ? "" : " empty"}`}
+                            onMouseDown={(e) => e.preventDefault()} onClick={() => onGoTo?.(si, f.name)}>
+                            <rect x={x} y={y} width={w} height={h} vectorEffect="non-scaling-stroke" />
+                            <title>{`${f.name}${f.scale < SHRUNK ? `: shrunk to ${Math.round(f.scale * 100)} % to fit` : ""}`}</title>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  )}
+                  {slide && slide.frames.filter((f) => f.scale < SHRUNK).map((f) => (
+                    <span key={f.name} className="shrunk-badge" title={`${f.name}: its content was shrunk to ${Math.round(f.scale * 100)} % to fit`}
+                      style={{ left: `${(f.box[0] + f.box[2]) / slide.size[0] * 100}%`, top: `${f.box[1] / slide.size[1] * 100}%` }}>
+                      {Math.round(f.scale * 100)} %
+                    </span>
+                  ))}
+                </div>
+              );
+            })
             : <iframe title="PDF" src={shown.pdfUrl} />}
         </div>
       )}

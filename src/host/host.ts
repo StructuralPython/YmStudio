@@ -2,8 +2,8 @@
  * What the editor needs from the machine. The desktop app provides it over
  * Electron IPC; the dev server provides it over HTTP, for working in a browser.
  */
-import type { BuildResult, BuildStep, FontInfo, PartialInfo, ProjectInfo, RenderErrorAt } from "../../host-node/fsHost";
-export type { BuildResult, BuildStep, FontInfo, ProjectInfo, ProjectStep, RenderErrorAt, PartialInfo } from "../../host-node/fsHost";
+import type { BuildResult, BuildStep, FontInfo, PartialInfo, ProjectInfo, RenderErrorAt, SlideMap } from "../../host-node/fsHost";
+export type { BuildResult, BuildStep, FontInfo, ProjectInfo, ProjectStep, RenderErrorAt, PartialInfo, SlideMap } from "../../host-node/fsHost";
 
 export interface RenderResult {
   ok: boolean;
@@ -19,6 +19,8 @@ export interface RenderResult {
   via?: "daemon" | "convert";
   pdfUrl?: string;
   pageUrls?: string[];
+  /** A slide deck's layouts and where its slides' frames landed (ymprint 0.27+). */
+  slides?: SlideMap;
 }
 
 export interface Host {
