@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
   discard: (path: string) => invoke("discard", path),
   listFolder: (path: string) => invoke("list-folder", path),
   completePython: (doc: string, source: string, line: number, column: number) => invoke("complete-python", doc, source, line, column),
+  signaturePython: (doc: string, source: string, line: number, column: number) => invoke("signature-python", doc, source, line, column),
   renameFile: (path: string, stem: string) => invoke("rename-file", path, stem),
   deleteFile: (path: string) => invoke("delete-file", path),
   initProject: (folder: string) => invoke("init-project", folder),

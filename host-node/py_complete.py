@@ -7,9 +7,12 @@ first, then answers each {"id", "source", "line", "column", "path"} with
 {"event": "completions", "id", "jedi", "items": [{"name", "complete", "type",
 "description"}]}. 'source' is the document's earlier Python blocks followed by
 the block being edited; 'line' counts from 1 and 'column' from 0, as Jedi's do.
+A request with "kind": "signatures" is answered with {"event": "signatures", "id",
+"jedi", "items": [{"name", "params": [str], "active": int | None, "doc"}]}: the
+call the cursor is in, and which parameter it is at.
 
 With Jedi installed (`uv tool install ymprint --with jedi`), completions are
-Jedi's: attributes of anything, imports, signatures. Without it, a small
+Jedi's: attributes of anything, imports, keyword arguments. Without it, a small
 fallback offers the names the source defines or imports, Python's keywords and
 builtins, and the attributes of modules the source imports.
 """
@@ -137,9 +140,131 @@ def module_attributes(source: str, word: str) -> list[dict]:
     return items[:LIMIT]
 
 
+def first_paragraph(doc: str, limit: int = 400) -> str:
+    text = (doc or "").strip().split("\n\n")[0].strip()
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def jedi_signatures(source: str, line: int, column: int, path: str | None) -> list[dict]:
+    script_path = os.path.join(os.path.dirname(path), "_ymstudio_block.py") if path else None
+    found = jedi.Script(code=source, path=script_path).get_signatures(line, column)
+    return [
+        {
+            "name": s.name,
+            "params": [p.to_string() for p in s.params],
+            "active": s.index,
+            "doc": first_paragraph(s.docstring(raw=True)),
+        }
+        for s in found[:3]
+    ]
+
+
+def offset_of(source: str, line: int, column: int) -> int:
+    lines = source.split("\n")
+    return sum(len(t) + 1 for t in lines[: line - 1]) + column
+
+
+def call_at(source: str, offset: int) -> tuple[str, int, str] | None:
+    """
+    The call the cursor is in: (the callee, as `name` or `mod.name`, the index of
+    the argument, the text of that argument so far). Strings are not skipped.
+    """
+    depth, commas, start = 0, 0, offset
+    for i in range(offset - 1, max(-1, offset - 4000), -1):
+        ch = source[i]
+        if ch in ")]}":
+            depth += 1
+        elif ch in "([{":
+            if depth:
+                depth -= 1
+                continue
+            if ch != "(":  # inside a list or dict that is an argument
+                commas, start = 0, i
+                continue
+            m = re.search(r"([A-Za-z_][\w.]*)\s*$", source[:i])
+            if not m:
+                return None
+            arg_from = source.rfind(",", i, offset) if commas else i
+            return m.group(1), commas, source[(arg_from if arg_from >= 0 else i) + 1 : offset]
+        elif ch == "," and not depth and start == offset:
+            commas += 1
+    return None
+
+
+def split_params(text: str) -> list[str]:
+    params, depth, cur = [], 0, ""
+    for ch in text:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and not depth:
+            params.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        params.append(cur.strip())
+    return [" ".join(p.split()) for p in params]
+
+
+def fallback_signatures(source: str, line: int, column: int) -> list[dict]:
+    """A function the source defines with `def`, a builtin, or one in a module it imports."""
+    import inspect
+
+    call = call_at(source, offset_of(source, line, column))
+    if not call:
+        return []
+    name, active, arg = call
+    params: list[str] | None = None
+    obj = None
+    doc = ""
+    if "." not in name:
+        m = re.search(rf"^[ \t]*def[ \t]+{re.escape(name)}[ \t]*\((.*?)\)[ \t]*(?:->[^:]*)?:", source, re.M | re.S)
+        if m:
+            params = [p for p in split_params(m.group(1)) if p not in ("self", "cls")]
+        elif hasattr(builtins, name):
+            obj = getattr(builtins, name)
+    else:
+        head, *rest = name.split(".")
+        module_name = imported_modules(source).get(head)
+        if module_name:
+            try:
+                import importlib
+
+                obj = importlib.import_module(module_name)
+                for part in rest:
+                    obj = getattr(obj, part)
+            except Exception:
+                obj = None
+    if params is None:
+        if obj is None or not callable(obj):
+            return []
+        try:
+            sig = inspect.signature(obj)
+        except (TypeError, ValueError):
+            return []
+        params = [str(p) for p in sig.parameters.values() if p.name not in ("self", "cls")]
+        doc = first_paragraph(inspect.getdoc(obj) or "")
+    # A keyword argument names its parameter; past the end, a *args takes the rest.
+    kw = re.match(r"\s*([A-Za-z_]\w*)\s*=(?!=)", arg)
+    names = [re.split(r"[:=]", p.lstrip("*"))[0].strip() for p in params]
+    star = next((i for i, p in enumerate(params) if p.startswith("*") and not p.startswith("**") and p != "*"), None)
+    if kw:
+        active = names.index(kw.group(1)) if kw.group(1) in names else None
+    elif star is not None and active >= star:
+        active = star
+    elif active >= len(params):
+        active = None
+    return [{"name": name.split(".")[-1], "params": params, "active": active, "doc": doc}]
+
+
 def answer(request: dict) -> dict:
     source = str(request.get("source", ""))
     line, column = int(request.get("line", 1)), int(request.get("column", 0))
+    if request.get("kind") == "signatures":
+        sigs = jedi_signatures(source, line, column, request.get("path")) if jedi is not None else fallback_signatures(source, line, column)
+        return {"event": "signatures", "id": request.get("id"), "jedi": jedi is not None, "items": sigs}
     if jedi is not None:
         items = jedi_items(source, line, column, request.get("path"))
     else:

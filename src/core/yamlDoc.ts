@@ -750,6 +750,17 @@ function partsOf(c: unknown, doc: Document, root = false): Part[] | null {
 }
 
 const column = (text: string, at: number) => at - (text.lastIndexOf("\n", at - 1) + 1);
+/**
+ * The file's text after a part ('chunk'), put after the new text ('out'). A mapping's
+ * range ends after its line break and a plain value's before it, so when the part
+ * changed from one to the other, the chunk gives or takes that line break.
+ */
+function fitBreak(chunk: string, out: string, fileEndedLine: boolean): string {
+  const outEndsLine = out.endsWith("\n");
+  if (outEndsLine && !fileEndedLine && chunk.startsWith("\n")) return chunk.slice(1);
+  if (!outEndsLine && fileEndedLine && out) return "\n" + chunk;
+  return chunk;
+}
 const sameText = (x: string) => x.replace(/\s+/g, " ").trim();
 /**
  * 'chunk' with its lines moved 'by' columns, all of them alike so it reads the same;
@@ -780,7 +791,7 @@ class Splicer {
         const gap = this.text.slice(is[i - 1].end, u.start);
         const a = pair[i - 1], b = pair[i];
         const oldGap = a && b && b.j === a.j + 1 ? this.original.slice(was[a.j].end, was[b.j].start) : null;
-        out += oldGap !== null && sameText(oldGap) === sameText(gap) ? oldGap : shift(gap, by, out);
+        out += oldGap !== null && sameText(oldGap) === sameText(gap) ? fitBreak(oldGap, out, this.original[was[a!.j].end - 1] === "\n") : shift(gap, by, out);
       }
       const m = pair[i];
       if (m?.same) out += this.original.slice(was[m.j].start, was[m.j].end);
@@ -800,12 +811,13 @@ class Splicer {
     const inner = column(this.original, inOld[0].start) - column(this.text, inNow[0].start);
     const start = sameHead ? oldHead : shift(head, by, before);
     const body = this.parts(inNow, inOld, inner, isMap(u.value));
-    return start + body + this.tail(this.text.slice(inNow[inNow.length - 1].end, u.end), this.original.slice(inOld[inOld.length - 1].end, w.end), inner, body);
+    const lastOld = inOld[inOld.length - 1].end;
+    return start + body + this.tail(this.text.slice(inNow[inNow.length - 1].end, u.end), this.original.slice(lastOld, w.end), inner, body, this.original[lastOld - 1] === "\n");
   }
 
   /** What follows the last part: the file's, if it holds the same comments. */
-  tail(now: string, was: string, by: number, before: string) {
-    return sameText(now) === sameText(was) ? was : shift(now, by, before);
+  tail(now: string, was: string, by: number, before: string, fileEndedLine: boolean) {
+    return sameText(now) === sameText(was) ? fitBreak(was, before, fileEndedLine) : shift(now, by, before);
   }
 
   /** Mapping pairs: each with the file's pair of the same key. */
@@ -842,7 +854,8 @@ function keepSections(text: string, original: string): string {
   const by = column(original, was[0].start) - column(text, is[0].start);
   const splicer = new Splicer(text, original, now, old);
   const body = splicer.parts(is, was, by, isMap(now.contents));
-  const out = text.slice(0, is[0].start) + body + splicer.tail(text.slice(is[is.length - 1].end), original.slice(was[was.length - 1].end), 0, body);
+  const lastOld = was[was.length - 1].end;
+  const out = text.slice(0, is[0].start) + body + splicer.tail(text.slice(is[is.length - 1].end), original.slice(lastOld), 0, body, original[lastOld - 1] === "\n");
   const back = parseDocument(out);
   return !back.errors.length && docValue(back) === docValue(now) ? out : text;
 }

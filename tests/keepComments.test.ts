@@ -128,6 +128,29 @@ Next:
   });
 });
 
+describe("a part that changes between a mapping and a plain value", () => {
+  it("adds no blank line after it", () => {
+    // `Sub: A tagline.` then content at the slide's level: the editor holds that content
+    // in the sub-section, so the slide's last item becomes a mapping.
+    const text = "Slide:\n  - _slide: { layout: cover }\n  - Sub: A tagline.\n  - _frame: name\n  - Connor\nNext:\n  - Body\n";
+    const out = serializeYmDocument(parseYmDocument(text, schema), { original: text });
+    expect(out).toBe("Slide:\n  - _slide: { layout: cover }\n  - Sub:\n      - A tagline.\n      - _frame: name\n      - Connor\nNext:\n  - Body\n");
+  });
+  it("keeps the line break when the last item becomes a plain value", () => {
+    const text = "Slide:\n  - _slide: { layout: cover }\n  - Sub:\n      - a\nNext:\n  - Body\n";
+    const d = parseYmDocument(text, schema);
+    const blocks = d.blocks.filter((b) => !(b.type === "heading" && JSON.stringify(b).includes('"Sub"'))) as EditorBlock[];
+    expect(blocks.length).toBe(d.blocks.length - 1);
+    // Kept the file's flow map, so this is the splice, not the plain text it falls back to.
+    expect(serializeYmDocument({ ...d, blocks }, { original: text })).toBe("Slide:\n  - _slide: { layout: cover }\n  - a\nNext:\n  - Body\n");
+  });
+});
+
+// Decks with content after a sub-section at the slide's level: the editor holds it in
+// the sub-section, so that part is written its way (see core.test.ts).
+const BESIDE_A_SUBSECTION = ["ymprint-all-in-one.yml"];
+const blocksOf = (t: string) => JSON.stringify(parseYmDocument(t, schema).blocks, (k, v) => (k === "id" ? undefined : v));
+
 describe("real decks are saved unchanged when nothing changed", () => {
   const decks = [
     join(__dirname, "../../ymprint/Examples/Slides/slides.yml"),
@@ -139,11 +162,20 @@ describe("real decks are saved unchanged when nothing changed", () => {
       let text: string;
       try { text = readFileSync(path, "utf8"); } catch { return; }
       const d = parseYmDocument(text, schema);
-      expect(serializeYmDocument(d, { original: text })).toBe(text);
+      const out = serializeYmDocument(d, { original: text });
+      if (BESIDE_A_SUBSECTION.some((n) => path.endsWith(n))) {
+        expect(blocksOf(out)).toBe(blocksOf(text));
+        expect(serializeYmDocument(parseYmDocument(out, schema), { original: out })).toBe(out);
+        expect(out).not.toMatch(/\n\n\n/);
+      } else {
+        expect(out).toBe(text);
+      }
     });
     it(path.split("/").slice(-2).join("/") + ": an edit changes only its own line", () => {
       let text: string;
       try { text = readFileSync(path, "utf8"); } catch { return; }
+      // Compared with what the editor saves unedited (the file itself, but for the parts above).
+      if (BESIDE_A_SUBSECTION.some((n) => path.endsWith(n))) text = serializeYmDocument(parseYmDocument(text, schema), { original: text });
       const d = parseYmDocument(text, schema);
       const i = d.blocks.findIndex((b, n) => n > 0 && b.type === "paragraph" && JSON.stringify(b).length < 200);
       if (i < 0) return;

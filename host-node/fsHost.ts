@@ -824,6 +824,19 @@ let completer: { key: string; worker: LineWorker; jedi: boolean } | null = null;
  * keywords and builtins. 'source' is the document's earlier Python, then the block.
  */
 export async function completePython(docPath: string, source: string, line: number, column: number): Promise<{ jedi: boolean; items: PyCompletion[] }> {
+  const m = await askCompleter({ source, line, column, path: resolve(docPath) });
+  return { jedi: !!m.jedi, items: m.items ?? [] };
+}
+
+export interface PySignature { name: string; params: string[]; active: number | null; doc: string }
+
+/** The call the cursor is in (Jedi's signatures, or the fallback's): its parameters, and which one the cursor is at. */
+export async function signaturePython(docPath: string, source: string, line: number, column: number): Promise<{ jedi: boolean; items: PySignature[] }> {
+  const m = await askCompleter({ kind: "signatures", source, line, column, path: resolve(docPath) });
+  return { jedi: !!m.jedi, items: m.items ?? [] };
+}
+
+async function askCompleter(request: Record<string, unknown>) {
   const [cmd, ...args] = pythonCommand();
   const key = JSON.stringify([cmd, ...args]);
   if (completer && (completer.key !== key || completer.worker.closed)) {
@@ -842,9 +855,9 @@ export async function completePython(docPath: string, source: string, line: numb
   const c = completer;
   const ready = await c.worker.ready;
   c.jedi = !!ready.jedi;
-  const m = await c.worker.request({ source, line, column, path: resolve(docPath) }, 20_000);
+  const m = await c.worker.request(request, 20_000);
   if (m.event === "error") throw new Error(String(m.message));
-  return { jedi: !!m.jedi, items: m.items ?? [] };
+  return m;
 }
 
 /** 'ref' is an `_include` path: a data name or an absolute path; "" lists the partials only. */

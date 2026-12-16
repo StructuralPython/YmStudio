@@ -17,6 +17,7 @@ export interface YmBridge {
   discard(path: string): Promise<void>;
   listFolder(path: string): Promise<any>;
   completePython(doc: string, source: string, line: number, column: number): Promise<any>;
+  signaturePython(doc: string, source: string, line: number, column: number): Promise<any>;
   renameFile(path: string, stem: string): Promise<{ path: string; changes: string[]; notes: string[] }>;
   deleteFile(path: string): Promise<{ trashed: boolean; changes: string[]; notes: string[] }>;
   initProject(folder: string): Promise<any>;
@@ -73,6 +74,7 @@ export function electronHost(b: YmBridge): Host {
     discardUntitled: (p) => b.discard(p),
     listFolder: (p) => b.listFolder(p),
     completePython: (d, source, line, column) => b.completePython(d, source, line, column),
+    signaturePython: (d, source, line, column) => b.signaturePython(d, source, line, column),
     renameFile: (p, stem) => b.renameFile(p, stem),
     deleteFile: (p) => b.deleteFile(p),
     initProject: (f) => b.initProject(f),

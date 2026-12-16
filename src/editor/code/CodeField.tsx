@@ -1,6 +1,7 @@
 /**
  * A code editor for a block's `source` (by ymprint convention, always code):
- * Tab indents and Shift Tab outdents instead of moving focus, Enter keeps the
+ * Tab indents and Shift Tab outdents instead of moving focus (in Python, Shift
+ * Tab after text inside a call shows its signature, as in Jupyter), Enter keeps the
  * indentation (and indents after a Python `:`), brackets close themselves.
  * Esc leaves the field: the block UI decides where to (see onEscape).
  * Ctrl S and Ctrl Enter are left to the app.
@@ -17,6 +18,7 @@ import { yaml as yamlLang } from "@codemirror/lang-yaml";
 import { parse, stringify } from "yaml";
 import type { CodeLanguage, FieldSpec } from "../../core/schema";
 import { getEnv } from "../store";
+import { closeSignature, showSignature, signatureHelp, signatureOnShiftTab } from "./signatureHelp";
 
 /** The app's own shortcuts, which CodeMirror's default keymap would otherwise take. */
 const APP_KEYS = new Set(["Mod-Enter", "Mod-s", "Mod-."]);
@@ -158,13 +160,20 @@ export function CodeField({ value, language, onChange, onEscape, placeholder, la
               ]
             : []),
           ...(language === "python"
-            ? [autocompletion({ override: [pythonSource(blockId)], defaultKeymap: false, icons: true, activateOnTypingDelay: 120, maxRenderedOptions: 80 })]
+            ? [autocompletion({ override: [pythonSource(blockId)], defaultKeymap: false, icons: true, activateOnTypingDelay: 120, maxRenderedOptions: 80 }), signatureHelp(blockId)]
             : []),
           Prec.highest(
             keymap.of([
               // An open completion list takes Enter, Tab, arrows and Esc first.
               ...completionKeymap,
               { key: "Tab", run: acceptCompletion },
+              ...(language === "python"
+                ? [
+                    { key: "Escape", run: closeSignature },
+                    { key: "Mod-Shift-Space", run: showSignature },
+                    { key: "Shift-Tab", run: signatureOnShiftTab },
+                  ]
+                : []),
               { key: "Tab", run: indentMore, shift: indentLess },
               { key: "Enter", run: insertNewlineAndIndent },
               {

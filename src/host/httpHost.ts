@@ -52,6 +52,7 @@ export const httpHost: Host = {
   },
   newDocument: (at) => post("new", { at }),
   completePython: (doc, source, line, column) => post("complete-python", { doc, source, line, column }),
+  signaturePython: (doc, source, line, column) => post("signature-python", { doc, source, line, column }),
   renameFile: (path, stem) => post("rename-file", { path, stem }),
   deleteFile: (path) => post("delete-file", { path }),
   async pickSaveAs(from) {
