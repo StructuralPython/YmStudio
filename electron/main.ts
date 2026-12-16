@@ -76,13 +76,15 @@ function run(cmd: string[], args: string[]): Promise<{ ok: boolean; out: string;
  * What the app would run, and whether it works: shown in the Settings window.
  * ym is checked with --help (it has no --version), and the Python by importing
  * ymprint, which is what the variable inspector needs; that also gives the version.
+ * Jedi, for Python completions and parameter hints, is optional: its version or null.
  */
-async function detect(): Promise<{ ym: string; python: string; version: string | null; error: string | null }> {
+async function detect(): Promise<{ ym: string; python: string; version: string | null; error: string | null; jedi: string | null }> {
   const ym = fsHost.ymCommand();
   const python = fsHost.pythonCommand();
-  const [y, p] = await Promise.all([
+  const [y, p, j] = await Promise.all([
     run(ym, ["--help"]),
     run(python, ["-c", "import importlib.metadata as m, ymprint; print(m.version('ymprint'))"]),
+    run(python, ["-c", "import jedi; print(jedi.__version__)"]),
   ]);
   const errors = [!y.ok && `ym didn't run: ${y.error}`, !p.ok && `The Python can't import ymprint: ${p.error}`].filter(Boolean);
   return {
@@ -90,6 +92,7 @@ async function detect(): Promise<{ ym: string; python: string; version: string |
     python: python.join(" "),
     version: errors.length ? null : `ymprint ${p.out.split("\n").pop()}`,
     error: errors.length ? errors.join(" ") : null,
+    jedi: j.ok ? j.out.split("\n").pop() || "installed" : null,
   };
 }
 

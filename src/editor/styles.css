@@ -230,6 +230,8 @@ kbd { font-size: 11px; opacity: .7; }
 .detected { margin-top: 18px; padding: 12px 14px; border-radius: 7px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .detected.ok { background: #eaf7ef; }
 .detected.bad { background: #fdecea; color: #8c1d18; }
+.detected.jedi { margin-top: 8px; }
+.detected.off { background: #f4f5f7; color: #4a5059; }
 
 .settings-log { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
 .settings-log h2 { font: 600 16px Inter, sans-serif; margin: 0 0 4px; }

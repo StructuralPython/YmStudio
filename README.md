@@ -60,7 +60,7 @@ Every command is in the **menu** (☰, top right), with its shortcut beside it, 
 | Add a block | Type `/` and start typing its name: `/table`, `/img`, `/hc`… |
 | Add a heading or list | `/heading 2`, or type `## `, `- ` or `1. ` at the start of a line |
 | Write a block's code | After `/hc`, `/py` or `/beam` the cursor is in the code. Tab indents (4 spaces in Python, 2 in YAML), Shift Tab outdents, Esc leaves the block; arrow onto a block and press Enter to go back in. Shift and the arrow keys select, as does dragging. |
-| Complete Python | In a `_py` or `_hc` block, names are offered as you type (Ctrl Space opens the list; Tab or Enter takes one): what the document's earlier Python blocks define, its `_vars` and data, and the attributes of the modules it imports. With [Jedi](https://jedi.readthedocs.io) installed in ymprint's Python (`uv tool install ymprint --with jedi`), completions are Jedi's: the attributes of anything, and keyword arguments (`span=`). Restart YmStudio after installing it. |
+| Complete Python | In a `_py` or `_hc` block, names are offered as you type (Ctrl Space opens the list; Tab or Enter takes one): what the document's earlier Python blocks define, its `_vars` and data, and the attributes of the modules it imports. With [Jedi](https://jedi.readthedocs.io) installed in ymprint's Python (`uv tool install ymprint --with jedi`), completions are Jedi's: the attributes of anything, and keyword arguments (`span=`). After installing it, restart YmStudio or click **Save and check** in Settings, which also says whether Jedi was found. |
 | See a function's parameters | Type `(` after a function's name: its parameters show above the code, the one you're writing in bold, until the `)`. Ctrl Shift Space (as in VS Code) or Shift Tab after text inside a call (as in Jupyter) shows them again; Esc hides them. With Jedi: any function, with types and each overload; without it: functions the document defines, builtins, and those of modules it imports. |
 | Format text | Type the Markdown: `**bold**`, `*italic*`, `` `code` ``, `[label](url)`. The markers stay visible, dimmed, and the text between them is styled. Ctrl I wraps the selection in `*`. Formatted text pasted from Word or a web page arrives as Markdown. |
 | Indent a bullet | Tab and Shift Tab move only the current line; the lines around it keep their level. A block such as `/hc` added under a bullet goes after the list item. |
@@ -90,7 +90,7 @@ Ctrl is Cmd on macOS.
 
 ### Settings
 
-**File → Settings** (Ctrl ,) shows which `ym` and which Python YmStudio found, and whether they work.
+**File → Settings** (Ctrl ,) shows which `ym` and which Python YmStudio found, whether they work, and whether that Python has Jedi (for Python completions and parameter hints). After installing Jedi, **Save and check** puts it to use.
 
 YmStudio looks for `ym` on your PATH and in the usual install folders (`~/.local/bin`, Homebrew, uv's tool folder). If it can't find it, or you want a different one, set it there:
 

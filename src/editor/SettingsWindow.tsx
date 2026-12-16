@@ -57,6 +57,18 @@ export function SettingsWindow() {
           <div>{d.version ? <>Working: <code>{d.version}</code></> : <>Not working. {d.error}{/not found/.test(d.error ?? "") && <> Install ymprint with <code>uv tool install "ymprint[hc]"</code>.</>}</>}</div>
         </div>
       )}
+      {d?.version && (
+        <div className={d.jedi ? "detected ok jedi" : "detected off jedi"}>
+          {d.jedi ? (
+            <div><b>Jedi:</b> <code>{d.jedi}</code>, for completions and parameter hints in Python blocks.</div>
+          ) : (
+            <>
+              <div><b>Jedi:</b> not installed. Python blocks complete only the document's names, builtins and imported modules.</div>
+              <small>For completions of anything, with types: install <code>jedi</code> in this Python (with uv, add <code>--with jedi</code> to the command that installed ymprint), then Save and check.</small>
+            </>
+          )}
+        </div>
+      )}
       {log && (
         <section className="settings-log">
           <h2>Log file</h2>
