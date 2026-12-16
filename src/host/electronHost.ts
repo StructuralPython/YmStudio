@@ -37,7 +37,7 @@ export interface YmBridge {
 
 export interface SettingsState {
   settings: { ymCommand?: string; ymPython?: string };
-  detected: { ym: string; python: string; version: string | null; error: string | null };
+  detected: { ym: string; python: string; version: string | null; error: string | null; jedi: string | null };
   log: LogState;
 }
 
