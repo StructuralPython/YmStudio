@@ -7,6 +7,8 @@ import type { Layouts } from "../core/slides";
 export interface DeckEnv {
   layouts: Layouts;
   layoutOf: Map<string, string>;
+  /** The cursor's slide's `_slide` line and the frame the cursor is in, for its picture */
+  current?: { line: string; frame: string | null } | null;
 }
 
 /**

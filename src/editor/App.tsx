@@ -43,7 +43,9 @@ import { laneOf, noLanes, setLanes, slideLanes, type ChipInfo, type LaneInfo } f
 import { LayoutPicker } from "./slides/LayoutPicker";
 import { Presenter, SlideStrip } from "./slides/SlideStrip";
 import { Board, isEmptyBlock, type BoardFrame } from "./slides/Board";
+import { SlideBar } from "./slides/SlideBar";
 import { htmlToMarkdown, markdownMarks, wrapSelection } from "./markdownMarks";
+import { AppMenu, type MenuCommand } from "./AppMenu";
 
 
 // --- editor blocks <-> the document model ------------------------------------------
@@ -64,6 +66,13 @@ export function briefError(log: string): string {
   if (tb > 0) return [...lines.slice(0, tb), lines[lines.length - 1].trim()].join("\n");
   return lines.length > 8 ? [...lines.slice(0, 8), "…"].join("\n") : lines.join("\n");
 }
+
+/** The YAML tab's line widths, in turn. */
+const WIDTHS = [60, 80, 100, 120];
+const nextWidth = (n: number) => WIDTHS.find((w) => w > n) ?? WIDTHS[0];
+/** The ways a block's other fields show (Ctrl .), in turn. */
+const nextUi = (u: BlockUi) => BLOCK_UIS[(BLOCK_UIS.findIndex((x) => x.id === u) + 1) % BLOCK_UIS.length].id;
+const uiName = (u: BlockUi) => (BLOCK_UIS.find((x) => x.id === u)?.name ?? u).replace(/^. · /, "");
 
 /** How long typing must pause before Live previews the unsaved text. */
 const LIVE_DELAY_MS = 700;
@@ -318,6 +327,12 @@ export function App({ host }: { host: Host }) {
   const [quick, setQuick] = useState<string | null>(null);
   const [quickFiles, setQuickFiles] = useState<QuickItem[]>([]);
   const [recentDocs, setRecentDocs] = useState<string[]>([]);
+  // The side pane (YAML, PDF, ...): hidden with Ctrl \ for a page as wide as the window.
+  const [showSide, setShowSide] = useState(() => { try { return localStorage.getItem("ym.side") !== "0"; } catch { return true; } });
+  const toggleSide = (on: boolean) => {
+    setShowSide(on);
+    try { localStorage.setItem("ym.side", on ? "1" : "0"); } catch { /* not kept */ }
+  };
   const [showProject, setShowProject] = useState(() => { try { return localStorage.getItem("ym.project") !== "0"; } catch { return true; } });
   const [projectTick, setProjectTick] = useState(0);
   // Bumped to move focus to the pane's first document once it has loaded (Open Project).
@@ -463,6 +478,9 @@ export function App({ host }: { host: Host }) {
         editor.replaceBlocks(editor.document, toEditor(parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] }]) as any);
       });
       freshHistory((editor as any).prosemirrorView);
+    // A document opens at its start (the editor would otherwise leave the cursor at its end).
+    const first = editor.document[0];
+    if (first) { try { editor.setTextCursorPosition(first, "start"); } catch { /* a block with no text */ } }
       setTimeout(() => { loading.current = false; }, 0);
       baseText.current = text;
       const normalized = serializeYmDocument(parsed, { lineWidth: widthRef.current, original: text });
@@ -990,9 +1008,10 @@ export function App({ host }: { host: Host }) {
   // Focus keys. Ctrl B shows or hides the project pane; Ctrl 8 goes to it. Ctrl 0 goes
   // to the side pane, and again cycles its tabs; Ctrl 9 returns to the editor where
   // the cursor was. Captured first, so BlockNote's Ctrl B (bold) never sees it.
-  const sidePanels = (["yaml", "pdf", "vars", ...(blockUi === "inspector" ? ["block" as const] : []), "settings", "traceback"] as const);
-  const focusKeys = useRef({ showProject, panel, sidePanels: sidePanels as readonly string[] });
-  focusKeys.current = { showProject, panel, sidePanels };
+  // The Traceback tab is there when there is a traceback to read.
+  const sidePanels = (["yaml", "pdf", "vars", ...(blockUi === "inspector" ? ["block" as const] : []), "settings", ...(trace || panel === "traceback" ? ["traceback" as const] : [])] as const);
+  const focusKeys = useRef({ showProject, showSide, panel, sidePanels: sidePanels as readonly string[] });
+  focusKeys.current = { showProject, showSide, panel, sidePanels };
   const lastInEditor = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const page = wrap.current;
@@ -1011,7 +1030,7 @@ export function App({ host }: { host: Host }) {
     };
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-      const { showProject: shown, panel: now, sidePanels: panels } = focusKeys.current;
+      const { showProject: shown, showSide: sideShown, panel: now, sidePanels: panels } = focusKeys.current;
       const inSide = Boolean((document.activeElement as HTMLElement | null)?.closest(".side"));
       if (e.code === "KeyI") {
         // Italic is Markdown you can see: Ctrl I wraps the selection in *.
@@ -1026,11 +1045,15 @@ export function App({ host }: { host: Host }) {
         if (!shown) toggleProject(true);
         after(() => (document.querySelector<HTMLElement>("#project-pane .pj-file:not(:disabled)") ?? document.querySelector<HTMLElement>("#project-pane"))?.focus());
       } else if (e.code === "Digit0") {
+        if (!sideShown) toggleSide(true);
         const next = inSide ? panels[(panels.indexOf(now) + 1) % panels.length] : now;
         if (next !== now) setPanel(next as typeof now);
         focusPanel(next);
       } else if (e.code === "Digit9") {
         toEditor();
+      } else if (e.code === "Backslash") {
+        if (sideShown && inSide) toEditor();
+        toggleSide(!sideShown);
       } else return;
       e.preventDefault();
       e.stopPropagation();
@@ -1116,9 +1139,11 @@ export function App({ host }: { host: Host }) {
         prev = frame;
         afterLine = false;
       }
-      chips.set(s.headingId, { layout: lay, frames, current: here?.slide.index === s.index ? here.frame : null, preview: !!previewing });
+      // One layout control per slide: its `_slide` line, or this chip when it has none.
+      if (!s.slideBlockId || previewing) chips.set(s.headingId, { layout: lay, frames, current: here?.slide.index === s.index ? here.frame : null, preview: !!previewing });
     }
-    setEnv({ deck: { layouts, layoutOf } });
+    const cur = here?.slide.slideBlockId ? { line: here.slide.slideBlockId, frame: here.frame } : null;
+    setEnv({ deck: { layouts, layoutOf, current: cur } });
     setLanes(view, { byBlock, chips });
   }, [deck, slides, layouts, here, picker, pickPreview, editor]);
 
@@ -1404,39 +1429,69 @@ export function App({ host }: { host: Host }) {
     setRecentDocs((list) => [r.path, ...list.filter((p) => p !== r.path)]);
     setStatus(`Saved as ${baseName(r.path)}${r.copied.length ? `, with ${r.copied.length} image${r.copied.length === 1 ? "" : "s"}` : ""}`);
   };
-  const commandList: { id: string; label: string; keys?: string; run: () => unknown }[] = [
-    { id: "new", label: "New File", keys: "Ctrl N", run: async () => load(await host.newDocument()) },
-    { id: "open", label: "Open File…", keys: "Ctrl O", run: async () => { const p = await host.pickDocument(); if (p) await load(p); } },
-    { id: "open-folder", label: "Open Project…", keys: "Ctrl K Ctrl O", run: async () => { const f = await host.pickFolder("open"); if (f) openFolder(f); } },
-    { id: "new-project", label: "New Project…", run: async () => {
+  // A focus key, as if pressed (the handler above has what each one does).
+  const pressFocusKey = (code: string) => window.dispatchEvent(new KeyboardEvent("keydown", { code, ctrlKey: true, bubbles: true }));
+  const commandList: (MenuCommand & { run: () => unknown; palette?: false })[] = [
+    { id: "new", group: "File", label: "New File", keys: "Ctrl N", run: async () => load(await host.newDocument()) },
+    { id: "open", group: "File", label: "Open File…", keys: "Ctrl O", run: async () => { const p = await host.pickDocument(); if (p) await load(p); } },
+    { id: "open-folder", group: "File", label: "Open Project…", keys: "Ctrl K Ctrl O", run: async () => { const f = await host.pickFolder("open"); if (f) openFolder(f); } },
+    { id: "new-project", group: "File", label: "New Project…", run: async () => {
       const f = await host.pickFolder("new-project");
       if (!f) return;
       const r = await host.initProject(f);
       openFolder(f);
       setStatus(`Started the project ${baseName(r.config)}`);
     } },
-    { id: "quick-open", label: "Quick Open", keys: "Ctrl P", run: () => setQuick("") },
-    { id: "save", label: "Save", keys: "Ctrl S", run: async () => {
+    { id: "quick-open", group: "File", label: "Go to a Document…", keys: "Ctrl P", run: () => setQuick("") },
+    { id: "save", group: "File", label: "Save", keys: "Ctrl S", disabled: !docPath, run: async () => {
       if (!getEnv().docPath) return;
       if (untitledRef.current) return saveAs();
       // Saving is automatic; Ctrl S saves (and with Live, renders) now.
       if (liveRef.current && configRef.current === null) await runRenderRef.current("save");
       else await save();
     } },
-    { id: "save-as", label: "Save As…", keys: "Ctrl Shift S", run: saveAs },
-    { id: "render", label: "Render PDF", keys: "Ctrl Enter", run: () => renderPdf() },
-    { id: "toggle-project", label: "Show or Hide the Project Pane", keys: "Ctrl B", run: () => toggleProject(!showProject) },
-    { id: "close-folder", label: "Close Project", run: () => { setProjectFolder(null); setProjectTick((t) => t + 1); } },
+    { id: "save-as", group: "File", label: "Save As…", keys: "Ctrl Shift S", disabled: !docPath, run: saveAs },
+    { id: "close-folder", group: "File", label: "Close Project", disabled: !projectFolder, run: () => { setProjectFolder(null); setProjectTick((t) => t + 1); } },
+
+    { id: "undo", group: "Edit", label: "Undo", keys: "Ctrl Z", disabled: !docPath, run: () => { editor.focus(); editor.undo(); } },
+    { id: "redo", group: "Edit", label: "Redo", keys: "Ctrl Shift Z", disabled: !docPath, run: () => { editor.focus(); editor.redo(); } },
+    { id: "italic", group: "Edit", label: "Italic (wrap in *)", keys: "Ctrl I", disabled: !docPath, run: () => {
+      const view = (editor as any).prosemirrorView;
+      if (view) wrapSelection(view, "*");
+    } },
+
+    { id: "toggle-project", group: "View", label: showProject ? "Hide the Project Pane" : "Show the Project Pane", keys: "Ctrl B", run: () => toggleProject(!showProject) },
+    { id: "toggle-side", group: "View", label: showSide ? "Hide the Side Pane" : "Show the Side Pane", keys: "Ctrl \\", run: () => toggleSide(!showSide) },
+    { id: "focus-project", group: "View", label: "Go to the Project Pane", keys: "Ctrl 8", run: () => pressFocusKey("Digit8") },
+    { id: "focus-editor", group: "View", label: "Go to the Document", keys: "Ctrl 9", run: () => pressFocusKey("Digit9") },
+    { id: "focus-side", group: "View", label: "Go to the Side Pane (again: next tab)", keys: "Ctrl 0", run: () => { if (!showSide) toggleSide(true); pressFocusKey("Digit0"); } },
+    { id: "wrap", group: "View", label: `YAML Line Width: ${lineWidth} (next: ${nextWidth(lineWidth)})`, run: () => {
+      const n = nextWidth(lineWidth);
+      setLineWidth(n);
+      try { localStorage.setItem("ym.lineWidth", String(n)); } catch { /* not kept */ }
+      setStatus(`YAML lines now wrap at ${n}`);
+    } },
+
     ...(deck ? [
-      { id: "frame-next", label: "Send Block to the Next Frame", keys: "Ctrl ]", run: () => moveToFrame("next") },
-      { id: "frame-prev", label: "Send Block to the Previous Frame", keys: "Ctrl [", run: () => moveToFrame("prev") },
-      { id: "frame-pick", label: "Send Block to a Frame…", keys: "Ctrl Shift ]", run: openFrameMenu },
-      { id: "layout", label: "Pick the Slide's Layout…", keys: "Ctrl Shift L", run: () => openPicker() },
-      { id: "new-slide", label: "New Slide", keys: "Ctrl Shift Enter", run: newSlide },
-      { id: "board", label: "Board View of the Slide", keys: "Ctrl Shift B", run: openBoard },
-      { id: "strip", label: "Go to the Slide Strip", keys: "Ctrl 7", run: () => setStripFocus((n) => n + 1) },
-      { id: "present", label: "Present from This Slide", keys: "F5", run: present },
+      { id: "new-slide", group: "Slides", label: "New Slide", keys: "Ctrl Shift Enter", run: newSlide },
+      { id: "layout", group: "Slides", label: "Pick the Slide's Layout…", keys: "Ctrl Shift L", run: () => openPicker() },
+      { id: "frame-next", group: "Slides", label: "Send Block to the Next Frame", keys: "Ctrl ]", run: () => moveToFrame("next") },
+      { id: "frame-prev", group: "Slides", label: "Send Block to the Previous Frame", keys: "Ctrl [", run: () => moveToFrame("prev") },
+      { id: "frame-pick", group: "Slides", label: "Send Block to a Frame…", keys: "Ctrl Shift ]", run: openFrameMenu },
+      { id: "board", group: "Slides", label: "Board View of the Slide", keys: "Ctrl Shift B", run: openBoard },
+      { id: "strip", group: "Slides", label: "Go to the Slide Strip", keys: "Ctrl 7", run: () => setStripFocus((n) => n + 1) },
+      { id: "present", group: "Slides", label: "Present from This Slide", keys: "F5", run: present },
     ] : []),
+
+    { id: "render", group: "Render", label: "Render PDF", keys: "Ctrl Enter", disabled: !docPath, run: () => renderPdf() },
+    { id: "toggle-live", group: "Render", label: "Live: Render After Each Save", checked: live, run: () => toggleLive(!live) },
+    ...(trace ? [{ id: "traceback", group: "Render", label: "Show the Last Error's Traceback", run: () => { toggleSide(true); setPanel("traceback"); } }] : []),
+
+    { id: "commands", group: "Help", label: "Find a Command…", keys: "Ctrl Shift P", palette: false as const, run: () => setQuick(">") },
+    { id: "block-ui", group: "Help", label: `Block Fields Shown As: ${uiName(blockUi)} (next: ${uiName(nextUi(blockUi))})`, run: () => {
+      setBlockUi(nextUi(blockUi));
+      setStatus(`A block's other fields (Ctrl .) now show as: ${uiName(nextUi(blockUi))}`);
+    } },
   ];
   const commandsRef = useRef(commandList);
   commandsRef.current = commandList;
@@ -1533,27 +1588,25 @@ export function App({ host }: { host: Host }) {
               Save… <kbd>Ctrl S</kbd>
             </button>
           )}
-          <span className="status">{status}</span>
         </div>
         <div className="actions">
-          <label className="concept" title="Block UI concepts under review: how a block's less-used fields are reached (Ctrl .)">
-            Block UI
-            <select value={blockUi} onChange={(e) => setBlockUi(e.target.value as BlockUi)}>
-              {BLOCK_UIS.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          </label>
-          <button onClick={() => runCommand("new")} title="New File (Ctrl N): an untitled document; Save As (Ctrl Shift S) gives it a place">New</button>
-          <button onClick={() => runCommand("open")} title="Open File (Ctrl O): any document, in a project or not">Open</button>
-          <button onClick={() => runCommand("open-folder")} title="Open Project (Ctrl K Ctrl O): its documents in a sidebar, and ym build. A folder that isn't a project yet lists its documents.">Project</button>
-          <label className="live" title="Render the PDF each time the document is saved: a moment after you stop typing">
-            <input type="checkbox" checked={live} onChange={(e) => toggleLive(e.target.checked)} /> Live
-          </label>
-          <button className="primary" onClick={renderPdf} disabled={!docPath || rendering}>
+          <button className="primary" onClick={renderPdf} disabled={!docPath || rendering} title="Render the PDF (Ctrl Enter)">
             {rendering ? "Rendering…" : "Render PDF"} <kbd>Ctrl ↵</kbd>
           </button>
+          {docPath && (
+            <button className={showSide ? "pane-toggle side-toggle on" : "pane-toggle side-toggle"} onClick={() => toggleSide(!showSide)}
+              aria-pressed={showSide} aria-label="Side pane" title={showSide ? "Hide the side pane: YAML, PDF, … (Ctrl \\)" : "Show the side pane: YAML, PDF, … (Ctrl \\)"}>
+              <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden>
+                <rect x="1" y="1.5" width="16" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <rect x="11.3" y="2.2" width="5" height="11.6" rx="1" fill={showSide ? "currentColor" : "none"} />
+                <line x1="11" y1="2" x2="11" y2="14" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
+            </button>
+          )}
+          <AppMenu commands={commandList} onRun={runCommand} />
         </div>
       </header>
-      <main className={`${showProject ? "split with-project" : "split"}${configText !== null ? " config-mode" : ""}`}>
+      <main className={`${showProject ? "split with-project" : "split"}${configText !== null ? " config-mode" : ""}${showSide && docPath ? "" : " no-side"}`}>
         {showProject && (
           <ProjectPanel host={host} docPath={docPath} folder={projectFolder} onOpen={(p) => load(p)}
             refreshKey={projectTick} focusRequest={focusPane} onClose={() => toggleProject(false)}
@@ -1574,7 +1627,11 @@ export function App({ host }: { host: Host }) {
               };
             })} />
         )}
-        <section className="page" ref={wrap}>
+        <section className={deck ? "page deck" : "page"} ref={wrap}>
+          {deck && configText === null && (
+            <SlideBar layout={here ? here.slide.layout : null} frame={here?.frame ?? null} onRun={runCommand}
+              frames={here ? contentFrames(layouts[here.slide.layout] ?? BUILTIN_LAYOUTS.default).length : 0} />
+          )}
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
           {configText !== null && (
@@ -1607,19 +1664,6 @@ export function App({ host }: { host: Host }) {
                 {p === "traceback" && panel !== "traceback" && trace && traceUnseen && <span className="tab-badge" aria-label="new error">!</span>}
               </button>
             ))}
-            {panel === "yaml" && (
-              <label className="wrapat" title="The column YAML lines wrap at. Long prose is folded with > to fit.">
-                Wrap at
-                <input type="number" min={20} max={400} step={4} value={lineWidth}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (n >= 20 && n <= 400) {
-                      setLineWidth(n);
-                      try { localStorage.setItem("ym.lineWidth", String(n)); } catch { /* not kept */ }
-                    }
-                  }} />
-              </label>
-            )}
           </nav>
           {panel === "yaml" && (
             <div className="yaml-wrap">
@@ -1663,6 +1707,23 @@ export function App({ host }: { host: Host }) {
           )}
         </aside>
       </main>
+      <footer className="statusbar">
+        <span className="status" role="status">{status}</span>
+        {deck && here && (
+          <span className="sb-where" title="The slide and frame the cursor is in">
+            Slide {here.slide.index + 1} of {slides.length}{here.frame ? ` · ${here.frame}` : ""}
+          </span>
+        )}
+        {trace && (
+          <button className="sb-error" onClick={() => runCommand("traceback")} title="The last render stopped at an error: its traceback">
+            ⚠ Error <span>Traceback</span>
+          </button>
+        )}
+        <button className={live ? "sb-live on" : "sb-live"} aria-pressed={live} onClick={() => toggleLive(!live)}
+          title={live ? "Live: the PDF renders a moment after each save. Click to render only on Ctrl Enter." : "Live is off: the PDF renders on Ctrl Enter. Click to render after each save."}>
+          <span className="sb-dot" aria-hidden /> Live
+        </button>
+      </footer>
       {picker && slides[picker.slide] && (
         <LayoutPicker layouts={layouts} current={slides[picker.slide].layout}
           used={[...new Set(slides.map((s) => s.layout))]}
@@ -1689,7 +1750,7 @@ export function App({ host }: { host: Host }) {
       )}
       {quick !== null && (
         <QuickOpen initial={quick} files={quickFiles} onClose={() => { setQuick(null); backToEditor(editor); }}
-          commands={commandList.map((c) => ({ label: c.label, detail: c.keys, run: () => runCommand(c.id) }))} />
+          commands={commandList.filter((c) => c.palette !== false && !c.disabled).map((c) => ({ label: c.label, detail: c.keys, run: () => runCommand(c.id) }))} />
       )}
     </div>
   );

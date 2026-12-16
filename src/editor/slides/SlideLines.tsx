@@ -44,7 +44,8 @@ export function SlideLine({ blockKey, blockId, value, onChange }: { blockKey: st
   return (
     <div className={`ym-card ym-slide-line${frames ? "" : " ym-failed"}`} contentEditable={false} data-ym-key={blockKey}>
       <span className="fl-label">Layout</span>
-      {frames && <span className="sl-map" dangerouslySetInnerHTML={{ __html: layoutSvg(frames, null, 52, 30) }} />}
+      {frames && <span className="sl-map" title={deck?.current?.line === blockId && deck.current.frame ? `The cursor is in ${deck.current.frame}` : undefined}
+        dangerouslySetInnerHTML={{ __html: layoutSvg(frames, deck?.current?.line === blockId ? deck.current.frame : null, 52, 30) }} />}
       <select {...stop} aria-label="Layout" value={layout}
         onChange={(e) => window.dispatchEvent(new CustomEvent("ym:set-layout", { detail: { blockId, layout: e.target.value } }))}>
         {!frames && <option value={layout}>{layout} (no such layout)</option>}
@@ -57,6 +58,21 @@ export function SlideLine({ blockKey, blockId, value, onChange }: { blockKey: st
           <input {...stop} value={String(template)} onChange={(e) => onChange({ ...settings, template: e.target.value })} />
         </label>
       )}
+    </div>
+  );
+}
+
+/**
+ * `_textstyle: name`, a one-word switch, as one line (not a YAML card): what follows
+ * in this section takes the named text style from `_style.styles`.
+ */
+export function TextStyleLine({ blockKey, value, onChange }: { blockKey: string; value: string; onChange: (v: unknown) => void }) {
+  return (
+    <div className="ym-card ym-style-line" contentEditable={false} data-ym-key={blockKey}
+      title="What follows in this section takes this text style (named under _style: styles:). default goes back to the body style.">
+      <span className="fl-label">Text style</span>
+      <input {...stop} aria-label="Text style" value={value} size={Math.max(6, value.length + 1)} spellCheck={false}
+        onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }

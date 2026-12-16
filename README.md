@@ -49,11 +49,13 @@ The builds aren't signed yet, so each system asks once before the first launch:
 
 Start with **Help → Open example document**. It puts a sample report (variables, a data table, a hand calculation) in `Documents/YmStudio example/` and opens it.
 
+Every command is in the **menu** (☰, top right), with its shortcut beside it, and in the command palette (Ctrl Shift P).
+
 | To | Do |
 |---|---|
-| Start a document | **New** (Ctrl N): an untitled document that autosaves and renders like any other. **Save…** beside its name (Ctrl S, or Ctrl Shift S for Save As on any document) gives it a place; the images it uses go along into `_graphics/` there. An untitled document left empty is dropped. |
-| Open a document | **Open** (Ctrl O): any `.yml`, in a project or not. The last document reopens on launch. |
-| Open a project | **Project** (Ctrl K Ctrl O, or Ctrl Shift O): its documents in the pane on the left. A folder that isn't a ymprint project yet lists its documents, with **Make it a project** (P). **File → New Project…** chooses or makes a folder and starts a project in it, as `ymproj init`. The project reopens on launch; **File → Close Project** closes it. |
+| Start a document | **New File** (Ctrl N): an untitled document that autosaves and renders like any other. **Save…** beside its name (Ctrl S, or Ctrl Shift S for Save As on any document) gives it a place; the images it uses go along into `_graphics/` there. An untitled document left empty is dropped. |
+| Open a document | **Open File…** (Ctrl O): any `.yml`, in a project or not. The last document reopens on launch. |
+| Open a project | **Open Project…** (Ctrl K Ctrl O, or Ctrl Shift O): its documents in the pane on the left. A folder that isn't a ymprint project yet lists its documents, with **Make it a project** (P). **File → New Project…** chooses or makes a folder and starts a project in it, as `ymproj init`. The project reopens on launch; **File → Close Project** closes it. |
 | Find a document | Ctrl P: type part of its name; recent documents and the project's are listed. Ctrl Shift P (or `>` in the same box) lists every command with its keys. With no document open, the start page lists the same ways to begin; ↑ ↓ and Enter work there and in the project pane. |
 | Add a block | Type `/` and start typing its name: `/table`, `/img`, `/hc`… |
 | Add a heading or list | `/heading 2`, or type `## `, `- ` or `1. ` at the start of a line |
@@ -61,17 +63,17 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Complete Python | In a `_py` or `_hc` block, names are offered as you type (Ctrl Space opens the list; Tab or Enter takes one): what the document's earlier Python blocks define, its `_vars` and data, and the attributes of the modules it imports. With [Jedi](https://jedi.readthedocs.io) installed in ymprint's Python (`uv tool install ymprint --with jedi`), completions are Jedi's: the attributes of anything, and signatures. |
 | Format text | Type the Markdown: `**bold**`, `*italic*`, `` `code` ``, `[label](url)`. The markers stay visible, dimmed, and the text between them is styled. Ctrl I wraps the selection in `*`. Formatted text pasted from Word or a web page arrives as Markdown. |
 | Indent a bullet | Tab and Shift Tab move only the current line; the lines around it keep their level. A block such as `/hc` added under a bullet goes after the list item. |
-| Set a block's other fields | Ctrl . (the toolbar's **Block UI** menu picks how they're shown) |
+| Set a block's other fields | **Details and layout** under the block, or Ctrl . (**Block Fields Shown As** in the menu picks how they're shown) |
 | Fill in a beam | In `/beam`'s YAML, keys and values from the schema are offered as you type; Enter or Tab takes one, Ctrl Space opens the list |
 | Insert a variable | Type `{{` in text, or `$` in a block's field |
 | See a value | Rest the pointer on a `{{ }}`, or open the **Variables** tab |
 | Paste a picture | Copy it anywhere, then Ctrl V. It's saved in `_graphics/` next to the document. Dropping image files works too. |
 | Paste a table | Copy cells in Excel or Google Sheets, then Ctrl V in the document or into a table's grid |
-| Edit the YAML | **YAML** tab: type, and the blocks follow when the YAML is valid |
+| Edit the YAML | **YAML** tab: type, and the blocks follow when the YAML is valid. **YAML Line Width** in the menu sets where long lines wrap. |
 | Save | Automatic: a moment after you stop typing, and before switching documents or closing. Ctrl S saves at once. Comments in the file are kept, and parts you didn't change keep their layout. |
 | Render the PDF | Ctrl Enter, or **Render PDF**. It saves, renders, and shows the PDF in the **PDF** tab. With ymprint 0.21 or later, YmStudio keeps `ym daemon` running, so after the first render each one takes a fraction of a second; with an older ymprint it runs `ym convert` each time. |
-| Live preview | **Live** (on by default): each autosave also renders, so the PDF follows your typing a moment after you stop. A block that fails to render is outlined in red with ymprint's message on it; the PDF keeps the last good pages. |
-| Read a traceback | **Traceback** tab: the current error, if the latest render stopped at one, with ymprint's full account; a mark on the tab says it's new. A render that gets through clears it. **Go to the block** jumps to it. |
+| Live preview | **Live** in the status bar at the bottom (on by default): each autosave also renders, so the PDF follows your typing a moment after you stop. A block that fails to render is outlined in red with ymprint's message on it; the PDF keeps the last good pages. |
+| Read a traceback | **⚠ Error · Traceback** in the status bar, or the **Traceback** tab, which is there while the latest render has stopped at an error: ymprint's full account; a mark on the tab says it's new. A render that gets through clears it. **Go to the block** jumps to it. |
 | Insert a partial or an export | `/include` adds an `_include` block (see below); `/export` adds `_export` to the front matter, or goes to it, with the cursor ready for a name. |
 | Configure a document | **Front matter** tab: `_doc`, `_style`, `_tablestyle`, `_vars`, `_data`, `_export` as YAML. Keys and values are offered as you type (Ctrl Space lists them), from the installed ymprint's own settings; a setting ymprint would ignore (a typo such as `landscpe`) is underlined, with the nearest real one. |
 | Configure a project | **Config** in the project pane opens the project's `*.ymprint.yml` the same way, with its `_data`, `_build`, `_add` and `_render` as well as the house style. |
@@ -79,6 +81,8 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Rename or delete a document | In the project pane, right click it (or the Menu key), or press F2 to rename and Delete to delete. A rename keeps the extension. In a project, ymprint does both as `ymproj rename` and `ymproj remove` do, so the project config follows: `_build`, `_data`, `from:` lists and `_render`; this needs ymprint 0.24. A deleted file goes to the system trash. |
 | Include a partial | An `_include` block is a form: pick the partial, read what it is, and fill in its parameters, with their defaults and notes (the comments on its `_vars`). It lists what the partial needs from the document, and whether the document has it yet, and what a namespace gives (`b1.M_f`). The partial is read, not run, by ymprint itself with ymprint 0.23 or later (as `ym partial` does), or by YmStudio's own reader with older versions. |
 | Move between panes | Ctrl 8: the project pane. Ctrl 0: the YAML/PDF/Variables/Front matter pane; again to cycle its tabs. Ctrl 9: back to the editor, where the cursor was. |
+| Make room for the page | Ctrl \\, or the button beside **Render PDF**, hides or shows the side pane; Ctrl B the project pane. With no document open there is no side pane. |
+| Work on a deck | The bar above a deck's page: **+ Slide** (Ctrl Shift Enter), **Layout** (Ctrl Shift L), **‹ Frame ›** to send the cursor's block to another frame (Ctrl [ and Ctrl ], or Ctrl Shift ] by name), **Board** (Ctrl Shift B) and **▶ Present** (F5). The status bar says which slide and frame the cursor is in. In the slide strip, the buttons on a slide under the mouse move (↑ ↓), duplicate (⧉) and delete (✕) it. |
 | Add a variable | In **Variables**, **Add variable**, or Enter after a value, starts a new row with the cursor in its name. |
 
 Ctrl is Cmd on macOS.
