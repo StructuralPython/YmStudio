@@ -1054,6 +1054,25 @@ export function App({ host }: { host: Host }) {
   const nestedFrames = !!shownRender?.nestedFrames;
   const slides = useMemo(() => (deck ? readSlides(flatBlocks(editor.document), layouts, nestedFrames) : []),
     [deck, layouts, nestedFrames, docTick, editor]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Each slide's page in the last render: by its title, as slides move, are added or
+  // deleted between renders (by position only when the titles agree).
+  const pageOf = useMemo(() => {
+    const pages = slideMap?.pages ?? [];
+    const norm = (t: string) => plainTitle(t).replace(/\s+/g, " ").toLowerCase();
+    const used = new Set<number>();
+    const out = slides.map((s, i) => {
+      const want = norm(s.title);
+      if (pages[i] && norm(pages[i].title) === want && !used.has(i)) { used.add(i); return pages[i]; }
+      return undefined;
+    });
+    return slides.map((s, i) => {
+      if (out[i]) return out[i];
+      const k = pages.findIndex((p, n) => !used.has(n) && norm(p.title) === norm(s.title));
+      if (k < 0) return undefined;
+      used.add(k);
+      return pages[k];
+    });
+  }, [slides, slideMap]);
   const here = useMemo(() => slideAt(slides, topCursor), [slides, topCursor]);
   const [picker, setPicker] = useState<{ slide: number } | null>(null);
   const [pickPreview, setPickPreview] = useState<string | null>(null);
@@ -1231,7 +1250,7 @@ export function App({ host }: { host: Host }) {
   const present = () => {
     const pages = shownRender?.pageUrls ?? [];
     if (!pages.length) return setStatus("Render the deck first (Ctrl Enter): presenting shows its pages.");
-    const page = here ? slideMap?.pages[here.slide.index]?.page : undefined;
+    const page = here ? pageOf[here.slide.index]?.page : undefined;
     setPresenting(page ? page - 1 : 0);
   };
   const openBoard = () => {
@@ -1322,7 +1341,7 @@ export function App({ host }: { host: Host }) {
     const s = slides[index];
     if (!s) return null;
     const lay = layouts[s.layout] ?? BUILTIN_LAYOUTS.default;
-    const page = slideMap?.pages[index];
+    const page = pageOf[index];
     const fromRender = page && page.layout === s.layout ? page : null;
     const size = fromRender?.size ?? pageSizeOf(doc?.front ?? "");
     return {
@@ -1546,7 +1565,7 @@ export function App({ host }: { host: Host }) {
         {deck && (
           <SlideStrip current={here?.slide.index ?? null} focusRequest={stripFocus} actions={stripActions}
             slides={slides.map((s, i) => {
-              const p = slideMap?.pages[i];
+              const p = pageOf[i];
               return {
                 // The title as the PDF shows it (markup and variables done), when rendered.
                 title: p?.title ?? plainTitle(s.title),
@@ -1610,7 +1629,8 @@ export function App({ host }: { host: Host }) {
             </div>
           )}
           {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} onTraceback={() => setPanel("traceback")}
-            cursor={deck && here ? { slide: here.slide.index, frame: here.frame } : null} onGoTo={goToFrame} />}
+            cursor={deck && here && pageOf[here.slide.index] ? { slide: slideMap!.pages.indexOf(pageOf[here.slide.index]!), frame: here.frame } : null}
+            onGoTo={(rendered, frame) => { const i = pageOf.indexOf(slideMap?.pages[rendered]); if (i >= 0) goToFrame(i, frame); }} />}
           {panel === "traceback" && (
             <TracebackPanel entry={trace} onGoTo={(id) => focusMain(id)} />
           )}

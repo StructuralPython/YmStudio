@@ -620,6 +620,10 @@ function regroup(fresh: unknown, old: unknown) {
     for (const p of fresh.items) {
       if (!olds.has(keyText(p.key))) continue;
       const was = olds.get(keyText(p.key));
+      // `{layout: hero}` or `[1, 2]` in the file: a changed value is written the same way.
+      if ((isMap(was) && isMap(p.value)) || (isSeq(was) && isSeq(p.value))) {
+        if ((was as YAMLMap).flow) (p.value as YAMLMap).flow = true;
+      }
       // `Heading: text`, one paragraph-string as the whole value, as the file has it.
       const only = isSeq(p.value) && p.value.items.length === 1 ? p.value.items[0] : null;
       if (isScalar(only) && PROSE.has(only) && isScalar(was) && typeof was.value === "string"
@@ -857,7 +861,7 @@ export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number; 
   if (opts.original) keepFormatting(body, opts.original);
   if (doc.front.trim()) keepFrontFormatting(body, doc.front);
   const empty = isMap(body.contents) && !body.contents.items.length;
-  let text = empty ? "" : body.toString({ lineWidth, minContentWidth: 20 });
+  let text = empty ? "" : body.toString({ lineWidth, minContentWidth: 20, flowCollectionPadding: false });
   if (opts.original) text = keepSections(text, opts.original);
   return (doc.preamble ? doc.preamble + "\n" : "") + text;
 }
