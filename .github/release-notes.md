@@ -1,4 +1,4 @@
-An early preview of YmStudio for trying out. Expect rough edges, and please report what you find in [Issues](https://github.com/connorferster/YmStudio/issues).
+An early preview of YmStudio for trying out. Expect rough edges, and please report what you find in [Issues](https://github.com/StructuralPython/YmStudio/issues).
 
 **Before you start:** YmStudio renders with [ymprint](https://github.com/StructuralPython/ymprint), installed separately:
 
@@ -17,4 +17,4 @@ Already have it? `uv tool upgrade ymprint` to 0.28.0 or later (0.24 at least) fo
 | macOS, Intel | `YmStudio-…-mac-x64.dmg` |
 | Linux | `YmStudio-…-linux-x86_64.AppImage`, or the `.deb` for Debian and Ubuntu |
 
-These builds aren't signed yet, so your system will warn on first launch. The [README](https://github.com/connorferster/YmStudio#install) has the one-time steps for each system.
+These builds aren't signed yet, so your system will warn on first launch. The [README](https://github.com/StructuralPython/YmStudio#install) has the one-time steps for each system.

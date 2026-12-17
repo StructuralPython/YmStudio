@@ -386,7 +386,7 @@ app.whenReady().then(() => {
           { label: "Open example document", click: openExample },
           { label: "Open log folder", click: () => shell.openPath(logsDir()) },
           { type: "separator" },
-          { label: "YmStudio on GitHub", click: () => shell.openExternal("https://github.com/connorferster/YmStudio") },
+          { label: "YmStudio on GitHub", click: () => shell.openExternal("https://github.com/StructuralPython/YmStudio") },
           { label: "ymprint documentation", click: () => shell.openExternal("https://github.com/StructuralPython/ymprint") },
         ],
       },

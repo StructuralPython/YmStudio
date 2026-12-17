@@ -2,7 +2,7 @@
 
 A desktop block editor for [ymprint](https://github.com/StructuralPython/ymprint) documents. You write in a word-processor-style editor, and the file it saves is the same ymprint YAML you'd write by hand. Press **Ctrl Enter** and the PDF appears beside the editor.
 
-> **Early preview.** YmStudio is an exploration. It's ready to try, not yet to rely on. Please keep your documents in version control, and [report anything odd](https://github.com/connorferster/YmStudio/issues).
+> **Early preview.** YmStudio is an exploration. It's ready to try, not yet to rely on. Please keep your documents in version control, and [report anything odd](https://github.com/StructuralPython/YmStudio/issues).
 
 <img src="build/icon.png" width="96" align="right" alt="">
 
@@ -32,7 +32,7 @@ This installs `ym`, the `_hc` block (handcalcs) and forallpeople, which the exam
 
 ### 2. Install YmStudio
 
-Download the installer for your system from the [latest release](https://github.com/connorferster/YmStudio/releases/latest).
+Download the installer for your system from the [latest release](https://github.com/StructuralPython/YmStudio/releases/latest).
 
 The builds aren't signed yet, so each system asks once before the first launch:
 
