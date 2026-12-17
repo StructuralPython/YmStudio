@@ -23,6 +23,15 @@ export interface RenderResult {
   slides?: SlideMap;
   /** `_frame` works anywhere in a slide's content, not only under its heading (ymprint 0.28+). */
   nestedFrames?: boolean;
+  /** The page and the box content may fill (ymprint 0.29+; also on a failed render): for the drawing editor. */
+  page?: PageBox;
+}
+
+/** The page, the first template's margins and the content box a block may fill, in points (from ymprint). */
+export interface PageBox {
+  size: [number, number];
+  margins: { top: number; right: number; bottom: number; left: number };
+  content: { width: number; height: number };
 }
 
 export interface Host {
@@ -61,6 +70,10 @@ export interface Host {
   saveImage(docPath: string, data: Blob, name?: string): Promise<{ source: string }>;
   /** A URL the editor can show for an image `source` of the document. */
   assetUrl(docPath: string, source: string): string;
+  /** A drawing's SVG text (null: no file yet), for `source` relative to the document. */
+  readDrawing(docPath: string, source: string): Promise<string | null>;
+  /** Writes a drawing over `source`, or as a new file in _drawings/; returns its source. */
+  saveDrawing(docPath: string, svg: string, source?: string): Promise<{ source: string }>;
   /** Renders the saved document, or with 'text' the unsaved text (to a preview copy). */
   renderPdf(docPath: string, opts?: { text?: string }): Promise<RenderResult>;
   /** Asks for a folder: one to open, or ("new-project") one to start a project in, which may be made in the dialog. */

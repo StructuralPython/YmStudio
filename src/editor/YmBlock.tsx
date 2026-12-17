@@ -104,7 +104,7 @@ function SpecBody({ blockId, spec, value, onChange, available }: { blockId: stri
       const obj = asObject(spec, value);
       return (
         <>
-          {spec.code === "_img" && <ImagePreview source={String(obj.source ?? obj.src ?? "")} ratio={Number(obj.width_ratio ?? 1)} />}
+          {spec.code === "_img" && <ImagePreview blockId={blockId} source={String(obj.source ?? obj.src ?? "")} ratio={Number(obj.width_ratio ?? 1)} />}
           <ObjectBody blockId={blockId} spec={spec} value={value} onChange={onChange} available={available} />
         </>
       );
@@ -246,8 +246,8 @@ function YamlField({ value, onChange }: { value: unknown; onChange: (v: unknown)
   );
 }
 
-function ImagePreview({ source, ratio }: { source: string; ratio: number }) {
-  const { host, docPath, assetsVersion } = useEnv();
+function ImagePreview({ blockId, source, ratio }: { blockId: string; source: string; ratio: number }) {
+  const { host, docPath, assetsVersion, editDrawing } = useEnv();
   const [failed, setFailed] = useState("");
   if (!source || !host || !docPath) return null;
   const url = host.assetUrl(docPath, source) + `&v=${assetsVersion}`;
@@ -257,6 +257,11 @@ function ImagePreview({ source, ratio }: { source: string; ratio: number }) {
         <p className="ym-error">Can't load {source}</p>
       ) : (
         <img src={url} alt={source} style={{ width: `${Math.min(1, Math.max(0.1, ratio || 1)) * 100}%` }} onError={() => setFailed(url)} />
+      )}
+      {/\.svg$/i.test(source) && editDrawing && (
+        <button className="ym-edit-drawing" onClick={() => editDrawing(blockId, source)} title="Open it in the drawing editor">
+          Edit drawing
+        </button>
       )}
     </div>
   );

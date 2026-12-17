@@ -46,6 +46,7 @@ import { Board, isEmptyBlock, type BoardFrame } from "./slides/Board";
 import { SlideBar } from "./slides/SlideBar";
 import { htmlToMarkdown, markdownMarks, wrapSelection } from "./markdownMarks";
 import { AppMenu, type MenuCommand } from "./AppMenu";
+import { DrawingEditor, type DrawingTarget } from "./DrawingEditor";
 
 
 // --- editor blocks <-> the document model ------------------------------------------
@@ -119,6 +120,8 @@ interface SlashActions {
   /** In a deck: the frames of the cursor's slide's layout, and the cursor's frame (null outside a deck). */
   deckFrames(): { frames: string[]; current: string | null } | null;
   newSlide(): void;
+  /** Opens the drawing editor on a new drawing, which goes after the cursor's block when saved. */
+  newDrawing(): void;
 }
 
 function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActions): DefaultReactSuggestionItem[] {
@@ -160,6 +163,9 @@ function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActio
         const block = insertOrUpdateBlockForSlashMenu(editor, { type: "ym", props: { key: "_include", value: JSON.stringify("") } });
         focusMainSoon(block.id);
       } },
+    { title: "Drawing", subtext: "Draw to scale, with snaps and dimensions; shown as an _img", badge: "_drawings",
+      aliases: ["drawing", "draw", "sketch", "dimension", "cad"], group: `${app} blocks`,
+      onItemClick: () => actions.newDrawing() },
     { title: "Export", subtext: "Values this document hands to later stages (front matter)", badge: "_export",
       aliases: ["_export", "export", "publish"], group: `${app} blocks`,
       onItemClick: () => actions.addExport() },
@@ -325,6 +331,11 @@ export function App({ host }: { host: Host }) {
   untitledRef.current = untitled;
   // Quick Open (Ctrl P): its starting text ("" or ">" for commands), null when closed.
   const [quick, setQuick] = useState<string | null>(null);
+  const [drawing, setDrawing] = useState<DrawingTarget | null>(null);
+  useEffect(() => {
+    setEnv({ editDrawing: (blockId, source) => setDrawing({ blockId, source }) });
+    return () => setEnv({ editDrawing: null });
+  }, []);
   const [quickFiles, setQuickFiles] = useState<QuickItem[]>([]);
   const [recentDocs, setRecentDocs] = useState<string[]>([]);
   // The side pane (YAML, PDF, ...): hidden with Ctrl \ for a page as wide as the window.
@@ -1566,6 +1577,10 @@ export function App({ host }: { host: Host }) {
     addExport: () => addExportRef.current(),
     deckFrames: () => slashRef.current.deckFrames(),
     newSlide: () => slashRef.current.newSlide(),
+    newDrawing: () => {
+      const at = editor.getTextCursorPosition().block;
+      setDrawing({ source: null, blockId: at.id });
+    },
   }), q)), [editor, info]);
   const name = (docPath ? baseName(docPath).replace(untitled ? /\.ya?ml$/i : /$^/, "") : "No document");
 
@@ -1747,6 +1762,22 @@ export function App({ host }: { host: Host }) {
       {frameMenu && (
         <QuickOpen initial="" files={frameMenu} commands={[]} placeholder="Send to which frame? Type to filter, Enter sends"
           onClose={() => { setFrameMenu(null); backToEditor(editor); }} />
+      )}
+      {drawing && host && docPath && (
+        <DrawingEditor host={host} docPath={docPath} target={drawing} page={render?.page ?? lastGood?.page ?? null}
+          onSaved={(source, first) => {
+            if (first) {
+              // The new drawing goes in after the block the slash command was typed in (an empty paragraph is replaced).
+              const at = drawing.blockId ? editor.getBlock(drawing.blockId) : undefined;
+              const block = { type: "ym" as const, props: { key: "_img", value: JSON.stringify({ source }) } };
+              let id: string;
+              if (at && at.type === "paragraph" && !(at.content as any[])?.length) id = editor.updateBlock(at, block as any).id;
+              else id = editor.insertBlocks([block as any], at ?? editor.document[editor.document.length - 1], "after")[0].id;
+              setDrawing({ source, blockId: id });
+            }
+            setEnv({ assetsVersion: getEnv().assetsVersion + 1 });
+          }}
+          onClose={() => { setDrawing(null); backToEditor(editor); }} />
       )}
       {quick !== null && (
         <QuickOpen initial={quick} files={quickFiles} onClose={() => { setQuick(null); backToEditor(editor); }}

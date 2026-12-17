@@ -23,6 +23,8 @@ import { LineWorker, PAGES_SCRIPT, pythonChangedSince } from "./workers";
 const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
 
 export const GRAPHICS_DIR = "_graphics";
+/** Drawings made in the drawing editor (ymdraw): SVG with the scene inside, so they open again. */
+export const DRAWINGS_DIR = "_drawings";
 
 export async function openDocument(path: string) {
   return { path: resolve(path), text: await readFile(path, "utf8"), untitled: isUntitled(path) };
@@ -292,6 +294,13 @@ export async function loadSchema(docPath: string): Promise<{ schema: unknown; fr
   return { schema: JSON.parse(stdout), from: `${ymCommand().join(" ")} schema` };
 }
 
+/** The page, the first template's margins and the content box, in points (ymprint's render reports it). */
+export interface PageBox {
+  size: [number, number];
+  margins: { top: number; right: number; bottom: number; left: number };
+  content: { width: number; height: number };
+}
+
 /**
  * A slide deck's render, as ymprint 0.27+ reports it: the layouts the deck can use,
  * and where each slide and its frames landed (points from the page's top-left).
@@ -370,14 +379,52 @@ export async function saveImage(docPath: string, bytes: Uint8Array, mime: string
   const stem = name
     ? basename(name, extname(name)).replace(/[^\w.-]+/g, "-")
     : basename(docPath, extname(docPath));
-  const taken = new Set(await readdir(dir));
-  let file = "";
-  for (let n = name ? 0 : 1; ; n++) {
-    file = n === 0 ? `${stem}${ext}` : `${stem}-${String(n).padStart(2, "0")}${ext}`;
-    if (!taken.has(file)) break;
-  }
+  const file = await freeName(dir, stem, ext, !!name);
   await writeFile(join(dir, file), bytes);
   return { source: `${GRAPHICS_DIR}/${file}`, bytes: bytes.length };
+}
+
+/** A file name in 'dir' not yet taken: stem.ext (when 'plain'), then stem-01.ext, stem-02.ext, … */
+async function freeName(dir: string, stem: string, ext: string, plain: boolean): Promise<string> {
+  const taken = new Set(await readdir(dir));
+  for (let n = plain ? 0 : 1; ; n++) {
+    const file = n === 0 ? `${stem}${ext}` : `${stem}-${String(n).padStart(2, "0")}${ext}`;
+    if (!taken.has(file)) return file;
+  }
+}
+
+function drawingFile(docPath: string, source: string): string {
+  const path = assetPath(docPath, source);
+  if (extname(path).toLowerCase() !== ".svg") throw new Error(`A drawing is an SVG file: ${source} is not.`);
+  return path;
+}
+
+/** A drawing's SVG text, for `source` relative to the document or absolute; null when there's no file yet. */
+export async function readDrawing(docPath: string, source: string): Promise<string | null> {
+  try {
+    return await readFile(drawingFile(docPath, source), "utf8");
+  } catch (e: any) {
+    if (e?.code === "ENOENT") return null;
+    throw e;
+  }
+}
+
+/**
+ * Writes a drawing: over `source` when given, otherwise as a new file in
+ * _drawings/ named after the document (report-01.svg, …). Returns its source.
+ */
+export async function saveDrawing(docPath: string, svg: string, source?: string): Promise<{ source: string }> {
+  if (source) {
+    const path = drawingFile(docPath, source);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, svg, "utf8");
+    return { source };
+  }
+  const dir = join(dirname(resolve(docPath)), DRAWINGS_DIR);
+  await mkdir(dir, { recursive: true });
+  const file = await freeName(dir, basename(docPath, extname(docPath)).replace(/[^\w.-]+/g, "-"), ".svg", false);
+  await writeFile(join(dir, file), svg, "utf8");
+  return { source: `${DRAWINGS_DIR}/${file}` };
 }
 
 const MAX_DOWNLOAD = 25 * 1024 * 1024;
@@ -547,8 +594,8 @@ export interface RenderErrorAt {
 }
 
 type Rendered =
-  | { ok: true; pdf: string; log: string; via: "daemon" | "convert"; slides?: SlideMap }
-  | { ok: false; log: string; error?: RenderErrorAt; unsupported?: boolean };
+  | { ok: true; pdf: string; log: string; via: "daemon" | "convert"; slides?: SlideMap; page?: PageBox }
+  | { ok: false; log: string; error?: RenderErrorAt; unsupported?: boolean; page?: PageBox };
 
 async function renderWithDaemon(docPath: string, dest: string, text?: string): Promise<Rendered | null> {
   const worker = await ymDaemon(dirname(resolve(docPath)));
@@ -567,11 +614,11 @@ async function renderWithDaemon(docPath: string, dest: string, text?: string): P
   if (m.event === "error") return { ok: false, log: String(m.message) };
   if (!m.ok) {
     const { text: _t, message: _m, ...at } = m.error ?? {};
-    return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed"), error: at };
+    return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed"), error: at, ...(m.page ? { page: m.page as PageBox } : {}) };
   }
   const warnings: string[] = m.warnings ?? [];
   const locked = m.locked ? [`${basename(dest)} is open in another program; showing a copy: ${m.pdf}`] : [];
-  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon", ...(m.slides ? { slides: m.slides as SlideMap } : {}) };
+  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon", ...(m.slides ? { slides: m.slides as SlideMap } : {}), ...(m.page ? { page: m.page as PageBox } : {}) };
 }
 
 async function renderWithConvert(docPath: string, dest: string): Promise<Rendered> {
@@ -648,7 +695,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
     r = (await renderWithDaemon(docPath, dest)) ?? (await renderWithConvert(docPath, dest));
   }
   const rendered = Date.now() - started;
-  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered, error: r.error, unsupported: r.unsupported };
+  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered, error: r.error, unsupported: r.unsupported, page: r.page };
   const pages = pagesDir ? await pageImages(r.pdf, pagesDir) : [];
   const ms = Date.now() - started;
   toolOutput(`render ${basename(docPath)}`, `rendered in ${rendered} ms by ${r.via}, ${ms} ms with page images`);
@@ -656,7 +703,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
   const canRenderText = r.via === "daemon" && !!daemon?.features.has("text");
   // Whether `_frame` works anywhere in a slide (ymprint 0.28+): the editor then has no frame rules of its own.
   const nestedFrames = r.via === "daemon" && !!daemon?.features.has("nested_frame");
-  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, nestedFrames, size: (await stat(r.pdf)).size, slides: r.slides };
+  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, nestedFrames, size: (await stat(r.pdf)).size, slides: r.slides, page: r.page };
 }
 
 // ---- Projects (through the daemon, ymprint 0.22+) ----------------------------

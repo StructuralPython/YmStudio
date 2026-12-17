@@ -255,6 +255,8 @@ handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
   fsHost.saveImage(doc, bytes, mime, name),
 );
 handle("image-url", (doc: string, url: string) => fsHost.saveImageFromUrl(doc, url));
+handle("drawing", (doc: string, source: string) => fsHost.readDrawing(doc, source));
+handle("save-drawing", (doc: string, svg: string, source?: string) => fsHost.saveDrawing(doc, svg, source));
 handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
 handle("partial", (doc: string, ref: string) => fsHost.partialInfo(doc, ref));
 const settingsState = async () => {
@@ -280,7 +282,7 @@ handle("render", async (doc: string, text?: string) => {
   if (!r.ok) return r;
   // The PDF's file is rewritten in place: a query keeps the viewer from showing a cached copy.
   const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}&v=${Date.now()}`;
-  return { ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, nestedFrames: r.nestedFrames, slides: r.slides, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
+  return { ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, nestedFrames: r.nestedFrames, slides: r.slides, page: r.page, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
 });
 handle("pick-folder", async (purpose?: string) => {
   const r = purpose === "new-project"
