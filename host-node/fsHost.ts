@@ -294,6 +294,13 @@ export async function loadSchema(docPath: string): Promise<{ schema: unknown; fr
   return { schema: JSON.parse(stdout), from: `${ymCommand().join(" ")} schema` };
 }
 
+/** The page, the first template's margins and the content box, in points (ymprint's render reports it). */
+export interface PageBox {
+  size: [number, number];
+  margins: { top: number; right: number; bottom: number; left: number };
+  content: { width: number; height: number };
+}
+
 /**
  * A slide deck's render, as ymprint 0.27+ reports it: the layouts the deck can use,
  * and where each slide and its frames landed (points from the page's top-left).
@@ -587,8 +594,8 @@ export interface RenderErrorAt {
 }
 
 type Rendered =
-  | { ok: true; pdf: string; log: string; via: "daemon" | "convert"; slides?: SlideMap }
-  | { ok: false; log: string; error?: RenderErrorAt; unsupported?: boolean };
+  | { ok: true; pdf: string; log: string; via: "daemon" | "convert"; slides?: SlideMap; page?: PageBox }
+  | { ok: false; log: string; error?: RenderErrorAt; unsupported?: boolean; page?: PageBox };
 
 async function renderWithDaemon(docPath: string, dest: string, text?: string): Promise<Rendered | null> {
   const worker = await ymDaemon(dirname(resolve(docPath)));
@@ -607,11 +614,11 @@ async function renderWithDaemon(docPath: string, dest: string, text?: string): P
   if (m.event === "error") return { ok: false, log: String(m.message) };
   if (!m.ok) {
     const { text: _t, message: _m, ...at } = m.error ?? {};
-    return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed"), error: at };
+    return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed"), error: at, ...(m.page ? { page: m.page as PageBox } : {}) };
   }
   const warnings: string[] = m.warnings ?? [];
   const locked = m.locked ? [`${basename(dest)} is open in another program; showing a copy: ${m.pdf}`] : [];
-  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon", ...(m.slides ? { slides: m.slides as SlideMap } : {}) };
+  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon", ...(m.slides ? { slides: m.slides as SlideMap } : {}), ...(m.page ? { page: m.page as PageBox } : {}) };
 }
 
 async function renderWithConvert(docPath: string, dest: string): Promise<Rendered> {
@@ -688,7 +695,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
     r = (await renderWithDaemon(docPath, dest)) ?? (await renderWithConvert(docPath, dest));
   }
   const rendered = Date.now() - started;
-  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered, error: r.error, unsupported: r.unsupported };
+  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered, error: r.error, unsupported: r.unsupported, page: r.page };
   const pages = pagesDir ? await pageImages(r.pdf, pagesDir) : [];
   const ms = Date.now() - started;
   toolOutput(`render ${basename(docPath)}`, `rendered in ${rendered} ms by ${r.via}, ${ms} ms with page images`);
@@ -696,7 +703,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
   const canRenderText = r.via === "daemon" && !!daemon?.features.has("text");
   // Whether `_frame` works anywhere in a slide (ymprint 0.28+): the editor then has no frame rules of its own.
   const nestedFrames = r.via === "daemon" && !!daemon?.features.has("nested_frame");
-  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, nestedFrames, size: (await stat(r.pdf)).size, slides: r.slides };
+  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, nestedFrames, size: (await stat(r.pdf)).size, slides: r.slides, page: r.page };
 }
 
 // ---- Projects (through the daemon, ymprint 0.22+) ----------------------------

@@ -23,6 +23,15 @@ export interface RenderResult {
   slides?: SlideMap;
   /** `_frame` works anywhere in a slide's content, not only under its heading (ymprint 0.28+). */
   nestedFrames?: boolean;
+  /** The page and the box content may fill (ymprint 0.29+; also on a failed render): for the drawing editor. */
+  page?: PageBox;
+}
+
+/** The page, the first template's margins and the content box a block may fill, in points (from ymprint). */
+export interface PageBox {
+  size: [number, number];
+  margins: { top: number; right: number; bottom: number; left: number };
+  content: { width: number; height: number };
 }
 
 export interface Host {

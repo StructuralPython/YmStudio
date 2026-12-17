@@ -4,7 +4,7 @@
  * The messages are described in ymdraw's src/host.ts.
  */
 import { useEffect, useRef, useState } from "react";
-import type { Host } from "../host/host";
+import type { Host, PageBox } from "../host/host";
 
 /** Where ymdraw is served. In development, its own dev server (`pnpm dev` in ymdraw). */
 export const DRAWING_EDITOR_URL: string = (import.meta as any).env?.VITE_YMDRAW_URL ?? "http://localhost:5180/";
@@ -16,10 +16,12 @@ export interface DrawingTarget {
   blockId: string | null;
 }
 
-export function DrawingEditor({ host, docPath, target, onSaved, onClose }: {
+export function DrawingEditor({ host, docPath, target, page, onSaved, onClose }: {
   host: Host;
   docPath: string;
   target: DrawingTarget;
+  /** The document's page (its last render's): ymdraw shows it and keeps the drawing within its content box. */
+  page: PageBox | null;
   /** After each save: the file's source (new for a new drawing's first save). */
   onSaved: (source: string, first: boolean) => void;
   onClose: () => void;
@@ -31,6 +33,9 @@ export function DrawingEditor({ host, docPath, target, onSaved, onClose }: {
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const origin = new URL(DRAWING_EDITOR_URL, location.href).origin;
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const opened = useRef(false);
 
   const close = () => {
     if (dirtyRef.current && !confirm("Close the drawing without saving its changes?")) return;
@@ -46,7 +51,8 @@ export function DrawingEditor({ host, docPath, target, onSaved, onClose }: {
         if (m.type === "ymdraw:ready") {
           const svg = source.current ? await host.readDrawing(docPath, source.current) : null;
           const name = (source.current ?? "drawing").replace(/^.*\//, "").replace(/\.svg$/i, "");
-          post({ type: "ymdraw:open", name, svg });
+          post({ type: "ymdraw:open", name, svg, page: pageRef.current });
+          opened.current = true;
         } else if (m.type === "ymdraw:save" && typeof m.svg === "string") {
           const first = source.current === null;
           const saved = await host.saveDrawing(docPath, m.svg, source.current ?? undefined);
@@ -65,6 +71,12 @@ export function DrawingEditor({ host, docPath, target, onSaved, onClose }: {
     window.addEventListener("message", listener);
     return () => window.removeEventListener("message", listener);
   }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A later render may change the page (the document's _doc was edited): ymdraw follows.
+  const pageKey = JSON.stringify(page);
+  useEffect(() => {
+    if (opened.current) frame.current?.contentWindow?.postMessage({ type: "ymdraw:page", page }, origin);
+  }, [pageKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && document.activeElement !== frame.current) close(); };

@@ -1764,7 +1764,7 @@ export function App({ host }: { host: Host }) {
           onClose={() => { setFrameMenu(null); backToEditor(editor); }} />
       )}
       {drawing && host && docPath && (
-        <DrawingEditor host={host} docPath={docPath} target={drawing}
+        <DrawingEditor host={host} docPath={docPath} target={drawing} page={render?.page ?? lastGood?.page ?? null}
           onSaved={(source, first) => {
             if (first) {
               // The new drawing goes in after the block the slash command was typed in (an empty paragraph is replaced).
