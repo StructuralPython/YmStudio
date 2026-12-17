@@ -1,12 +1,14 @@
 An early preview of YmStudio for trying out. Expect rough edges, and please report what you find in [Issues](https://github.com/StructuralPython/YmStudio/issues).
 
+**New: drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
+
 **Before you start:** YmStudio renders with [ymprint](https://github.com/StructuralPython/ymprint), installed separately:
 
 ```
-uv tool install "ymprint[hc]" --with forallpeople
+uv tool install "ymprint[hc,drawings]" --with forallpeople
 ```
 
-Already have it? `uv tool upgrade ymprint` to 0.28.0 or later (0.24 at least) for `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, live preview as you type, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
+Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.29.0 or later (0.24 at least) for drawings (printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, live preview as you type, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
 
 **Download** the file for your system below:
 
