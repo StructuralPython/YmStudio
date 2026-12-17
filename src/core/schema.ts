@@ -119,8 +119,18 @@ export function codeLanguage(code: string, name: string): CodeLanguage | undefin
  * The main fields to show for a value: required and main fields, but only one
  * of two spellings of the same thing (`_img`'s `source` and `src`), the one in use.
  */
+/** A drawing from the drawing editor (an .svg in _drawings/), shown by an `_img` block. */
+export function isDrawingSource(source: unknown): boolean {
+  return typeof source === "string" && /\.svg$/i.test(source) && /(^|[\\/])_drawings[\\/]/.test(source);
+}
+
 export function mainFields(spec: BlockSpec, value: Record<string, unknown>): FieldSpec[] {
-  const main = spec.fields.filter((f) => f.role === "main");
+  let main = spec.fields.filter((f) => f.role === "main");
+  // A drawing's card shows its namespace: the name its geometry gets, as shapely objects.
+  if (spec.code === "_img" && isDrawingSource(value.source ?? value.src)) {
+    const ns = spec.fields.find((f) => f.name === "namespace");
+    if (ns) main = [...main, ns];
+  }
   const names = new Set(main.map((f) => f.name));
   if (names.has("source") && names.has("src")) {
     const drop = value.src != null && value.source == null ? "source" : "src";

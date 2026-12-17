@@ -339,6 +339,24 @@ describe("blocks written as a mapping or a string", () => {
     expect(img.fields.find((f) => f.name === "source")!.code).toBeUndefined();
     expect(mainFields(img, {}).map((f) => f.name)).toEqual(["source"]);
   });
+
+  it("a drawing's card shows its namespace (the name its geometry gets); other images don't", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { readSchema, mainFields, isDrawingSource } = await import("../src/core/schema");
+    const s = readSchema(JSON.parse(readFileSync("examples/demo/ym.schema.json", "utf8")));
+    const base = s.byCode.get("_img")!;
+    // ymprint's _img has a namespace field from this version on.
+    const ns = { ...s.byCode.get("_hc")!.fields.find((f) => f.name === "namespace")!, description: "For a drawing: its geometry" };
+    const img = { ...base, fields: [...base.fields, ns] };
+    expect(isDrawingSource("_drawings/plate.svg")).toBe(true);
+    expect(isDrawingSource("sub\\_drawings\\plate.SVG")).toBe(true);
+    expect(isDrawingSource("images/plate.svg")).toBe(false);
+    expect(isDrawingSource("_drawings/photo.png")).toBe(false);
+    expect(mainFields(img, { source: "_drawings/plate.svg" }).map((f) => f.name)).toEqual(["source", "namespace"]);
+    expect(mainFields(img, { src: "_drawings/plate.svg" }).map((f) => f.name)).toContain("namespace"); // the old spelling too
+    expect(mainFields(img, { source: "photo.png" }).map((f) => f.name)).toEqual(["source"]);
+    expect(mainFields(base, { source: "_drawings/plate.svg" }).map((f) => f.name)).toEqual(["source"]); // an older ymprint: no field
+  });
 });
 
 describe("the field palette", () => {
