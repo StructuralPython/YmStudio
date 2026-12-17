@@ -6,8 +6,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Host, PageBox } from "../host/host";
 
-/** Where ymdraw is served. In development, its own dev server (`pnpm dev` in ymdraw). */
-export const DRAWING_EDITOR_URL: string = (import.meta as any).env?.VITE_YMDRAW_URL ?? "http://localhost:5180/";
+/**
+ * The messages this YmStudio speaks with ymdraw (as host-node/apps.ts's HOST_PROTOCOLS).
+ * The drawing editor is a bundled app (host.apps()): one speaking another protocol isn't opened.
+ */
+export const YMDRAW_PROTOCOL = "ymdraw/1";
 
 export interface DrawingTarget {
   /** The drawing's file (relative to the document), or null for a new drawing. */
@@ -16,7 +19,9 @@ export interface DrawingTarget {
   blockId: string | null;
 }
 
-export function DrawingEditor({ host, docPath, target, page, onSaved, onClose }: {
+export function DrawingEditor({ url, host, docPath, target, page, onSaved, onClose }: {
+  /** Where ymdraw is served (its BundledApp's url). */
+  url: string;
   host: Host;
   docPath: string;
   target: DrawingTarget;
@@ -32,7 +37,7 @@ export function DrawingEditor({ host, docPath, target, page, onSaved, onClose }:
   const [error, setError] = useState("");
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
-  const origin = new URL(DRAWING_EDITOR_URL, location.href).origin;
+  const origin = new URL(url, location.href).origin;
   const pageRef = useRef(page);
   pageRef.current = page;
   const opened = useRef(false);
@@ -92,7 +97,7 @@ export function DrawingEditor({ host, docPath, target, page, onSaved, onClose }:
         {error && <span className="drawing-error">{error}</span>}
         <button onClick={close} title="Close the drawing (Esc)">Close</button>
       </div>
-      <iframe ref={frame} src={DRAWING_EDITOR_URL} title="Drawing editor" />
+      <iframe ref={frame} src={url} title="Drawing editor" />
     </div>
   );
 }

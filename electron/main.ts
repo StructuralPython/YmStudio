@@ -9,15 +9,22 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { release as osRelease } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fsHost from "../host-node/fsHost";
+import { APP_MIME, appFile, HOST_PROTOCOLS, listApps } from "../host-node/apps";
 import { logFile, startLog, stopLog } from "./log";
 
 // Images and PDFs of the open document, without opening file:// to the page.
 protocol.registerSchemesAsPrivileged([
   { scheme: "ymasset", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  // Bundled apps (the drawing editor): ymapp://<name>/<file>, from resources/apps/<name>/.
+  { scheme: "ymapp", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
+
+/** The bundled apps' folder: the installers' resources/apps, or apps/ in the checkout (scripts/fetch-apps.mjs). */
+const appsDir = () => (app.isPackaged ? join(process.resourcesPath, "apps") : join(__dirname, "../apps"));
 
 const recentFile = () => join(app.getPath("userData"), "recent.json");
 function recent(): string[] {
@@ -218,6 +225,15 @@ function runSmoke(win: BrowserWindow) {
       const tools = JSON.stringify(await detect());
       console.error(`Smoke tools: ${tools}`);
       console.log(`SMOKE TOOLS: ${tools}`);
+      // Each bundled app, as the page loads it: its ymapp.json and its entry page.
+      const apps = JSON.stringify(await win.webContents.executeJavaScript(
+        `window.ymBridge.apps().then((list) => Promise.all(list.map(async (a) => {
+           const ok = async (u) => { try { return (await fetch(u)).ok; } catch { return false; } };
+           return { name: a.name, version: a.version, protocol: a.protocol,
+                    served: (await ok(new URL("ymapp.json", a.url).href)) && (await ok(a.url)) };
+         })))`,
+      ));
+      console.error(`Smoke apps: ${apps}`);
       console.log(`SMOKE OK: ${summary}`);
       console.log(`SMOKE LOG: ${logFile()}`);
       app.exit(0);
@@ -255,6 +271,7 @@ handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
   fsHost.saveImage(doc, bytes, mime, name),
 );
 handle("image-url", (doc: string, url: string) => fsHost.saveImageFromUrl(doc, url));
+handle("apps", () => listApps(appsDir(), (m) => `ymapp://${m.name}/${m.entry}`, HOST_PROTOCOLS));
 handle("drawing", (doc: string, source: string) => fsHost.readDrawing(doc, source));
 handle("save-drawing", (doc: string, svg: string, source?: string) => fsHost.saveDrawing(doc, svg, source));
 handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
@@ -337,6 +354,14 @@ app.whenReady().then(() => {
     const u = new URL(req.url);
     const path = u.searchParams.get("path") ?? fsHost.assetPath(u.searchParams.get("doc")!, u.searchParams.get("source")!);
     return net.fetch(pathToFileURL(path).toString());
+  });
+  protocol.handle("ymapp", async (req) => {
+    const u = new URL(req.url);
+    const file = appFile(appsDir(), u.hostname, decodeURIComponent(u.pathname));
+    if (!file) return new Response("Not found", { status: 404 });
+    const type = APP_MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
+    // Static, public files: the page (another origin) may fetch them too.
+    return new Response(await readFile(file), { headers: { "content-type": type, "access-control-allow-origin": "*" } });
   });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([

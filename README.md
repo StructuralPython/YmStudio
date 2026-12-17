@@ -141,6 +141,18 @@ npm test                                       # unit tests
 npm run dist                                   # installers for this system, in release/
 ```
 
+### Bundled apps
+
+Some features are separate web apps that YmStudio shows in a frame and talks to by `postMessage`: the drawing editor, [ymdraw](https://github.com/StructuralPython/ymdraw), is the first. Each is built and released in its own repo as a payload, a `.tar.gz` with a `ymapp.json` at its root. [`bundled-apps.json`](bundled-apps.json) names each payload by version, URL and sha256, with the messages (`protocol`) this YmStudio speaks with it.
+
+```bash
+npm run apps                                                   # fetch them into apps/ (npm run dist does this)
+YMAPP_YMDRAW_SOURCE=../ymdraw/payload/ymdraw-0.1.0.tar.gz npm run apps   # a local payload instead
+YMAPP_YMDRAW_URL=http://localhost:5180/ npm run dev            # ymdraw's own dev server, while working on it
+```
+
+The installers carry `apps/` as `resources/apps/`, served at `ymapp://<name>/`; the dev server serves it at `/api/apps/<name>/`. An app that isn't there, or speaks another protocol, has its features hidden: without ymdraw there's no `/drawing` and no **Edit drawing**. To update one, change its entry in `bundled-apps.json` to the new release (its `.sha256` file has the hash). A payload released in a private repo needs a token that can read it, in `YM_APPS_TOKEN`.
+
 The browser version's local server (`server/dev-host.ts`) reads and writes any path it's given. It listens on 127.0.0.1 only and must not be exposed to a network.
 
 | Path | What's there |
@@ -149,6 +161,7 @@ The browser version's local server (`server/dev-host.ts`) reads and writes any p
 | `src/editor/` | The React and BlockNote UI |
 | `host-node/` | Files, schema, images, rendering and the variable inspector (`inspect_vars.py`), shared by the app and the dev server |
 | `electron/` | The desktop app |
+| `bundled-apps.json`, `scripts/fetch-apps.mjs`, `host-node/apps.ts` | Bundled apps: which, fetching them, serving them |
 | `demos/` | Playwright scripts that record the demo videos and check the hover |
 | `Dev Notes/` | Notes on the tricky problems and the choices made |
 
@@ -158,4 +171,4 @@ Releases: push a version tag (`git tag v0.1.1 && git push --tags`). The [Build w
 
 [Apache License 2.0](LICENSE). Copyright 2026 Connor Ferster.
 
-YmStudio is built on [BlockNote](https://github.com/TypeCellOS/BlockNote) (MPL-2.0), used unmodified. See [NOTICE](NOTICE) for third-party licenses; the installers include every bundled package's license in `licenses/THIRD_PARTY_NOTICES.txt`.
+YmStudio is built on [BlockNote](https://github.com/TypeCellOS/BlockNote) (MPL-2.0), used unmodified. See [NOTICE](NOTICE) for third-party licenses; the installers include every bundled package's license in `licenses/THIRD_PARTY_NOTICES.txt`. Each bundled app carries its own `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt` in `resources/apps/<name>/`.

@@ -24,8 +24,9 @@
     "electron": "npm run build && electron .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "dist": "npm run build && electron-builder --publish never",
-    "smoke": "npm run build && electron . --smoke examples/demo/report.yml"
+    "dist": "npm run apps && npm run build && electron-builder --publish never",
+    "smoke": "npm run build && electron . --smoke examples/demo/report.yml",
+    "apps": "node scripts/fetch-apps.mjs"
   },
   "devDependencies": {
     "@blocknote/core": "0.57.1",
@@ -108,6 +109,16 @@
           "report.yml",
           "members.json",
           "ym.schema.json"
+        ]
+      },
+      {
+        "from": "apps",
+        "to": "apps",
+        "filter": [
+          "**/*",
+          "!*.new",
+          "!*.new/**",
+          "!**/.payload-sha256"
         ]
       }
     ],

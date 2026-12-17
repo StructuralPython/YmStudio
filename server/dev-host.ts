@@ -9,6 +9,10 @@ import { readFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import * as fsHost from "../host-node/fsHost";
+import { APP_MIME, appFile, HOST_PROTOCOLS, listApps } from "../host-node/apps";
+
+// Bundled apps (scripts/fetch-apps.mjs puts them here), served at /api/apps/<name>/.
+const appsDir = resolve(import.meta.dirname, "../apps");
 
 const PORT = Number(process.env.YM_HOST_PORT ?? 5174);
 const MIME: Record<string, string> = {
@@ -35,7 +39,17 @@ createServer(async (req, res) => {
     res.end(await readFile(path));
   };
   try {
+    const app = url.pathname.match(/^\/api\/apps\/([^/]+)(\/.*)?$/);
+    if (app) {
+      if (!app[2]) { res.writeHead(301, { location: `${url.pathname}/` }); return res.end(); }
+      const f = appFile(appsDir, app[1], decodeURIComponent(app[2]));
+      if (!f) return json(404, { error: "not found" });
+      res.writeHead(200, { "content-type": APP_MIME[extname(f).toLowerCase()] ?? "application/octet-stream" });
+      return res.end(await readFile(f));
+    }
     switch (url.pathname) {
+      case "/api/apps":
+        return json(200, listApps(appsDir, (m) => `/api/apps/${m.name}/${m.entry}`, HOST_PROTOCOLS));
       case "/api/initial":
         return json(200, { path: process.env.YM_DOC ? resolve(process.env.YM_DOC) : null });
       case "/api/open":

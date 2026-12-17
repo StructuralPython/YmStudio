@@ -14,6 +14,11 @@ import { join, resolve } from "node:path";
 
 const release = resolve("release");
 const expectTools = process.env.YM_EXPECT_TOOLS === "1";
+// YM_EXPECT_APPS: the bundled apps the installer must carry and serve, by name
+// ("ymdraw"), or "bundled" for every app bundled-apps.json names.
+const expectApps = process.env.YM_EXPECT_APPS === "bundled"
+  ? JSON.parse(readFileSync(new URL("../bundled-apps.json", import.meta.url), "utf8")).apps.map((a) => a.name)
+  : (process.env.YM_EXPECT_APPS ?? "").split(/[\s,]+/).filter(Boolean);
 const candidates = {
   linux: [join(release, "linux-unpacked", "ymstudio")],
   win32: [join(release, "win-unpacked", "YmStudio.exe")],
@@ -65,6 +70,13 @@ function checkLog(logPath) {
   if (expectTools) {
     const t = tools ? JSON.parse(tools) : null;
     if (!t?.version) problems.push(`ymprint wasn't found: ${t?.error ?? "no tools line"} (ym: ${t?.ym}, Python: ${t?.python})`);
+  }
+  const apps = JSON.parse(/Smoke apps: (\[.*\])/.exec(log)?.[1] ?? "[]");
+  if (apps.length) console.log("Bundled apps:", JSON.stringify(apps));
+  for (const name of expectApps) {
+    const a = apps.find((x) => x.name === name);
+    if (!a) problems.push(`bundled app ${name} isn't in the app`);
+    else if (!a.served) problems.push(`bundled app ${name} ${a.version} isn't served`);
   }
   if (problems.length) console.log(`Log ${logPath}: ${problems.join("; ")}\n${log}`);
   else console.log(`Log file OK: ${logPath}`);
