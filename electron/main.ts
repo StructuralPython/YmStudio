@@ -255,6 +255,8 @@ handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
   fsHost.saveImage(doc, bytes, mime, name),
 );
 handle("image-url", (doc: string, url: string) => fsHost.saveImageFromUrl(doc, url));
+handle("drawing", (doc: string, source: string) => fsHost.readDrawing(doc, source));
+handle("save-drawing", (doc: string, svg: string, source?: string) => fsHost.saveDrawing(doc, svg, source));
 handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
 handle("partial", (doc: string, ref: string) => fsHost.partialInfo(doc, ref));
 const settingsState = async () => {

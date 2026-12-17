@@ -9,6 +9,8 @@ export interface YmBridge {
   schema(doc: string): Promise<{ schema: any; from: string }>;
   fonts(doc: string): Promise<FontInfo[]>;
   image(doc: string, bytes: Uint8Array, mime: string, name?: string): Promise<{ source: string }>;
+  drawing(doc: string, source: string): Promise<string | null>;
+  saveDrawing(doc: string, svg: string, source?: string): Promise<{ source: string }>;
   render(doc: string, text?: string): Promise<any>;
   pickFolder(purpose?: string): Promise<string | null>;
   newDoc(at?: string): Promise<string>;
@@ -85,5 +87,7 @@ export function electronHost(b: YmBridge): Host {
     inspectVars: (d, t) => b.vars(d, t),
     partialInfo: (d, r) => b.partial(d, r),
     saveImageFromUrl: (d, url) => b.imageUrl(d, url),
+    readDrawing: (d, source) => b.drawing(d, source),
+    saveDrawing: (d, svg, source) => b.saveDrawing(d, svg, source),
   };
 }

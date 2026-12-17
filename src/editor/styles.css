@@ -598,3 +598,16 @@ kbd { font-size: 11px; opacity: .7; }
 
 /* In a deck a top-level heading is a slide's title, not a page's: a title's size. */
 .page.deck [data-content-type=heading]:not([data-level]), .page.deck [data-content-type=heading][data-level="1"] { --level: 1.9em; }
+
+/* The drawing editor (ymdraw) over the document */
+.ym-img { position: relative; }
+.ym-edit-drawing { display: block; margin: 6px auto 0; padding: 4px 12px; border: 1px solid var(--line, #d6d3dc); border-radius: 6px; background: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.ym-edit-drawing:hover { background: var(--hover, #f3f1f6); }
+.drawing-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #fff; }
+.drawing-head { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line, #e4e0ea); font-size: 13px; }
+.drawing-title { font-weight: 600; }
+.drawing-head .dot { width: 8px; height: 8px; border-radius: 50%; background: transparent; }
+.drawing-head .dot.on { background: #e8a200; }
+.drawing-error { color: #b3261e; }
+.drawing-head button { margin-left: auto; height: 28px; padding: 0 12px; border: 1px solid var(--line, #d6d3dc); border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+.drawing-overlay iframe { flex: 1; width: 100%; border: 0; }

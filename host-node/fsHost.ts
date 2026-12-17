@@ -23,6 +23,8 @@ import { LineWorker, PAGES_SCRIPT, pythonChangedSince } from "./workers";
 const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
 
 export const GRAPHICS_DIR = "_graphics";
+/** Drawings made in the drawing editor (ymdraw): SVG with the scene inside, so they open again. */
+export const DRAWINGS_DIR = "_drawings";
 
 export async function openDocument(path: string) {
   return { path: resolve(path), text: await readFile(path, "utf8"), untitled: isUntitled(path) };
@@ -370,14 +372,52 @@ export async function saveImage(docPath: string, bytes: Uint8Array, mime: string
   const stem = name
     ? basename(name, extname(name)).replace(/[^\w.-]+/g, "-")
     : basename(docPath, extname(docPath));
-  const taken = new Set(await readdir(dir));
-  let file = "";
-  for (let n = name ? 0 : 1; ; n++) {
-    file = n === 0 ? `${stem}${ext}` : `${stem}-${String(n).padStart(2, "0")}${ext}`;
-    if (!taken.has(file)) break;
-  }
+  const file = await freeName(dir, stem, ext, !!name);
   await writeFile(join(dir, file), bytes);
   return { source: `${GRAPHICS_DIR}/${file}`, bytes: bytes.length };
+}
+
+/** A file name in 'dir' not yet taken: stem.ext (when 'plain'), then stem-01.ext, stem-02.ext, … */
+async function freeName(dir: string, stem: string, ext: string, plain: boolean): Promise<string> {
+  const taken = new Set(await readdir(dir));
+  for (let n = plain ? 0 : 1; ; n++) {
+    const file = n === 0 ? `${stem}${ext}` : `${stem}-${String(n).padStart(2, "0")}${ext}`;
+    if (!taken.has(file)) return file;
+  }
+}
+
+function drawingFile(docPath: string, source: string): string {
+  const path = assetPath(docPath, source);
+  if (extname(path).toLowerCase() !== ".svg") throw new Error(`A drawing is an SVG file: ${source} is not.`);
+  return path;
+}
+
+/** A drawing's SVG text, for `source` relative to the document or absolute; null when there's no file yet. */
+export async function readDrawing(docPath: string, source: string): Promise<string | null> {
+  try {
+    return await readFile(drawingFile(docPath, source), "utf8");
+  } catch (e: any) {
+    if (e?.code === "ENOENT") return null;
+    throw e;
+  }
+}
+
+/**
+ * Writes a drawing: over `source` when given, otherwise as a new file in
+ * _drawings/ named after the document (report-01.svg, …). Returns its source.
+ */
+export async function saveDrawing(docPath: string, svg: string, source?: string): Promise<{ source: string }> {
+  if (source) {
+    const path = drawingFile(docPath, source);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, svg, "utf8");
+    return { source };
+  }
+  const dir = join(dirname(resolve(docPath)), DRAWINGS_DIR);
+  await mkdir(dir, { recursive: true });
+  const file = await freeName(dir, basename(docPath, extname(docPath)).replace(/[^\w.-]+/g, "-"), ".svg", false);
+  await writeFile(join(dir, file), svg, "utf8");
+  return { source: `${DRAWINGS_DIR}/${file}` };
 }
 
 const MAX_DOWNLOAD = 25 * 1024 * 1024;

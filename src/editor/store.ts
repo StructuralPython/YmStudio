@@ -35,6 +35,8 @@ export interface EditorEnv {
   pythonBefore: ((blockId: string) => string) | null;
   /** The open document's deck, when it is one: `_slide` and `_frame` lines offer its layouts and frames */
   deck: DeckEnv | null;
+  /** Opens the drawing editor on the drawing an _img block shows (set by the app). */
+  editDrawing: ((blockId: string, source: string) => void) | null;
 }
 
 /**
@@ -68,7 +70,7 @@ export function setBlockUi(ui: BlockUi) {
 
 let env: EditorEnv = {
   schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map(), pythonBefore: null,
-  blockUi: initialBlockUi(), activeBlock: null, blockError: null, deck: null,
+  blockUi: initialBlockUi(), activeBlock: null, blockError: null, deck: null, editDrawing: null,
 };
 const listeners = new Set<() => void>();
 

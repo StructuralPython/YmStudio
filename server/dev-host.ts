@@ -50,6 +50,12 @@ createServer(async (req, res) => {
         return json(200, await fsHost.listFonts(p.get("doc")!));
       case "/api/image":
         return json(200, await fsHost.saveImage(p.get("doc")!, await body(req), p.get("mime") ?? "", p.get("name") ?? undefined));
+      case "/api/drawing":
+        return json(200, { svg: await fsHost.readDrawing(p.get("doc")!, p.get("source")!) });
+      case "/api/save-drawing": {
+        const { doc, svg, source } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.saveDrawing(doc, svg, source ?? undefined));
+      }
       case "/api/image-url": {
         const { doc, url } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.saveImageFromUrl(doc, url));
