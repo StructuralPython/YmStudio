@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
   schema: (doc: string) => invoke("schema", doc),
   fonts: (doc: string) => invoke("fonts", doc),
   image: (doc: string, bytes: Uint8Array, mime: string, name?: string) => invoke("image", doc, bytes, mime, name),
+  apps: () => invoke("apps"),
   drawing: (doc: string, source: string) => invoke("drawing", doc, source),
   saveDrawing: (doc: string, svg: string, source?: string) => invoke("save-drawing", doc, svg, source),
   render: (doc: string, text?: string) => invoke("render", doc, text),

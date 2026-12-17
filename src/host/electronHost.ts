@@ -1,4 +1,4 @@
-import type { FontInfo, Host } from "./host";
+import type { BundledApp, FontInfo, Host } from "./host";
 
 /** What electron/preload.ts exposes: plain data only. */
 export interface YmBridge {
@@ -9,6 +9,7 @@ export interface YmBridge {
   schema(doc: string): Promise<{ schema: any; from: string }>;
   fonts(doc: string): Promise<FontInfo[]>;
   image(doc: string, bytes: Uint8Array, mime: string, name?: string): Promise<{ source: string }>;
+  apps(): Promise<BundledApp[]>;
   drawing(doc: string, source: string): Promise<string | null>;
   saveDrawing(doc: string, svg: string, source?: string): Promise<{ source: string }>;
   render(doc: string, text?: string): Promise<any>;
@@ -68,6 +69,7 @@ export function electronHost(b: YmBridge): Host {
     // A Blob can't cross the context bridge; its bytes can.
     saveImage: async (d, blob, name) => b.image(d, new Uint8Array(await blob.arrayBuffer()), blob.type, name),
     assetUrl: (d, source) => `ymasset://file/?${new URLSearchParams({ doc: d, source })}`,
+    apps: () => b.apps(),
     renderPdf: (d, o) => b.render(d, o?.text),
     pickFolder: (purpose) => b.pickFolder(purpose),
     newDocument: (at) => b.newDoc(at),

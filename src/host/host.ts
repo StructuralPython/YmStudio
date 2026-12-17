@@ -27,6 +27,14 @@ export interface RenderResult {
   page?: PageBox;
 }
 
+/** A bundled app (the drawing editor, ymdraw): where it's served and the messages it speaks. */
+export interface BundledApp {
+  name: string;
+  version: string;
+  protocol: string;
+  url: string;
+}
+
 /** The page, the first template's margins and the content box a block may fill, in points (from ymprint). */
 export interface PageBox {
   size: [number, number];
@@ -71,6 +79,8 @@ export interface Host {
   /** A URL the editor can show for an image `source` of the document. */
   assetUrl(docPath: string, source: string): string;
   /** A drawing's SVG text (null: no file yet), for `source` relative to the document. */
+  /** The bundled apps the editor can open (host-node/apps.ts): an app that isn't here has its features hidden. */
+  apps(): Promise<BundledApp[]>;
   readDrawing(docPath: string, source: string): Promise<string | null>;
   /** Writes a drawing over `source`, or as a new file in _drawings/; returns its source. */
   saveDrawing(docPath: string, svg: string, source?: string): Promise<{ source: string }>;

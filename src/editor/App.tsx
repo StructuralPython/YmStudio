@@ -21,7 +21,7 @@ import { QuickOpen, type QuickItem } from "./QuickOpen";
 import { focusMain, focusMainSoon, focusFirst, setLeaveEditor } from "./blockui/focus";
 import { BlockInspector } from "./blockui/Inspector";
 import { BLOCK_UIS, setBlockUi, setEnv as setEnvStore, useEnv as useEnvStore, type BlockUi } from "./store";
-import type { Host, RenderResult, VarReport } from "../host/host";
+import type { BundledApp, Host, RenderResult, VarReport } from "../host/host";
 import { getEnv, setEnv, useEnv } from "./store";
 import { Inspector } from "./vars/Inspector";
 import { VarHover } from "./vars/VarHover";
@@ -46,7 +46,7 @@ import { Board, isEmptyBlock, type BoardFrame } from "./slides/Board";
 import { SlideBar } from "./slides/SlideBar";
 import { htmlToMarkdown, markdownMarks, wrapSelection } from "./markdownMarks";
 import { AppMenu, type MenuCommand } from "./AppMenu";
-import { DrawingEditor, type DrawingTarget } from "./DrawingEditor";
+import { DrawingEditor, YMDRAW_PROTOCOL, type DrawingTarget } from "./DrawingEditor";
 
 
 // --- editor blocks <-> the document model ------------------------------------------
@@ -120,8 +120,8 @@ interface SlashActions {
   /** In a deck: the frames of the cursor's slide's layout, and the cursor's frame (null outside a deck). */
   deckFrames(): { frames: string[]; current: string | null } | null;
   newSlide(): void;
-  /** Opens the drawing editor on a new drawing, which goes after the cursor's block when saved. */
-  newDrawing(): void;
+  /** Opens the drawing editor on a new drawing, which goes after the cursor's block when saved; null: no drawing editor here. */
+  newDrawing: (() => void) | null;
 }
 
 function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActions): DefaultReactSuggestionItem[] {
@@ -163,9 +163,9 @@ function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActio
         const block = insertOrUpdateBlockForSlashMenu(editor, { type: "ym", props: { key: "_include", value: JSON.stringify("") } });
         focusMainSoon(block.id);
       } },
-    { title: "Drawing", subtext: "Draw to scale, with snaps and dimensions; shown as an _img", badge: "_drawings",
+    ...(actions.newDrawing ? [{ title: "Drawing", subtext: "Draw to scale, with snaps and dimensions; shown as an _img", badge: "_drawings",
       aliases: ["drawing", "draw", "sketch", "dimension", "cad"], group: `${app} blocks`,
-      onItemClick: () => actions.newDrawing() },
+      onItemClick: actions.newDrawing }] : []),
     { title: "Export", subtext: "Values this document hands to later stages (front matter)", badge: "_export",
       aliases: ["_export", "export", "publish"], group: `${app} blocks`,
       onItemClick: () => actions.addExport() },
@@ -332,10 +332,19 @@ export function App({ host }: { host: Host }) {
   // Quick Open (Ctrl P): its starting text ("" or ">" for commands), null when closed.
   const [quick, setQuick] = useState<string | null>(null);
   const [drawing, setDrawing] = useState<DrawingTarget | null>(null);
+  // The drawing editor, if this YmStudio has one it can talk to (a bundled app: host-node/apps.ts).
+  const [drawingApp, setDrawingApp] = useState<BundledApp | null>(null);
   useEffect(() => {
-    setEnv({ editDrawing: (blockId, source) => setDrawing({ blockId, source }) });
+    let live = true;
+    host.apps()
+      .then((list) => live && setDrawingApp(list.find((a) => a.name === "ymdraw" && a.protocol === YMDRAW_PROTOCOL) ?? null))
+      .catch(() => live && setDrawingApp(null));
+    return () => { live = false; };
+  }, [host]);
+  useEffect(() => {
+    setEnv({ editDrawing: drawingApp ? (blockId, source) => setDrawing({ blockId, source }) : null });
     return () => setEnv({ editDrawing: null });
-  }, []);
+  }, [drawingApp]);
   const [quickFiles, setQuickFiles] = useState<QuickItem[]>([]);
   const [recentDocs, setRecentDocs] = useState<string[]>([]);
   // The side pane (YAML, PDF, ...): hidden with Ctrl \ for a page as wide as the window.
@@ -1577,11 +1586,11 @@ export function App({ host }: { host: Host }) {
     addExport: () => addExportRef.current(),
     deckFrames: () => slashRef.current.deckFrames(),
     newSlide: () => slashRef.current.newSlide(),
-    newDrawing: () => {
+    newDrawing: drawingApp ? () => {
       const at = editor.getTextCursorPosition().block;
       setDrawing({ source: null, blockId: at.id });
-    },
-  }), q)), [editor, info]);
+    } : null,
+  }), q)), [editor, info, drawingApp]);
   const name = (docPath ? baseName(docPath).replace(untitled ? /\.ya?ml$/i : /$^/, "") : "No document");
 
   return (
@@ -1763,8 +1772,8 @@ export function App({ host }: { host: Host }) {
         <QuickOpen initial="" files={frameMenu} commands={[]} placeholder="Send to which frame? Type to filter, Enter sends"
           onClose={() => { setFrameMenu(null); backToEditor(editor); }} />
       )}
-      {drawing && host && docPath && (
-        <DrawingEditor host={host} docPath={docPath} target={drawing} page={render?.page ?? lastGood?.page ?? null}
+      {drawing && drawingApp && host && docPath && (
+        <DrawingEditor url={drawingApp.url} host={host} docPath={docPath} target={drawing} page={render?.page ?? lastGood?.page ?? null}
           onSaved={(source, first) => {
             if (first) {
               // The new drawing goes in after the block the slash command was typed in (an empty paragraph is replaced).
