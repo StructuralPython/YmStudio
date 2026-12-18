@@ -2,7 +2,9 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**New in this version:** with Live on, saving a drawing you edited again re-renders the PDF, so its picture and the geometry and properties your calculations read are up to date.
+**New in this version:** **+ New** in a project asks **Document** or **Partial**. A partial is content other documents include with `_include:`. It's declared in the project's `_data` by its file, named after it (`lib/mr_calc.yml` is `_include: mr_calc`), and isn't built or numbered like a note. Needs ymprint 0.34.
+
+**Since 0.1.30:** with Live on, saving a drawing you edited again re-renders the PDF, so its picture and the geometry and properties your calculations read are up to date.
 
 **Since 0.1.29:** **Properties** in the drawing editor (next to Line): select a shape and type named values for it, one a line as `key: value` (`mark: B1`, `load: 12 kN/m`). They don't show on the drawing; with `namespace:` on its `_drawing` (ymprint 0.32), each `Drawing` has them in `.properties`. Its `object_type` now also says which geometry it has: a closed line is a `polygon`, a line a `linestring`.
 
@@ -16,7 +18,7 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 uv tool install "ymprint[hc,drawings]" --with forallpeople
 ```
 
-Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.32.0 or later (0.24 at least) for drawings (the `_drawing` block, `Drawing` objects for `namespace:`, printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, live preview as you type, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
+Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.34.0 or later (0.24 at least) for partials made with **+ New**, drawings (the `_drawing` block, `Drawing` objects for `namespace:`, printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, live preview as you type, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
 
 **Download** the file for your system below:
 
