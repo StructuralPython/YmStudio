@@ -2,7 +2,20 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**New in this version:** paste or drop an image onto an `_img` card (an empty `/img` included) and it's saved in `_graphics/` and becomes the block's source. Pasting into an empty `/img` used to do nothing, and the render then failed with a Permission denied error for the document's folder.
+**New in this version:** **command mode**, as in Jupyter. Esc highlights the block you're in and takes the caret away. ↑ ↓ move between blocks and Enter edits, with the caret at the end of the block's first field. **a** / **b** add a paragraph above or below, **d d** deletes a block, **x c v** cut, copy and paste it, and **z** puts back the block deleted last. **Shift Enter** goes on to the next block, adding an empty one at the end of the document.
+
+- Paste or drop an image onto an `_img` card (an empty `/img` included) and it's saved in `_graphics/` and becomes the block's source. Pasting into an empty `/img` used to do nothing, and the render then failed with a Permission denied error for the document's folder.
+- The caret is visible in a block's fields after Ctrl . (and after clicking into a card).
+- "Not in the build" in the project pane folds.
+- Typing with Live on should no longer stall when the project is on a cloud or network drive such as Egnyte. If it still does, the log (Settings) records each stall and what was under way.
+- The drawing editor (ymdraw 0.5.0) has these changes:
+  - **P** pans;
+  - resizing snaps, so shapes can be made exactly the same height;
+  - a leader's tip stays put while its note is dragged, and it has a handle of its own;
+  - a leader's note can have a fill (white over a photo);
+  - dimensions keep their offset when moved in a group;
+  - the Transform dialog's **Pick…** shows that it's waiting for a click;
+  - pasted images, WebP included, print in the PDF.
 
 **Since 0.1.31:** **+ New** in a project asks **Document** or **Partial**. A partial is content other documents include with `_include:`. It's declared in the project's `_data` by its file, named after it (`lib/mr_calc.yml` is `_include: mr_calc`), and isn't built or numbered like a note. Needs ymprint 0.34.
 
