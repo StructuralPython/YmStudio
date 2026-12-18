@@ -12,7 +12,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
+import { imgAsDrawing, readSchema, starterValue, type SchemaInfo } from "../core/schema";
 import { ProjectPanel } from "./ProjectPanel";
 import { DEFAULT_LINE_WIDTH, locateBlock, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
 import { availableAt, complete } from "../core/vars";
@@ -62,6 +62,9 @@ function toEditor(blocks: EditorBlock[]): PartialBlock<any, any, any>[] {
  * the traceback, plus its last line (the exception). The Traceback tab has all of it.
  */
 export function briefError(log: string): string {
+  // ymprint before 0.29 reads a drawing (.svg) as a picture, and Pillow can't.
+  if (/UnidentifiedImageError/.test(log) && /\.svg\b/i.test(log))
+    return 'This ymprint can\'t print drawings: they need ymprint 0.29 or later. Upgrade it, then render again:\n  uv tool install --force "ymprint[hc,drawings]" --with forallpeople';
   const lines = log.trimEnd().split("\n");
   const tb = lines.findIndex((l) => /^\s*Traceback\b/.test(l));
   if (tb > 0) return [...lines.slice(0, tb), lines[lines.length - 1].trim()].join("\n");
@@ -140,7 +143,9 @@ function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActio
     { title: "Numbered list", subtext: "_ol", aliases: ["ol", "_ol", "list"], group: "Text",
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "numberedListItem" }) },
   ];
-  const blocks = (info?.blocks ?? []).map<DefaultReactSuggestionItem>((spec) => ({
+  // With the drawing editor here, "Drawing" (below) makes a _drawing block, drawn first.
+  const specs = (info?.blocks ?? []).filter((spec) => !(spec.code === "_drawing" && actions.newDrawing));
+  const blocks = specs.map<DefaultReactSuggestionItem>((spec) => ({
     title: spec.title,
     subtext: spec.description,
     badge: spec.code,
@@ -163,8 +168,8 @@ function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActio
         const block = insertOrUpdateBlockForSlashMenu(editor, { type: "ym", props: { key: "_include", value: JSON.stringify("") } });
         focusMainSoon(block.id);
       } },
-    ...(actions.newDrawing ? [{ title: "Drawing", subtext: "Draw to scale, with snaps and dimensions; shown as an _img", badge: "_drawings",
-      aliases: ["drawing", "draw", "sketch", "dimension", "cad"], group: `${app} blocks`,
+    ...(actions.newDrawing ? [{ title: "Drawing", subtext: "Draw to scale, with snaps and dimensions", badge: info?.byCode.has("_drawing") ? "_drawing" : "_drawings",
+      aliases: ["drawing", "_drawing", "draw", "sketch", "dimension", "cad"], group: `${app} blocks`,
       onItemClick: actions.newDrawing }] : []),
     { title: "Export", subtext: "Values this document hands to later stages (front matter)", badge: "_export",
       aliases: ["_export", "export", "publish"], group: `${app} blocks`,
@@ -1778,11 +1783,22 @@ export function App({ host }: { host: Host }) {
             if (first) {
               // The new drawing goes in after the block the slash command was typed in (an empty paragraph is replaced).
               const at = drawing.blockId ? editor.getBlock(drawing.blockId) : undefined;
-              const block = { type: "ym" as const, props: { key: "_img", value: JSON.stringify({ source }) } };
+              // A _drawing block where ymprint has one (0.30+); else an _img, which 0.29 prints the same.
+              const key = info?.byCode.has("_drawing") ? "_drawing" : "_img";
+              const block = { type: "ym" as const, props: { key, value: JSON.stringify({ source }) } };
               let id: string;
               if (at && at.type === "paragraph" && !(at.content as any[])?.length) id = editor.updateBlock(at, block as any).id;
               else id = editor.insertBlocks([block as any], at ?? editor.document[editor.document.length - 1], "after")[0].id;
               setDrawing({ source, blockId: id });
+            } else if (drawing.blockId && info?.byCode.has("_drawing")) {
+              // A drawing an _img showed becomes a _drawing block once it's saved from the drawing editor.
+              const b = editor.getBlock(drawing.blockId) as any;
+              if (b?.type === "ym" && b.props.key === "_img") {
+                let value: unknown = null;
+                try { value = JSON.parse(b.props.value); } catch { /* not ours to change */ }
+                const as = value && typeof value === "object" ? imgAsDrawing(value as Record<string, unknown>) : null;
+                if (as) editor.updateBlock(b, { props: { ...b.props, key: "_drawing", value: JSON.stringify(as) } } as any);
+              }
             }
             setEnv({ assetsVersion: getEnv().assetsVersion + 1 });
           }}

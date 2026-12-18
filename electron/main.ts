@@ -189,6 +189,7 @@ function openSettings() {
     title: "YmStudio settings",
     webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true },
   });
+  logWindow(settingsWin, "settings window");
   if (process.env.YM_DEV_URL) settingsWin.loadURL(`${process.env.YM_DEV_URL}?view=settings`);
   else settingsWin.loadFile(join(__dirname, "../dist/index.html"), { query: { view: "settings" } });
 }
