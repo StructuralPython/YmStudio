@@ -104,7 +104,7 @@ function SpecBody({ blockId, spec, value, onChange, available }: { blockId: stri
       const obj = asObject(spec, value);
       return (
         <>
-          {spec.code === "_img" && <ImagePreview blockId={blockId} source={String(obj.source ?? obj.src ?? "")} ratio={Number(obj.width_ratio ?? 1)} />}
+          {(spec.code === "_img" || spec.code === "_drawing") && <ImagePreview blockId={blockId} source={String(obj.source ?? obj.src ?? "")} ratio={Number(obj.width_ratio ?? 1)} />}
           <ObjectBody blockId={blockId} spec={spec} value={value} onChange={onChange} available={available} />
         </>
       );

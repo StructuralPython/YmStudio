@@ -100,7 +100,7 @@ function fieldKind(name: string, s: Json): Pick<FieldSpec, "kind" | "options"> {
   return { kind: "yaml" };
 }
 
-/** The fields a block is about. `source` is code by convention, `_img`'s excepted (a file). */
+/** The fields a block is about. `source` is code by convention, `_img`'s and `_drawing`'s excepted (a file). */
 const MAIN_FIELDS = new Set(["source", "src", "data", "fig", "beam", "content", "text", "quote"]);
 const LAYOUT_FIELD = /width|height|ratio|size|scale|theme|color|font|layout|background|line_numbers|legend|align|margin|padding|style|fractions|headings|format/;
 
@@ -111,7 +111,7 @@ export function fieldRole(code: string, name: string, required: boolean): FieldR
 
 export function codeLanguage(code: string, name: string): CodeLanguage | undefined {
   if (code === "_beam" && name === "beam") return "yaml"; // proposed: renamed to source
-  if (name !== "source" || code === "_img") return undefined;
+  if (name !== "source" || code === "_img" || code === "_drawing") return undefined;
   return "python";
 }
 
@@ -119,15 +119,30 @@ export function codeLanguage(code: string, name: string): CodeLanguage | undefin
  * The main fields to show for a value: required and main fields, but only one
  * of two spellings of the same thing (`_img`'s `source` and `src`), the one in use.
  */
-/** A drawing from the drawing editor (an .svg in _drawings/), shown by an `_img` block. */
+/** A drawing from the drawing editor (an .svg in _drawings/): a `_drawing` block's, or an `_img`'s (before ymprint 0.30). */
 export function isDrawingSource(source: unknown): boolean {
   return typeof source === "string" && /\.svg$/i.test(source) && /(^|[\\/])_drawings[\\/]/.test(source);
+}
+
+/**
+ * An `_img` showing a drawing, as the `_drawing` block that replaces it (ymprint 0.30+),
+ * or null when it can't be one (it has a link, which `_drawing` hasn't).
+ */
+export function imgAsDrawing(value: Record<string, unknown>): Record<string, unknown> | null {
+  const source = value.source ?? value.src;
+  if (typeof source !== "string" || !/\.svg$/i.test(source) || value.link != null) return null;
+  const out: Record<string, unknown> = { source };
+  if (value.caption != null) out.caption = value.caption;
+  const ratio = value.width_ratio ?? value.scale_ratio;
+  if (ratio != null) out.width_ratio = ratio;
+  if (value.namespace != null) out.namespace = value.namespace;
+  return out;
 }
 
 export function mainFields(spec: BlockSpec, value: Record<string, unknown>): FieldSpec[] {
   let main = spec.fields.filter((f) => f.role === "main");
   // A drawing's card shows its namespace: the name its geometry gets, as shapely objects.
-  if (spec.code === "_img" && isDrawingSource(value.source ?? value.src)) {
+  if (spec.code === "_drawing" || (spec.code === "_img" && isDrawingSource(value.source ?? value.src))) {
     const ns = spec.fields.find((f) => f.name === "namespace");
     if (ns) main = [...main, ns];
   }

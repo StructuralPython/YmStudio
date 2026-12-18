@@ -357,6 +357,28 @@ describe("blocks written as a mapping or a string", () => {
     expect(mainFields(img, { source: "photo.png" }).map((f) => f.name)).toEqual(["source"]);
     expect(mainFields(base, { source: "_drawings/plate.svg" }).map((f) => f.name)).toEqual(["source"]); // an older ymprint: no field
   });
+
+  it("a _drawing card shows its namespace; an _img drawing converts to _drawing, but not one with a link", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { readSchema, mainFields, imgAsDrawing, codeLanguage } = await import("../src/core/schema");
+    const s = readSchema(JSON.parse(readFileSync("examples/demo/ym.schema.json", "utf8")));
+    const img = s.byCode.get("_img")!;
+    const ns = { ...s.byCode.get("_hc")!.fields.find((f) => f.name === "namespace")!, description: "Its geometry" };
+    const drawing = { ...img, code: "_drawing", fields: [img.fields.find((f) => f.name === "source")!, ns] };
+    expect(mainFields(drawing, { source: "plans/a.svg" }).map((f) => f.name)).toEqual(["source", "namespace"]);
+    expect(codeLanguage("_drawing", "source")).toBeUndefined(); // a file, not code
+    expect(imgAsDrawing({ src: "_drawings/a.svg", caption: "Plan", scale_ratio: 0.5, namespace: "plan" }))
+      .toEqual({ source: "_drawings/a.svg", caption: "Plan", width_ratio: 0.5, namespace: "plan" });
+    expect(imgAsDrawing({ source: "_drawings/a.svg", link: "https://example.com" })).toBeNull();
+    expect(imgAsDrawing({ source: "photo.png" })).toBeNull();
+  });
+
+  it("an old ymprint's failure on a drawing says to upgrade", async () => {
+    const { briefError } = await import("../src/editor/App");
+    const log = "Block '_img' could not be rendered: UnidentifiedImageError: cannot identify image file 'Q:\\x\\_drawings\\plan-01.svg'";
+    expect(briefError(log)).toMatch(/ymprint 0\.29 or later/);
+    expect(briefError("Block '_img' could not be rendered: UnidentifiedImageError: cannot identify image file 'a.png'")).not.toMatch(/0\.29/);
+  });
 });
 
 describe("the field palette", () => {
