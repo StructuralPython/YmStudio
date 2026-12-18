@@ -245,9 +245,39 @@ function runSmoke(win: BrowserWindow) {
 /** A File menu command, for the focused window's page to carry out. */
 const menu = (action: string) => BrowserWindow.getFocusedWindow()?.webContents.send("ym:menu", action);
 
+/** The requests from the window being answered now, for the stall log below. */
+const running = new Map<number, string>();
+let requestSeq = 0;
+
 function handle<A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R> | R) {
-  ipcMain.handle(`ym:${name}`, (_e, ...args) => fn(...(args as A)));
+  ipcMain.handle(`ym:${name}`, async (_e, ...args) => {
+    const id = ++requestSeq;
+    running.set(id, name);
+    try {
+      return await fn(...(args as A));
+    } finally {
+      running.delete(id);
+    }
+  });
 }
+
+/**
+ * The main process passes the window its keyboard input: while its thread is
+ * busy (a synchronous file access on a slow drive, say), typing waits. Such a
+ * stall is written to the log, with the requests that were under way, so it
+ * can be traced.
+ */
+const STALL_MS = 500;
+let tick = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  const late = now - tick - 250;
+  tick = now;
+  if (late >= STALL_MS) {
+    const during = [...new Set(running.values())].join(", ") || "no request";
+    console.error(`[stall] the main process was busy for ${late} ms (during: ${during})`);
+  }
+}, 250).unref();
 
 handle("initial", (fromArg?: string) => {
   const last = recent().find((p) => existsSync(p));

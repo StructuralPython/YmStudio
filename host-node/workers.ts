@@ -9,7 +9,7 @@
  * stdout. Each ends when its stdin closes, so neither outlives the app.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { readdirSync, statSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 type Message = Record<string, any>;
@@ -138,10 +138,17 @@ export class LineWorker {
   }
 }
 
-/** True if a .py file in 'dir' changed after 'since' (a document's own modules are imported once per daemon). */
-export function pythonChangedSince(dir: string, since: number): boolean {
+/**
+ * True if a .py file in 'dir' changed after 'since' (a document's own modules are
+ * imported once per daemon). Asynchronous, as every file access on the main process
+ * must be: on a network or cloud drive a stat can take seconds, and a synchronous
+ * one would hold up the app's keyboard input meanwhile.
+ */
+export async function pythonChangedSince(dir: string, since: number): Promise<boolean> {
   try {
-    return readdirSync(dir).some((f) => f.endsWith(".py") && statSync(join(dir, f)).mtimeMs > since);
+    const py = (await readdir(dir)).filter((f) => f.endsWith(".py"));
+    const times = await Promise.all(py.map((f) => stat(join(dir, f)).then((s) => s.mtimeMs, () => 0)));
+    return times.some((t) => t > since);
   } catch {
     return false;
   }

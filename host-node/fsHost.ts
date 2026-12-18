@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { spawn } from "node:child_process";
@@ -47,13 +47,21 @@ export function isUntitled(path: string) {
 }
 
 /**
+ * Whether a path exists. Asynchronous: this runs in the app's main process, which
+ * also passes on keyboard input, and on a network or cloud drive (Egnyte,
+ * OneDrive, a mapped share) a synchronous check can stall for seconds.
+ * Keep synchronous file access out of everything that runs while typing.
+ */
+export const exists = (p: string) => access(p).then(() => true, () => false);
+
+/**
  * A new, empty document. With 'at', that file (which must not exist yet), its
  * folder made if needed; without, the next free Untitled-N.yml.
  */
 export async function newDocument(at?: string): Promise<string> {
   if (at) {
     const path = resolve(/\.ya?ml$/i.test(at) ? at : `${at}.yml`);
-    if (existsSync(path)) throw new Error(`${basename(path)} already exists there`);
+    if (await exists(path)) throw new Error(`${basename(path)} already exists there`);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, "", { encoding: "utf8", flag: "wx" });
     return path;
@@ -61,7 +69,7 @@ export async function newDocument(at?: string): Promise<string> {
   await mkdir(untitledDir, { recursive: true });
   for (let n = 1; ; n++) {
     const path = join(untitledDir, `Untitled-${n}.yml`);
-    if (!existsSync(path)) {
+    if (!(await exists(path))) {
       await writeFile(path, "", "utf8");
       return path;
     }
@@ -69,10 +77,10 @@ export async function newDocument(at?: string): Promise<string> {
 }
 
 /** The project config (`*.ymprint.yml`) nearest above 'dir', as ymprint finds it, or null. */
-export function projectConfigAbove(dir: string): string | null {
+export async function projectConfigAbove(dir: string): Promise<string | null> {
   for (let d = resolve(dir); ; d = dirname(d)) {
     try {
-      const hit = readdirSync(d).find((f) => /\.ymprint\.ya?ml$/i.test(f));
+      const hit = (await readdir(d)).find((f) => /\.ymprint\.ya?ml$/i.test(f));
       if (hit) return join(d, hit);
     } catch { /* unreadable: keep going up */ }
     if (dirname(d) === d) return null;
@@ -98,8 +106,8 @@ export async function renameFile(path: string, stem: string): Promise<FileChange
   const to = join(dirname(from), name + extname(from));
   if (to === from) return { path: from, changes: [], notes: [] };
   // A case-only change on a case-insensitive disk is the same file: allowed.
-  if (existsSync(to) && to.toLowerCase() !== from.toLowerCase()) throw new Error(`${basename(to)} already exists there`);
-  if (projectConfigAbove(dirname(from))) {
+  if ((await exists(to)) && to.toLowerCase() !== from.toLowerCase()) throw new Error(`${basename(to)} already exists there`);
+  if (await projectConfigAbove(dirname(from))) {
     const worker = await ymDaemon(dirname(from), true);
     if (!worker || !daemon?.features.has("rename")) throw new Error(NEEDS_024("Renaming"));
     const r = answer(await worker.request({ cmd: "rename", path: from, to }, 60_000, undefined, { keepOnTimeout: true }));
@@ -119,7 +127,7 @@ export async function deleteFile(path: string, trash?: (path: string) => Promise
   const p = resolve(path);
   if (!(await stat(p)).isFile()) throw new Error(`${basename(p)} isn't a file`);
   const out: FileChange = { changes: [], notes: [] };
-  if (projectConfigAbove(dirname(p))) {
+  if (await projectConfigAbove(dirname(p))) {
     const worker = await ymDaemon(dirname(p), true);
     if (!worker || !daemon?.features.has("remove")) throw new Error(NEEDS_024("Deleting"));
     const r = answer(await worker.request({ cmd: "remove", path: p }, 60_000, undefined, { keepOnTimeout: true }));
@@ -172,7 +180,7 @@ export async function saveDocumentAs(from: string, to: string, text: string) {
     for (const rel of graphicsIn(text)) {
       const a = join(src, rel);
       const b = join(dirname(target), rel);
-      if (existsSync(a) && !existsSync(b)) {
+      if ((await exists(a)) && !(await exists(b))) {
         await mkdir(dirname(b), { recursive: true });
         await writeFile(b, await readFile(a));
         copied.push(rel);
@@ -188,7 +196,7 @@ export async function saveDocumentAs(from: string, to: string, text: string) {
  * in the untitled folder that no other untitled document uses.
  */
 export async function discardUntitled(path: string, text?: string) {
-  if (!isUntitled(path) || !existsSync(path)) return;
+  if (!isUntitled(path) || !(await exists(path))) return;
   const own = graphicsIn(text ?? (await readFile(path, "utf8")));
   rmSync(path, { force: true });
   rmSync(path.replace(/\.ya?ml$/i, ".pdf"), { force: true }); // its preview
@@ -212,12 +220,14 @@ export async function listFolder(root: string): Promise<{ root: string; files: s
   const walk = async (dir: string, depth: number) => {
     if (files.length >= MAX_FILES || depth > 6) return;
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    // A virtual environment (a folder with pyvenv.cfg) holds no documents.
+    if (depth > 0 && entries.some((e) => e.name === "pyvenv.cfg" && !e.isDirectory())) return;
     entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     for (const e of entries) {
       if (e.name.startsWith(".")) continue;
       const p = join(dir, e.name);
       if (e.isDirectory()) {
-        if (SKIP_DIRS.has(e.name) || existsSync(join(p, "pyvenv.cfg"))) continue;
+        if (SKIP_DIRS.has(e.name)) continue;
         await walk(p, depth + 1);
       } else if (/\.ya?ml$/i.test(e.name) && !/\.ymprint\.ya?ml$/i.test(e.name)) {
         files.push(relative(top, p).split(/[\\/]/).join("/"));
@@ -276,13 +286,13 @@ const MODELINE = /^#\s*yaml-language-server:\s*\$schema=(\S+)/m;
  * schema files in the folder, there is no telling which is meant.
  */
 export async function loadSchema(docPath: string): Promise<{ schema: unknown; from: string }> {
-  const text = existsSync(docPath) ? await readFile(docPath, "utf8") : "";
+  const text = await readFile(docPath, "utf8").catch(() => "");
   const m = MODELINE.exec(text.split("\n").slice(0, 5).join("\n"));
   if (m && !/^https?:/.test(m[1])) {
     const file = resolve(dirname(docPath), m[1]);
-    if (existsSync(file)) return { schema: JSON.parse(await readFile(file, "utf8")), from: file };
+    if (await exists(file)) return { schema: JSON.parse(await readFile(file, "utf8")), from: file };
   }
-  const config = projectConfigAbove(dirname(resolve(docPath)));
+  const config = await projectConfigAbove(dirname(resolve(docPath)));
   const dir = config ? dirname(config) : dirname(resolve(docPath));
   const found = (await readdir(dir).catch(() => [] as string[])).filter((f) => f.endsWith(".schema.json"));
   if (found.length === 1) return { schema: JSON.parse(await readFile(join(dir, found[0]), "utf8")), from: join(dir, found[0]) };
@@ -336,9 +346,9 @@ const FONT_LIST_MS = 5 * 60_000;
  * with only the usable ones. Asked once per project folder every few minutes; an
  * older ymprint, or a failure, gives none.
  */
-export function listFonts(docPath: string): Promise<FontInfo[]> {
+export async function listFonts(docPath: string): Promise<FontInfo[]> {
   const dir = dirname(resolve(docPath));
-  const config = projectConfigAbove(dir);
+  const config = await projectConfigAbove(dir);
   const key = folderKey(config ? dirname(config) : dir);
   const cached = fontLists.get(key);
   if (cached && Date.now() - cached.at < FONT_LIST_MS) return cached.fonts;
@@ -544,7 +554,7 @@ async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | nu
     (!anyFolder && (
       // ymprint 0.25.2+ renders each document in its own folder: one daemon serves all.
       (daemon.dir !== folderKey(dir) && !daemon.features.has("any_folder")) ||
-      pythonChangedSince(dir, daemon.worker.started)
+      (await pythonChangedSince(dir, daemon.worker.started))
     ))
   );
   if (daemon && stale) {
@@ -724,7 +734,7 @@ const NEEDS_022 = "Projects need ymprint 0.22 or later: uv tool upgrade ymprint"
 const NEEDS_PARTIAL = "Adding a partial needs ymprint 0.34 or later: uv tool upgrade ymprint";
 
 async function projectDaemon(path: string, feature: string): Promise<LineWorker> {
-  const dir = existsSync(path) && (await stat(path)).isDirectory() ? path : dirname(resolve(path));
+  const dir = (await stat(path).then((s) => s.isDirectory(), () => false)) ? path : dirname(resolve(path));
   const worker = await ymDaemon(dir, true);
   if (!worker || !daemon?.features.has(feature)) throw new Error(NEEDS_022);
   return worker;
