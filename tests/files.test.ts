@@ -148,3 +148,23 @@ describe("partials", () => {
     expect(partialName("  ")).toBe("name");
   });
 });
+
+describe("file checks off the main thread", () => {
+  it("finds the project config above a folder, asynchronously", async () => {
+    const { projectConfigAbove } = await import("../host-node/fsHost");
+    const root = mkdtempSync(join(tmpdir(), "ym-cfg-"));
+    mkdirSync(join(root, "a", "b"), { recursive: true });
+    writeFileSync(join(root, "a", "x.ymprint.yml"), "");
+    const found = projectConfigAbove(join(root, "a", "b"));
+    expect(found).toBeInstanceOf(Promise);
+    expect(await found).toBe(join(root, "a", "x.ymprint.yml"));
+  });
+  it("sees a module changed since the daemon started, asynchronously", async () => {
+    const { pythonChangedSince } = await import("../host-node/workers");
+    const root = mkdtempSync(join(tmpdir(), "ym-py-"));
+    writeFileSync(join(root, "calc.py"), "x = 1\n");
+    expect(await pythonChangedSince(root, Date.now() + 60_000)).toBe(false);
+    expect(await pythonChangedSince(root, 0)).toBe(true);
+    expect(await pythonChangedSince(join(root, "missing"), 0)).toBe(false);
+  });
+});
