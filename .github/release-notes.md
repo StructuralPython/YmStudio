@@ -2,7 +2,9 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**New in this version:** **Properties** in the drawing editor (next to Line): select a shape and type named values for it, one a line as `key: value` (`mark: B1`, `load: 12 kN/m`). They don't show on the drawing; with `namespace:` on its `_drawing` (ymprint 0.32), each `Drawing` has them in `.properties`. Its `object_type` now also says which geometry it has: a closed line is a `polygon`, a line a `linestring`.
+**New in this version:** with Live on, saving a drawing you edited again re-renders the PDF, so its picture and the geometry and properties your calculations read are up to date.
+
+**Since 0.1.29:** **Properties** in the drawing editor (next to Line): select a shape and type named values for it, one a line as `key: value` (`mark: B1`, `load: 12 kN/m`). They don't show on the drawing; with `namespace:` on its `_drawing` (ymprint 0.32), each `Drawing` has them in `.properties`. Its `object_type` now also says which geometry it has: a closed line is a `polygon`, a line a `linestring`.
 
 **Since 0.1.27:** with `namespace:` on a `_drawing`, your calculations get a list of `Drawing` objects: each shape's shapely geometry in `.geometry`, and how it's drawn: `line_color`, `fill_color`, `line_weight`, `line_type`, its label in `text`, and more. Save a drawing again to give an older one its style and type.
 
