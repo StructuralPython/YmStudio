@@ -619,3 +619,10 @@ kbd { font-size: 11px; opacity: .7; }
 .drawing-error { color: #b3261e; }
 .drawing-head button { margin-left: auto; height: 28px; padding: 0 12px; border: 1px solid var(--line, #d6d3dc); border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
 .drawing-overlay iframe { flex: 1; width: 100%; border: 0; }
+
+/* A block that ProseMirror has selected whole (a node selection: clicking into a
+   card, Ctrl . into its other fields) gets .ProseMirror-hideselection on the editor,
+   which hides the caret and text selection for everything inside, the card's
+   fields included. Fields keep theirs. (CodeMirror draws its own.) */
+.ProseMirror-hideselection .ym-card :is(input, textarea, select) { caret-color: auto; }
+.ProseMirror-hideselection .ym-card :is(input, textarea)::selection { background: #b4d3fb; color: inherit; }
