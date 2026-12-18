@@ -19,6 +19,7 @@ import { availableAt, complete } from "../core/vars";
 import { baseName, dirName, joinPath } from "../core/paths";
 import { QuickOpen, type QuickItem } from "./QuickOpen";
 import { focusMain, focusMainSoon, focusFirst, setLeaveEditor } from "./blockui/focus";
+import { useBlockModes } from "./blockModes";
 import { BlockInspector } from "./blockui/Inspector";
 import { BLOCK_UIS, setBlockUi, setEnv as setEnvStore, useEnv as useEnvStore, type BlockUi } from "./store";
 import type { BundledApp, Host, RenderResult, VarReport } from "../host/host";
@@ -404,6 +405,8 @@ export function App({ host }: { host: Host }) {
       return true;
     },
   });
+  // Command mode and edit mode, as in Jupyter (blockModes.ts).
+  const modes = useBlockModes(editor as any, configText === null);
 
   // --- paste anything ---------------------------------------------------------------
   const [pasted, setPasted] = useState<PasteState | null>(null);
@@ -1672,6 +1675,13 @@ export function App({ host }: { host: Host }) {
             </div>
           )}
           {!docPath && <Welcome recent={recentDocs} onCommand={runCommand} onOpen={(p) => load(p).catch(fail)} />}
+          {/* Command mode's keyboard focus (blockModes.ts): outside the editor, so no caret. */}
+          <div ref={modes.sink} className="ym-cmd-sink" tabIndex={-1} aria-label="Command mode: arrows move between blocks, Enter edits" />
+          {modes.command && (
+            <div className="ym-cmd-hint" role="status">
+              <b>Command mode</b> <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> edit · <kbd>a</kbd>/<kbd>b</kbd> add above/below · <kbd>d</kbd><kbd>d</kbd> delete · <kbd>x</kbd> <kbd>c</kbd> <kbd>v</kbd> cut copy paste · <kbd>z</kbd> undelete
+            </div>
+          )}
           <BlockNoteView editor={editor} slashMenu={false} theme="light" className={configText !== null ? "hidden-editor" : undefined}
             onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); setDocTick((t) => t + 1); }}
             onSelectionChange={() => {
