@@ -1801,6 +1801,9 @@ export function App({ host }: { host: Host }) {
               }
             }
             setEnv({ assetsVersion: getEnv().assetsVersion + 1 });
+            // The document's YAML may not change (a drawing edited again), but what it prints does:
+            // its picture, and the geometry and properties a namespace gives. With Live on, render it.
+            if (!first && liveRef.current && configRef.current === null) void runRenderRef.current("save");
           }}
           onClose={() => { setDrawing(null); backToEditor(editor); }} />
       )}
