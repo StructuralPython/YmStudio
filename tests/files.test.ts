@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { configureUntitled, deleteFile, discardUntitled, graphicsIn, isUntitled, listFolder, newDocument, openDocument, renameFile, saveDocumentAs } from "../host-node/fsHost";
 import { dirName, joinPath } from "../src/core/paths";
 import { score } from "../src/editor/QuickOpen";
+import { partialName } from "../src/editor/ProjectPanel";
 
 let root: string;
 let scratch: string;
@@ -136,5 +137,14 @@ describe("Quick Open matching", () => {
     expect(score("bm", "calcs/beam.yml")).not.toBeNull();
     expect(score("mb", "calcs/beam.yml")).toBeNull();
     expect(score("beam", "x/beam.yml")!).toBeLessThan(score("beam", "beam-notes/zz.yml")!);
+  });
+});
+
+describe("partials", () => {
+  it("names a partial from its file, as ymprint does", () => {
+    expect(partialName("lib/mr_calc.yml")).toBe("mr_calc");
+    expect(partialName("lib\\mr-calc.yaml")).toBe("mr_calc");
+    expect(partialName("2span")).toBe("_2span");
+    expect(partialName("  ")).toBe("name");
   });
 });

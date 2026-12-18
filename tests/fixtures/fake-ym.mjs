@@ -31,6 +31,10 @@ if (cmd === "daemon") {
       log("daemon project");
       return send({ event: "project", id: r.id, root: "/p", config: "/p/p.ymprint.yml", name: "p.ymprint.yml", problem: null, steps: [], sources: [] });
     }
+    if (r.cmd === "add") {
+      log(`daemon add ${JSON.stringify({ path: r.path, partial: r.partial ?? null })}`);
+      return send({ event: "added", id: r.id, path: r.path, existing: false, registered: [], already_built: null, notes: [] });
+    }
     if (r.cmd === "build") {
       log("daemon build");
       send({ event: "step", id: r.id, step: "a.yml", status: "built" });

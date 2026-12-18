@@ -721,6 +721,7 @@ export type ProjectInfo =
   | { root: null; unsupported?: string };
 
 const NEEDS_022 = "Projects need ymprint 0.22 or later: uv tool upgrade ymprint";
+const NEEDS_PARTIAL = "Adding a partial needs ymprint 0.34 or later: uv tool upgrade ymprint";
 
 async function projectDaemon(path: string, feature: string): Promise<LineWorker> {
   const dir = existsSync(path) && (await stat(path)).isDirectory() ? path : dirname(resolve(path));
@@ -753,10 +754,17 @@ export async function projectInfo(docPath: string): Promise<ProjectInfo> {
   }
 }
 
-/** Creates and registers a document in the project, as `ymproj add` does; returns its path. */
-export async function addToProject(path: string): Promise<{ path: string; registered: string[]; notes: string[]; existing: boolean }> {
+/**
+ * Creates and registers a document in the project, as `ymproj add` does; returns its path.
+ * With 'partial', a partial, as `ymproj add --partial NAME`, NAME from the file's name.
+ */
+export async function addToProject(
+  path: string, opts: { partial?: boolean } = {},
+): Promise<{ path: string; registered: string[]; notes: string[]; existing: boolean }> {
   const worker = await projectDaemon(dirname(resolve(path)), "add");
-  return answer(await worker.request({ cmd: "add", path: resolve(path) }, 60_000, undefined, { keepOnTimeout: true }));
+  if (opts.partial && !daemon?.features.has("add_partial")) throw new Error(NEEDS_PARTIAL);
+  const request = { cmd: "add", path: resolve(path), ...(opts.partial ? { partial: true } : {}) };
+  return answer(await worker.request(request, 60_000, undefined, { keepOnTimeout: true }));
 }
 
 export interface BuildStep {

@@ -322,6 +322,9 @@ kbd { font-size: 11px; opacity: .7; }
 .pj-add { display: grid; gap: 3px; margin-bottom: 8px; }
 .pj-add input { font: 13px Inter, sans-serif; padding: 4px 6px; border: 1px solid var(--accent); border-radius: 5px; }
 .pj-add small, .pj-note { color: var(--mute); font-size: 12px; }
+.pj-kind { display: flex; gap: 12px; font-size: 12.5px; }
+.pj-kind label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.pj-kind input { margin: 0; }
 .pj-note.warn { color: #8a5a00; }
 .pj-list, .pj-list ul { list-style: none; margin: 0; padding: 0; }
 .pj-dirname { display: block; margin: 8px 0 2px; color: var(--mute); font-size: 12px; }
