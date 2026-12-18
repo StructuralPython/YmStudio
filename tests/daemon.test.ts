@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildProject, previewPdf, projectInfo, renderPdf, stopWorkers } from "../host-node/fsHost";
+import { addToProject, buildProject, previewPdf, projectInfo, renderPdf, stopWorkers } from "../host-node/fsHost";
 import { configureTools } from "../host-node/tools";
 
 const fixtures = join(__dirname, "fixtures");
@@ -121,6 +121,19 @@ describe("rendering through the ym daemon", () => {
     const b = await buildProject(dir, (s) => steps.push(`${s.step} ${s.status}`));
     expect(steps).toEqual(["a.yml built", "b.yml failed"]);
     expect(b.ok).toBe(false);
+  });
+
+  it("adds a partial when ymprint can, and says which ymprint it needs when not", async () => {
+    process.env.FAKE_YM_FEATURES = "text,project,add";
+    await addToProject(join(dir, "doc.yml"));
+    await expect(addToProject(join(dir, "lib", "mr_calc.yml"), { partial: true })).rejects.toThrow(/partial needs ymprint 0\.34/);
+    stopWorkers();
+    process.env.FAKE_YM_FEATURES = "text,project,add,add_partial";
+    await addToProject(join(dir, "lib", "mr_calc.yml"), { partial: true });
+    expect(calls().filter((c) => c.startsWith("daemon add"))).toEqual([
+      `daemon add ${JSON.stringify({ path: join(dir, "doc.yml"), partial: null })}`,
+      `daemon add ${JSON.stringify({ path: join(dir, "lib", "mr_calc.yml"), partial: true })}`,
+    ]);
   });
 
   it("explains that projects need ymprint 0.22", async () => {

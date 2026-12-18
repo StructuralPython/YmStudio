@@ -44,6 +44,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const [result, setResult] = useState<BuildResult | null>(null);
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState("");
+  // What + New makes in a project: a document (the project's `_add` rules apply) or a partial.
+  const [newKind, setNewKind] = useState<"document" | "partial">("document");
   const [open, setOpen] = useState<string | null>(null);
   // An opened project (folder) wins over the project around the document, as in VS Code.
   const where = openedFolder ?? docPath;
@@ -57,6 +59,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
+  // A note to show after the next refresh, which would clear it: opening the file just added reads the project again.
+  const keptNote = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     if (!where) return;
     const n = ++seq.current;
@@ -65,7 +69,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
       if (n !== seq.current) return;
       if (p.root) {
         setProject(p as Project);
-        setNote(null);
+        setNote(keptNote.current);
+        keptNote.current = null;
         // Its documents that `ym build` doesn't make, listed so they can be opened too.
         const l = await host.listFolder(p.root).catch(() => null);
         if (n === seq.current) setListing(l);
@@ -108,14 +113,23 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const add = async () => {
     if (!project || !newPath.trim()) return;
     let rel = newPath.trim().replace(/\\/g, "/");
+    const partial = newKind === "partial";
     if (!/\.(ya?ml|py)$/i.test(rel)) rel += ".yml";
+    if (partial && !/\.ya?ml$/i.test(rel)) { setNote("A partial is a document: name it .yml."); return; }
     try {
-      const r = await host.addToProject(joinPath(project.root, rel));
+      const r = await host.addToProject(joinPath(project.root, rel), { partial });
       setAdding(false);
       setNewPath("");
+      const told = partial
+        ? [...r.registered.map((l) => `Project config: ${l.replace(/`/g, "")}.`), `Include it with _include: ${partialName(r.path)}.`]
+        : [];
+      const message = [...told, ...r.notes].join(" ") || null;
+      keptNote.current = message;
       await refresh();
-      if (/\.ya?ml$/i.test(r.path)) onOpen(r.path);
-      setNote(r.notes.length ? r.notes.join(" ") : null);
+      if (/\.ya?ml$/i.test(r.path)) {
+        keptNote.current = message;
+        onOpen(r.path);
+      }
     } catch (e: any) {
       setNote(String(e?.message ?? e));
     }
@@ -328,9 +342,22 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
       </div>
       {adding && (
         <form className="pj-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <input autoFocus placeholder="folder/name.yml" value={newPath} onChange={(e) => setNewPath(e.target.value)}
+          <div className="pj-kind" role="radiogroup" aria-label="What to make">
+            {(["document", "partial"] as const).map((k) => (
+              <label key={k} title={k === "partial"
+                ? "Content that documents include with _include: declared in _data by its file, not built"
+                : "A document ym build makes"}>
+                <input type="radio" name="pj-kind" checked={newKind === k} onChange={() => setNewKind(k)} />
+                {k === "document" ? "Document" : "Partial"}
+              </label>
+            ))}
+          </div>
+          <input autoFocus placeholder={newKind === "partial" ? "lib/name.yml" : "folder/name.yml"} value={newPath}
+            onChange={(e) => setNewPath(e.target.value)} aria-label="New file"
             onKeyDown={(e) => e.key === "Escape" && setAdding(false)} />
-          <small>In {project.root}. The project's naming rules apply.</small>
+          <small>{newKind === "partial"
+            ? <>In {project.root}. Documents include it by its file's name: <code>_include: {partialName(newPath)}</code>.</>
+            : <>In {project.root}. The project's naming rules apply.</>}</small>
         </form>
       )}
       {project.problem && <p className="pj-note warn">{project.problem}</p>}
@@ -475,4 +502,11 @@ function samePath(a: string) {
   const norm = (p: string) => (/^[A-Za-z]:/.test(p) ? p.replace(/\//g, "\\").toLowerCase() : p);
   const na = norm(a);
   return (b: string) => norm(b) === na;
+}
+
+/** The name a partial at 'path' gets, as ymprint makes it from the file's name: `lib/mr-calc.yml` is `mr_calc`. */
+export function partialName(path: string): string {
+  const stem = (path.trim().split(/[\\/]/).pop() ?? "").replace(/\.ya?ml$/i, "");
+  const name = stem.replace(/[^\p{L}\p{N}_]/gu, "_");
+  return !name ? "name" : /^\d/.test(name) ? `_${name}` : name;
 }

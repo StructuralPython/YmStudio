@@ -26,7 +26,7 @@ export interface YmBridge {
   initProject(folder: string): Promise<any>;
   recent(): Promise<string[]>;
   project(path: string): Promise<any>;
-  projectAdd(path: string): Promise<any>;
+  projectAdd(path: string, partial?: boolean): Promise<any>;
   projectBuild(path: string, all: boolean, onStep: (s: any) => void): Promise<any>;
   vars(doc: string, text: string): Promise<any>;
   partial(doc: string, ref: string): Promise<any>;
@@ -84,7 +84,7 @@ export function electronHost(b: YmBridge): Host {
     initProject: (f) => b.initProject(f),
     recentDocuments: () => b.recent(),
     project: (p) => b.project(p),
-    addToProject: (p) => b.projectAdd(p),
+    addToProject: (p, opts) => b.projectAdd(p, !!opts?.partial),
     buildProject: (p, onStep, all) => b.projectBuild(p, !!all, onStep),
     inspectVars: (d, t) => b.vars(d, t),
     partialInfo: (d, r) => b.partial(d, r),

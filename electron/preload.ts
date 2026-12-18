@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
   initProject: (folder: string) => invoke("init-project", folder),
   recent: () => invoke("recent"),
   project: (path: string) => invoke("project", path),
-  projectAdd: (path: string) => invoke("project-add", path),
+  projectAdd: (path: string, partial?: boolean) => invoke("project-add", path, partial),
   // Each finished step comes as an event tagged with this build's token.
   projectBuild: (path: string, all: boolean, onStep: (s: unknown) => void) => {
     const token = `${Date.now()}-${Math.random()}`;
