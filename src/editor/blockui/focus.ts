@@ -2,7 +2,7 @@
  * Moving the keyboard between the document and a block's fields, so a block
  * can be added, filled in and left without the mouse:
  *   /hc Enter      → the new block's main field (its source)
- *   Esc            → out of the block, to the line after it
+ *   Esc            → command mode, on the block (see blockModes.ts)
  *   Enter on a block selected in the document → its main field
  */
 const FOCUSABLE = ".cm-content, input, textarea, select, button.chip";
@@ -46,8 +46,13 @@ export function setLeaveEditor(e: LeaveEditor) {
   editorRef = e;
 }
 
-/** Out of a block to the text after it, adding an empty line if there's none. */
+/** Out of a block's fields: command mode, with the block highlighted (blockModes.ts). */
 export function leaveBlock(blockId: string) {
+  window.dispatchEvent(new CustomEvent("ym:command", { detail: blockId }));
+}
+
+/** Out of a block to the text after it, adding an empty line if there's none. */
+export function toLineAfter(blockId: string) {
   const ed = editorRef;
   if (!ed) return;
   (document.activeElement as HTMLElement | null)?.blur();

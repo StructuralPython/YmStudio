@@ -626,3 +626,8 @@ kbd { font-size: 11px; opacity: .7; }
    fields included. Fields keep theirs. (CodeMirror draws its own.) */
 .ProseMirror-hideselection .ym-card :is(input, textarea, select) { caret-color: auto; }
 .ProseMirror-hideselection .ym-card :is(input, textarea)::selection { background: #b4d3fb; color: inherit; }
+/* Command mode (blockModes.ts): the highlighted block, the keyboard's sink, the key hint. */
+.bn-block.ym-cmd > .bn-block-content, .bn-block.ym-cmd > .react-renderer > .bn-block-content { outline: 2px solid var(--accent, #2f7fd8); outline-offset: 3px; border-radius: 4px; background: rgba(47, 127, 216, .06); }
+.ym-cmd-sink { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ym-cmd-hint { position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%); z-index: 50; box-shadow: 0 2px 8px rgba(0,0,0,.12); pointer-events: none; padding: 5px 10px; border-radius: 6px; background: #eef4fc; color: #24456e; font-size: 12px; }
+.ym-cmd-hint kbd { font-size: 11px; padding: 0 4px; margin: 0 1px; border: 1px solid #c4d3e6; border-bottom-width: 2px; border-radius: 4px; background: #fff; }
