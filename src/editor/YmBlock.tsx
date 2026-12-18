@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { parse, stringify } from "yaml";
 import type { BlockSpec, FieldSpec } from "../core/schema";
 import { TABLE_KEY } from "../core/yamlDoc";
-import { useEnv } from "./store";
+import { getEnv, setEnv, useEnv } from "./store";
 import { VarInput } from "./vars/VarInput";
 import { DataGrid } from "./grid/DataGrid";
 import { isRecords, type Row as GridRow } from "../core/grid";
@@ -102,12 +102,16 @@ function SpecBody({ blockId, spec, value, onChange, available }: { blockId: stri
   switch (spec.valueKind) {
     case "object": {
       const obj = asObject(spec, value);
-      return (
+      const source = String(obj.source ?? obj.src ?? "");
+      const body = (
         <>
-          {(spec.code === "_img" || spec.code === "_drawing") && <ImagePreview blockId={blockId} source={String(obj.source ?? obj.src ?? "")} ratio={Number(obj.width_ratio ?? 1)} />}
+          {(spec.code === "_img" || spec.code === "_drawing") && <ImagePreview blockId={blockId} source={source} ratio={Number(obj.width_ratio ?? 1)} />}
+          {spec.code === "_img" && !source && <ImageDropHint />}
           <ObjectBody blockId={blockId} spec={spec} value={value} onChange={onChange} available={available} />
         </>
       );
+      if (spec.code !== "_img") return body;
+      return <ImageTarget obj={obj} onChange={onChange}>{body}</ImageTarget>;
     }
     case "text":
       return (
@@ -242,6 +246,65 @@ function YamlField({ value, onChange }: { value: unknown; onChange: (v: unknown)
           }
         }} />
       {error && <p className="ym-error">{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * An `_img` card that takes an image pasted or dropped anywhere on it (its
+ * fields included): the image is saved next to the document, in `_graphics/`,
+ * and becomes the block's source.
+ */
+function ImageTarget({ obj, onChange, children }: { obj: Record<string, unknown>; onChange: (v: unknown) => void; children: ReactNode }) {
+  const [error, setError] = useState("");
+  const take = (files: File[]) => {
+    const { host, docPath } = getEnv();
+    if (!host || !docPath) return;
+    const file = files[0];
+    setError("");
+    host.saveImage(docPath, file, file.name && file.name !== "image.png" ? file.name : undefined)
+      .then(({ source }) => {
+        const { src: _old, ...rest } = obj;
+        onChange({ ...rest, source });
+        setEnv({ assetsVersion: getEnv().assetsVersion + 1 });
+      })
+      .catch((e) => setError(`Couldn't save the image: ${e?.message ?? e}`));
+  };
+  const grab = (e: React.ClipboardEvent | React.DragEvent, data: DataTransfer | null) => {
+    const files = imagesIn(data);
+    if (!files.length) return; // text: the field under it takes it
+    e.preventDefault();
+    e.stopPropagation();
+    take(files);
+  };
+  return (
+    <div
+      className="ym-img-target"
+      onPasteCapture={(e) => grab(e, e.clipboardData)}
+      onDragOverCapture={(e) => { if (hasImage(e.dataTransfer)) { e.preventDefault(); e.stopPropagation(); } }}
+      onDropCapture={(e) => grab(e, e.dataTransfer)}
+    >
+      {error && <p className="ym-error">{error}</p>}
+      {children}
+    </div>
+  );
+}
+
+/** The image files in a paste or drop. */
+function imagesIn(data: DataTransfer | null): File[] {
+  return Array.from(data?.files ?? []).filter((f) => f.type.startsWith("image/"));
+}
+
+/** Whether a drag carries an image file (its files can't be read until the drop). */
+function hasImage(data: DataTransfer | null): boolean {
+  return Array.from(data?.items ?? []).some((i) => i.kind === "file" && i.type.startsWith("image/"));
+}
+
+/** Shown on an `_img` with no source yet: where its picture can come from. Focus it to paste. */
+function ImageDropHint() {
+  return (
+    <div className="ym-img-drop" tabIndex={0} title="Click here, then paste an image (Ctrl V)">
+      Paste an image here (Ctrl V) or drop one, or type its path in Source.
     </div>
   );
 }

@@ -68,6 +68,8 @@ kbd { font-size: 11px; opacity: .7; }
 .ym-row.wide { grid-column: 1 / -1; align-items: start; }
 .ym-row.wide span { padding-top: 6px; }
 .ym-img { margin: 2px 0 10px; text-align: center; }
+.ym-img-drop { margin: 2px 0 10px; padding: 18px 12px; border: 1.5px dashed var(--line, #c9d1da); border-radius: 6px; text-align: center; color: var(--mute); font-size: 13px; cursor: text; }
+.ym-img-drop:focus { outline: none; border-color: var(--accent); color: var(--ink, inherit); }
 .ym-img img { max-height: 360px; object-fit: contain; border-radius: 4px; }
 .ym-empty { margin: 0; color: var(--mute); font-size: 13px; }
 .ym-error { margin: 4px 0 0; color: #b3261e; font-size: 13px; }
