@@ -3,10 +3,10 @@
   "apps": [
     {
       "name": "ymdraw",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "protocol": "ymdraw/1",
-      "url": "https://github.com/StructuralPython/ymdraw/releases/download/v0.2.0/ymdraw-0.2.0.tar.gz",
-      "sha256": "24b8e626de85d24792b12c8a57974d7ee937b902dc2c1e8ae40502f7ff79808a"
+      "url": "https://github.com/StructuralPython/ymdraw/releases/download/v0.3.0/ymdraw-0.3.0.tar.gz",
+      "sha256": "fb0140aa3dd395765feabfbdc3cbcd3e4a38c4835bd0a919ec28ca78ae002c10"
     }
   ]
 }
