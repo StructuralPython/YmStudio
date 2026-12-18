@@ -47,6 +47,22 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   // What + New makes in a project: a document (the project's `_add` rules apply) or a partial.
   const [newKind, setNewKind] = useState<"document" | "partial">("document");
   const [open, setOpen] = useState<string | null>(null);
+  /** "Not in the build" folded away (kept between sessions). */
+  const [othersFolded, setOthersFolded] = useState(() => {
+    try {
+      return localStorage.getItem(OTHERS_FOLDED) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const foldOthers = (folded: boolean) => {
+    setOthersFolded(folded);
+    try {
+      localStorage.setItem(OTHERS_FOLDED, folded ? "1" : "0");
+    } catch {
+      /* not kept */
+    }
+  };
   // An opened project (folder) wins over the project around the document, as in VS Code.
   const where = openedFolder ?? docPath;
   // Outside any project, the pane lists the opened folder, else the document's own.
@@ -391,9 +407,18 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
       </ul>
       {others.length > 0 && (
         <>
-          <p className="pj-others" title="Documents in the project folder that ym build doesn't make: + New registers new ones, or add them to _build in the project config">Not in the build</p>
+          <button
+            type="button"
+            className="pj-others"
+            aria-expanded={!othersFolded}
+            onClick={() => foldOthers(!othersFolded)}
+            title="Documents in the project folder that ym build doesn't make: + New registers new ones, or add them to _build in the project config. Click to show or hide them."
+          >
+            <span className="pj-fold" aria-hidden="true">{othersFolded ? "▸" : "▾"}</span> Not in the build <span className="pj-count">{others.length}</span>
+          </button>
           <ul className="pj-list">
-            {groupPaths(others).map(([dir, files]) => (
+            {/* Folded: only the open document, if it is one of them. */}
+            {groupPaths(othersFolded ? others.filter((f) => Boolean(current && current(joinPath(project.root, f)))) : others).map(([dir, files]) => (
               <li key={dir || "."} className="pj-dir">
                 {dir && <span className="pj-dirname">{dir}/</span>}
                 <ul>
@@ -417,6 +442,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
 }
 
 const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
+const OTHERS_FOLDED = "ym.othersFolded";
 const extOf = (p: string) => { const b = baseOf(p); const i = b.lastIndexOf("."); return i > 0 ? b.slice(i) : ""; };
 const stemOf = (p: string) => { const b = baseOf(p); return b.slice(0, b.length - extOf(p).length); };
 
