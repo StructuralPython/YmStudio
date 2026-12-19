@@ -29,7 +29,7 @@ The power of page-layout in YmPrint. In a fun and bad-ass editor.
 YmStudio renders with ymprint, which is installed separately. With [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```
-uv tool install "ymprint[hc]" --with forallpeople
+uv tool install "ymprint[hc,drawings]" --with forallpeople --with "beamz9000[ymprint,pycba]" --with jedi --upgrade --force
 ```
 
 This installs `ym`, the `_hc` block (handcalcs) and forallpeople, which the example document uses. Check it with `ym --help`. If ymprint is already installed some other way (pip, a virtual environment, a project checkout), that works too; see [Settings](#settings).
