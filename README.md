@@ -1,6 +1,10 @@
 # YmStudio
 
-A desktop block editor for [ymprint](https://github.com/StructuralPython/ymprint) documents. You write in a word-processor-style editor, and the file it saves is the same ymprint YAML you'd write by hand. Press **Ctrl Enter** and the PDF appears beside the editor.
+It's a special editor for YmPrint YAML.
+
+It's like if you took Notion and mixed it with Jupyter but it allowed you to write custom commands in Python. Oh, and it has a CAD-style drawing tool built-in.
+
+The power of page-layout in YmPrint. In a fun and bad-ass editor.
 
 > **Early preview.** YmStudio is an exploration. It's ready to try, not yet to rely on. Please keep your documents in version control, and [report anything odd](https://github.com/StructuralPython/YmStudio/issues).
 
