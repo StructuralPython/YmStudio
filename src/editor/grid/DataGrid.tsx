@@ -4,9 +4,10 @@
  * at the focused cell, growing the table as needed.
  */
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useKeptText } from "../useKeptText";
 import {
-  addColumn, columnsOf, editCell, looksTabular, moveColumn, numericColumn, parseTsv, pasteAt, recordsFromMatrix,
-  removeColumn, renameColumn, toTsv, type Row,
+  addColumn, columnsOf, typedCell, looksTabular, moveColumn, numericColumn, parseTsv, pasteAt, recordsFromMatrix,
+  removeColumn, renameColumn, toTsv, type Cell, type Row,
 } from "../../core/grid";
 
 interface Props {
@@ -26,7 +27,8 @@ export function DataGrid({ rows, onChange, minRows = 1, readOnly }: Props) {
     requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>(`[data-r="${r}"][data-c="${c}"]`)?.focus());
 
   const setCell = (r: number, c: string, text: string) =>
-    onChange(rows.map((row, i) => (i === r ? { ...row, [c]: editCell(row[c], text) } : row)));
+    onChange(rows.map((row, i) => (i === r ? { ...row, [c]: typedCell(columnBut(r, c), text) } : row)));
+  const columnBut = (r: number, c: string): Cell[] => rows.filter((_, i) => i !== r).map((row) => row[c]);
 
   const onPaste = (e: ClipboardEvent, r: number, c: number) => {
     e.stopPropagation();
@@ -92,9 +94,9 @@ export function DataGrid({ rows, onChange, minRows = 1, readOnly }: Props) {
                 {cols.map((c, ci) => (
                   <td key={c} className={typeof row[c] === "number" ? "num" : ""}>
                     {readOnly ? <span className="ro">{row[c] == null ? "" : String(row[c])}</span> : (
-                      <input data-r={r} data-c={ci} value={row[c] == null ? "" : String(row[c])} spellCheck={false}
+                      <GridCell r={r} ci={ci} value={row[c]} read={(t) => typedCell(columnBut(r, c), t)}
                         onKeyDown={(e) => onKey(e, r, ci)} onPaste={(e) => onPaste(e, r, ci)}
-                        onChange={(e) => setCell(r, c, e.target.value)} />
+                        onText={(t) => setCell(r, c, t)} />
                     )}
                   </td>
                 ))}
@@ -146,4 +148,14 @@ function Header({ name, taken, index, count, onRename, onMove, onRemove }: {
       </span>
     </span>
   );
+}
+
+/** A cell's input: its text kept as typed, so "1." stays while you type 1.5. */
+function GridCell({ r, ci, value, read, onText, onKeyDown, onPaste }: {
+  r: number; ci: number; value: Cell; read: (text: string) => Cell; onText: (text: string) => void;
+  onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void; onPaste: (e: ClipboardEvent<HTMLInputElement>) => void;
+}) {
+  const [text, setText] = useKeptText(value, read);
+  return <input data-r={r} data-c={ci} value={text} spellCheck={false} onKeyDown={onKeyDown} onPaste={onPaste}
+    onChange={(e) => { setText(e.target.value); onText(e.target.value); }} />;
 }

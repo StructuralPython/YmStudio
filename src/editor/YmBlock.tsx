@@ -2,6 +2,7 @@
  * One editor block type for every ymprint block. Its props are the YAML key
  * (`_img`, `_hrule_red`) and the value as JSON; the schema says how to edit it.
  */
+import { useKeptText } from "./useKeptText";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useState, type ReactNode } from "react";
 import { parse, stringify } from "yaml";
@@ -191,8 +192,7 @@ export function Field({ field, value, onChange, available, onEscape, blockId }: 
       // A number, or a `$var` that holds one: typing `$` switches to the variable input.
       return (
         <Row label={label} hint={field.description}>
-          <VarInput available={available} placeholder={placeholder} value={value == null ? "" : String(value)}
-            onChange={(v) => onChange(v === "" ? undefined : v.startsWith("$") || isNaN(Number(v)) ? v : Number(v))} />
+          <NumberInput available={available} placeholder={placeholder} value={value} onChange={onChange} />
         </Row>
       );
     case "longtext":
@@ -385,4 +385,13 @@ function RecordsField({ value, onChange, available }: { value: unknown; onChange
       <button className="ym-link" onClick={() => onChange("$")}>Use a variable instead</button>
     </div>
   );
+}
+
+/** A typed number: "12" and "1.5" are numbers, `$var` and anything else text. */
+export const readNumber = (v: string): unknown => (v.trim() === "" ? undefined : v.trim().startsWith("$") || isNaN(Number(v)) ? v : Number(v));
+
+/** A number field: its text kept as typed, so "1." stays while you type 1.5. */
+function NumberInput({ value, onChange, available, placeholder }: { value: unknown; onChange: (v: unknown) => void; available?: Set<string>; placeholder?: string }) {
+  const [text, setText] = useKeptText(value, readNumber);
+  return <VarInput available={available} placeholder={placeholder} value={text} onChange={(v) => { setText(v); onChange(readNumber(v)); }} />;
 }

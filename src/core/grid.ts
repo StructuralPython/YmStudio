@@ -33,10 +33,16 @@ export function cellValue(text: string): Cell {
   return text;
 }
 
-/** A cell edited in place keeps the column's type: text typed into a number column that isn't a number stays text. */
-export function editCell(old: Cell, text: string): Cell {
-  if (typeof old === "number" || old === "" || old === null) return cellValue(text);
-  return text;
+/**
+ * A cell typed into a column whose other cells are 'others': a number is a number,
+ * unless those cells are all words (a column of names such as B1, B2, where "12"
+ * is a name too). Decided by the column, not by what the cell held midway through
+ * typing ("-" on the way to -5, "1," on the way to 1,250).
+ */
+export function typedCell(others: Cell[], text: string): Cell {
+  const filled = others.filter((v) => v !== "" && v !== null);
+  if (filled.length && filled.every((v) => typeof v === "string" && typeof cellValue(v) === "string")) return text;
+  return cellValue(text);
 }
 
 /**

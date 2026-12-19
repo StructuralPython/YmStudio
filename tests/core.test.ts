@@ -21,6 +21,27 @@ describe("schema", () => {
     expect(schema.byCode.get("_spacer")!.valueKind).toBe("number");
     expect(schema.byCode.get("_hrule")!.valueKind).toBe("empty");
   });
+  it("reads optional and union fields as pydantic writes them", () => {
+    // A plugin block's model: Optional[float], int | float, Optional[str], Optional[int | list].
+    const custom = readSchema({
+      $defs: {
+        block_plug: {
+          type: "object",
+          properties: {
+            rate: { anyOf: [{ type: "number" }, { type: "null" }], default: null },
+            count: { anyOf: [{ type: "integer" }, { type: "number" }] },
+            note: { anyOf: [{ type: "string" }, { type: "null" }], default: null },
+            rows: { anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }, { type: "null" }] },
+          },
+        },
+      },
+    });
+    const kind = (n: string) => custom.byCode.get("_plug")!.fields.find((f) => f.name === n)!.kind;
+    expect(kind("rate")).toBe("number");
+    expect(kind("count")).toBe("number");
+    expect(kind("note")).toBe("text");
+    expect(kind("rows")).toBe("yaml");
+  });
   it("reads enum fields", () => {
     const cap = schema.byCode.get("_code")!.fields.find((f) => f.name === "theme");
     expect(cap?.kind).toBe("enum");

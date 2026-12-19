@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asInclude, fromInclude, readValue } from "../src/editor/blockui/IncludeBody";
+import { asInclude, fieldText, fromInclude, readValue } from "../src/editor/blockui/IncludeBody";
 
 describe("_include form values", () => {
   it("reads the short and long forms", () => {
@@ -19,5 +19,16 @@ describe("_include form values", () => {
     expect(readValue("$loads")).toBe("$loads");
     expect(readValue("  ")).toBeUndefined();
     expect(readValue("[1, 2")).toBe("[1, 2");
+  });
+  it("keeps a parameter's text as typed while it reads as the value", () => {
+    // Typing "Trail footwear": at "Trail " the value is "Trail", and the space stays.
+    expect(fieldText("Trail ", "Trail")).toBe("Trail ");
+    // Typing 10.2: at "10." the value is 10, and the point stays.
+    expect(fieldText("10.", 10)).toBe("10.");
+    expect(fieldText("", undefined)).toBe("");
+    // A value changed elsewhere (the YAML, undo) replaces the text.
+    expect(fieldText("10.", 12)).toBe("12");
+    expect(fieldText("Trail ", "Coast")).toBe("Coast");
+    expect(fieldText("x", undefined)).toBe("");
   });
 });
