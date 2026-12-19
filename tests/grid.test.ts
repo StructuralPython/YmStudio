@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addColumn, cellValue, editCell, isRecords, looksTabular, moveColumn, numericColumn, parseTsv, pasteAt, recordsFromMatrix, removeColumn, renameColumn, toTsv } from "../src/core/grid";
+import { addColumn, cellValue, typedCell, isRecords, looksTabular, moveColumn, numericColumn, parseTsv, pasteAt, recordsFromMatrix, removeColumn, renameColumn, toTsv } from "../src/core/grid";
 
 describe("cells", () => {
   it("types numbers, keeps codes and words as text", () => {
@@ -12,9 +12,15 @@ describe("cells", () => {
     expect(cellValue(" ")).toBe("");
   });
   it("keeps a text column text when a number is typed", () => {
-    expect(editCell("B1", "12")).toBe("12");
-    expect(editCell(4, "12")).toBe(12);
-    expect(editCell(4, "n/a")).toBe("n/a");
+    expect(typedCell(["B1", "B2"], "12")).toBe("12");
+    expect(typedCell([4], "12")).toBe(12);
+    expect(typedCell([4], "n/a")).toBe("n/a");
+    // Decided by the column, not by the cell's text midway through typing.
+    expect(typedCell([4, ""], "-5")).toBe(-5);
+    expect(typedCell([], ".5")).toBe(0.5);
+    expect(typedCell([4], "1,250")).toBe(1250);
+    // Numbers stored as text by mistake don't make a column of words.
+    expect(typedCell(["12", "15"], "7")).toBe(7);
   });
 });
 

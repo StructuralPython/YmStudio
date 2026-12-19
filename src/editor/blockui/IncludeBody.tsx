@@ -12,6 +12,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { parse } from "yaml";
 import { useEnv } from "../store";
+import { keptText } from "../../core/keptText";
+import { useKeptText } from "../useKeptText";
 import type { PartialInfo } from "../../host/host";
 
 type Json = Record<string, any>;
@@ -48,6 +50,17 @@ export function readValue(text: string): unknown {
 }
 
 const show = (v: unknown) => (v === undefined || v === null ? "" : typeof v === "string" ? v : JSON.stringify(v));
+
+/** The text a parameter's field shows for `value`: what was typed, while it still reads as `value`. */
+export function fieldText(typed: string, value: unknown): string {
+  return keptText(typed, value, readValue);
+}
+
+/** A parameter's field: its text kept as typed (keptText), passing on what it reads as. */
+function ParamInput({ value, onText, placeholder }: { value: unknown; onText: (text: string) => void; placeholder?: string }) {
+  const [text, setText] = useKeptText(value, readValue);
+  return <input {...stop} value={text} placeholder={placeholder} onChange={(e) => { setText(e.target.value); onText(e.target.value); }} />;
+}
 
 export function IncludeBody({ value, onChange, available, raw }: {
   value: unknown;
@@ -108,13 +121,17 @@ export function IncludeBody({ value, onChange, available, raw }: {
       {info && !info.error && (
         <>
           {(params.length > 0 || needs.length > 0 || extra.length > 0) && <h4 className="inc-h">With</h4>}
-          {params.map((p) => (
-            <label key={p.name} className="ym-row inc-param" title={p.note ?? undefined}>
-              <span>{p.name}</span>
-              <input {...stop} value={show(withs[p.name])} placeholder={`${show(p.default) || "\"\""} (default)`} onChange={(e) => setWith(p.name, e.target.value)} />
-              {p.note && <small className="inc-note">{p.note}</small>}
-            </label>
-          ))}
+          {params.map((p) => {
+            // Without a namespace, a default only fills a name the document hasn't set (ymprint's _shared_scope).
+            const fromDoc = !ns && !(p.name in withs) && !!available?.has(p.name);
+            return (
+              <label key={p.name} className="ym-row inc-param" title={p.note ?? undefined}>
+                <span>{p.name}</span>
+                <ParamInput value={withs[p.name]} placeholder={fromDoc ? "the document's" : `${show(p.default) || "\"\""} (default)`} onText={(t) => setWith(p.name, t)} />
+                {(p.note || fromDoc) && <small className="inc-note">{[p.note, fromDoc && "the document has it, so the default isn't used"].filter(Boolean).join(" · ")}</small>}
+              </label>
+            );
+          })}
           {needs.map((n) => {
             const given = n.name in withs;
             const fromDoc = !given && available?.has(n.name);
@@ -123,7 +140,7 @@ export function IncludeBody({ value, onChange, available, raw }: {
             return (
               <label key={n.name} className={`ym-row inc-param ${given || fromDoc || unknown ? "" : "inc-missing"}`}>
                 <span>{n.name}</span>
-                <input {...stop} value={show(withs[n.name])} placeholder={fromDoc ? "the document's" : unknown ? "" : "needed"} onChange={(e) => setWith(n.name, e.target.value)} />
+                <ParamInput value={withs[n.name]} placeholder={fromDoc ? "the document's" : unknown ? "" : "needed"} onText={(t) => setWith(n.name, t)} />
                 <small className="inc-note">
                   {given ? `used in ${n.where}` : unknown ? `used in ${n.where}: give it here, or the document may set it` : fromDoc ? `from the document (used in ${n.where})` : `not set: give it here, or set it before this block (used in ${n.where})`}
                 </small>
@@ -133,7 +150,7 @@ export function IncludeBody({ value, onChange, available, raw }: {
           {extra.map((k) => (
             <label key={k} className="ym-row inc-param inc-extra">
               <span>{k}</span>
-              <input {...stop} value={show(withs[k])} onChange={(e) => setWith(k, e.target.value)} />
+              <ParamInput value={withs[k]} onText={(t) => setWith(k, t)} />
               <small className="inc-note">the partial doesn't seem to use it</small>
             </label>
           ))}

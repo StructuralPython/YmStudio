@@ -580,8 +580,8 @@ export function App({ host }: { host: Host }) {
     const after = new Map<string, Set<string>>();
     if (report) {
       const seen: Record<string, number> = {};
-      // Before any block: the document's _vars and data. A block ymprint doesn't report
-      // (an _include) sees what the block before it left.
+      // Before any block: the document's _vars and data. A block the report doesn't have
+      // (one added since it ran) sees what the block before it left.
       let last = new Set(report.vars.filter((v) => ["_vars", "_data", "ym", "import"].includes(v.source ?? "")).map((v) => v.name));
       const walk = (blocks: any[]) => {
         for (const b of blocks) {
@@ -594,7 +594,7 @@ export function App({ host }: { host: Host }) {
               const run = report.blocks.filter((r) => r.key === key && !r.include)[nth];
               last = new Set([...avail, ...(run?.defined ?? [])]);
               after.set(b.id, last);
-            } else if (/^_include(_.+)?$/.test(key)) {
+            } else {
               before.set(b.id, last);
             }
           }

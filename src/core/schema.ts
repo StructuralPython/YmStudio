@@ -85,7 +85,18 @@ function types(s: Json): string[] {
 
 const LONG_FIELDS = new Set(["source", "quote", "content", "text", "data"]);
 
+/** A plain value's schema: a type, and nothing that makes it a structure or a choice. */
+const isScalar = (b: Json) => types(b).length > 0 && !b.enum && !("const" in b) && !b.properties && !b.items && !b.anyOf && !b.$ref;
+
 function fieldKind(name: string, s: Json): Pick<FieldSpec, "kind" | "options"> {
+  // `Optional[float]`, `int | float`, `str | None` as pydantic writes them: anyOf plain types.
+  if (Array.isArray(s.anyOf) && !types(s).length) {
+    const branches = s.anyOf.map((b: Json) => unwrap(b));
+    if (branches.every(isScalar)) {
+      const merged = [...new Set(branches.flatMap(types))].filter((t) => t !== "null") as string[];
+      if (merged.length) return fieldKind(name, { ...s, anyOf: undefined, type: merged });
+    }
+  }
   if (Array.isArray(s.enum)) return { kind: "enum", options: s.enum.map(String) };
   const t = types(s);
   if (t.includes("boolean")) return { kind: "boolean" };

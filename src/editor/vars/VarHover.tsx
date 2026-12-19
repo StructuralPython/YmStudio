@@ -4,10 +4,11 @@
  * then the variables it reads. Undefined names and errors are called out, with
  * a note when a name only exists further down the document.
  */
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { evaluationFor, lineText, normExpr, pathsIn, resolvePath, templateAt, type TemplateSite } from "../../core/vars";
 import type { TemplateEval, VarInfo } from "../../host/host";
-import { getEnv } from "../store";
+import { getEnv, useEnv } from "../store";
+import type { VarReport } from "../../host/host";
 
 interface Item {
   path: string;
@@ -91,15 +92,37 @@ function sourceLabel(path: string): string {
   return src && src !== "runtime" ? ` · from ${src}` : "";
 }
 
+/** The tooltip for template 't' in 'inline', from 'report'. */
+function tooltipFor(inline: Element, t: { start: number; end: number; expr: string }, blockId: string | null, key: string,
+  report: VarReport, here: Set<string> | null): Shown | null {
+  const rect = rectOf(inline, t.start, t.end);
+  if (!rect) return null;
+  const items = pathsIn(t.expr).map((path): Item => {
+    const info = resolvePath(report.vars, path);
+    const name = path.split(/[.[]/)[0];
+    return { path, info, later: !!info && !!here && !here.has(name) };
+  });
+  const result = evaluationFor(report, t.expr, siteOf(inline, t.start, t.expr));
+  return { x: rect.left, y: rect.bottom + 6, expr: t.expr, items, key, result };
+}
+
 export function VarHover({ container, namesAt }: { container: RefObject<HTMLElement | null>; namesAt: (blockId: string | null) => Set<string> | null }) {
   const [shown, setShown] = useState<Shown | null>(null);
+  // The template under the pointer, so a run that ends while it's shown updates it.
+  const hovered = useRef<{ inline: Element; t: { start: number; end: number; expr: string }; blockId: string | null; key: string } | null>(null);
+  const { vars } = useEnv();
+  useEffect(() => {
+    const h = hovered.current;
+    if (!h || !vars || !h.inline.isConnected) return;
+    setShown((now) => (now && now.key === h.key ? tooltipFor(h.inline, h.t, h.blockId, h.key, vars, namesAt(h.blockId)) : now));
+  }, [vars, namesAt]);
 
   useEffect(() => {
     const el = container.current;
     if (!el) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lastKey = "";
-    const hide = () => { clearTimeout(timer); lastKey = ""; setShown(null); };
+    const hide = () => { clearTimeout(timer); lastKey = ""; hovered.current = null; setShown(null); };
     const move = (e: MouseEvent) => {
       const report = getEnv().vars;
       const inline = (e.target as Element).closest?.(".bn-inline-content");
@@ -115,16 +138,8 @@ export function VarHover({ container, namesAt }: { container: RefObject<HTMLElem
       clearTimeout(timer);
       // A short rest, so sweeping across a paragraph doesn't flicker tooltips.
       timer = setTimeout(() => {
-        const rect = rectOf(inline, t.start, t.end);
-        if (!rect) return;
-        const here = namesAt(blockId);
-        const items = pathsIn(t.expr).map((path): Item => {
-          const info = resolvePath(report.vars, path);
-          const name = path.split(/[.[]/)[0];
-          return { path, info, later: !!info && !!here && !here.has(name) };
-        });
-        const result = evaluationFor(report, t.expr, siteOf(inline, t.start, t.expr));
-        setShown({ x: rect.left, y: rect.bottom + 6, expr: t.expr, items, key, result });
+        hovered.current = { inline, t, blockId, key };
+        setShown(tooltipFor(inline, t, blockId, key, getEnv().vars ?? report, namesAt(blockId)));
       }, 250);
     };
     el.addEventListener("mousemove", move);
