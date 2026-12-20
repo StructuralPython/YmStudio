@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { SchemaInfo } from "../core/schema";
-import type { Host, VarReport } from "../host/host";
+import type { Host, OutputItem, VarReport } from "../host/host";
 import type { Layouts } from "../core/slides";
 
 /** A slide deck's layouts, and the layout of the slide each block is in. */
@@ -9,6 +9,16 @@ export interface DeckEnv {
   layoutOf: Map<string, string>;
   /** The cursor's slide's `_slide` line and the frame the cursor is in, for its picture */
   current?: { line: string; frame: string | null } | null;
+}
+
+/** A `_py` block's outputs from the last render, and the block's value when it ran. */
+export interface BlockOutputs {
+  outputs: OutputItem[];
+  ms?: number | null;
+  /** The block's value (JSON) when it ran: a different value now means the outputs are stale */
+  ran?: string;
+  /** The render stopped at an error before this block ran */
+  notRun?: boolean;
 }
 
 /**
@@ -37,6 +47,12 @@ export interface EditorEnv {
   deck: DeckEnv | null;
   /** Opens the drawing editor on the drawing an _img block shows (set by the app). */
   editDrawing: ((blockId: string, source: string) => void) | null;
+  /** Each `_py` block's outputs from the last render, by block id */
+  outputsByBlock: Map<string, BlockOutputs>;
+  /** A render is running: outputs are about to be replaced */
+  running: boolean;
+  /** Output areas are hidden (a setting) */
+  hideOutputs: boolean;
 }
 
 /**
@@ -71,7 +87,17 @@ export function setBlockUi(ui: BlockUi) {
 let env: EditorEnv = {
   schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map(), pythonBefore: null,
   blockUi: initialBlockUi(), activeBlock: null, blockError: null, deck: null, editDrawing: null,
+  outputsByBlock: new Map(), running: false, hideOutputs: initialHideOutputs(),
 };
+
+function initialHideOutputs(): boolean {
+  try { return localStorage.getItem("ym.hideOutputs") === "1"; } catch { return false; }
+}
+
+export function setHideOutputs(hide: boolean) {
+  try { localStorage.setItem("ym.hideOutputs", hide ? "1" : "0"); } catch { /* not kept */ }
+  setEnv({ hideOutputs: hide });
+}
 const listeners = new Set<() => void>();
 
 export function setEnv(patch: Partial<EditorEnv>) {

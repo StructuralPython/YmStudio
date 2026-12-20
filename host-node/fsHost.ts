@@ -604,8 +604,8 @@ export interface RenderErrorAt {
 }
 
 type Rendered =
-  | { ok: true; pdf: string; log: string; via: "daemon" | "convert"; slides?: SlideMap; page?: PageBox }
-  | { ok: false; log: string; error?: RenderErrorAt; unsupported?: boolean; page?: PageBox };
+  | { ok: true; pdf: string; log: string; via: "daemon" | "convert"; slides?: SlideMap; page?: PageBox; report?: unknown }
+  | { ok: false; log: string; error?: RenderErrorAt; unsupported?: boolean; page?: PageBox; report?: unknown };
 
 async function renderWithDaemon(docPath: string, dest: string, text?: string): Promise<Rendered | null> {
   const worker = await ymDaemon(dirname(resolve(docPath)));
@@ -613,7 +613,10 @@ async function renderWithDaemon(docPath: string, dest: string, text?: string): P
   if (text != null && !daemon?.features.has("text")) return null;
   let m;
   try {
-    m = await worker.request({ cmd: "render", source: resolve(docPath), dest, ...(text != null ? { text } : {}) }, RENDER_MS);
+    // ymprint 0.35+: the same render also reports the variables and `_py` outputs, so the
+    // document runs once per render, not again for an inspection.
+    const report = !!daemon?.features.has("render_report");
+    m = await worker.request({ cmd: "render", source: resolve(docPath), dest, ...(text != null ? { text } : {}), ...(report ? { report: true } : {}) }, RENDER_MS);
   } catch (e: any) {
     // The daemon stopped mid-render: start afresh next time, and use convert now.
     toolOutput("render", `the daemon stopped (${String(e?.message ?? e).split("\n").pop()}); using convert`);
@@ -624,11 +627,11 @@ async function renderWithDaemon(docPath: string, dest: string, text?: string): P
   if (m.event === "error") return { ok: false, log: String(m.message) };
   if (!m.ok) {
     const { text: _t, message: _m, ...at } = m.error ?? {};
-    return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed"), error: at, ...(m.page ? { page: m.page as PageBox } : {}) };
+    return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed"), error: at, ...(m.page ? { page: m.page as PageBox } : {}), ...(m.report ? { report: m.report } : {}) };
   }
   const warnings: string[] = m.warnings ?? [];
   const locked = m.locked ? [`${basename(dest)} is open in another program; showing a copy: ${m.pdf}`] : [];
-  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon", ...(m.slides ? { slides: m.slides as SlideMap } : {}), ...(m.page ? { page: m.page as PageBox } : {}) };
+  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon", ...(m.slides ? { slides: m.slides as SlideMap } : {}), ...(m.page ? { page: m.page as PageBox } : {}), ...(m.report ? { report: m.report } : {}) };
 }
 
 async function renderWithConvert(docPath: string, dest: string): Promise<Rendered> {
@@ -705,7 +708,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
     r = (await renderWithDaemon(docPath, dest)) ?? (await renderWithConvert(docPath, dest));
   }
   const rendered = Date.now() - started;
-  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered, error: r.error, unsupported: r.unsupported, page: r.page };
+  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered, error: r.error, unsupported: r.unsupported, page: r.page, report: r.report };
   const pages = pagesDir ? await pageImages(r.pdf, pagesDir) : [];
   const ms = Date.now() - started;
   toolOutput(`render ${basename(docPath)}`, `rendered in ${rendered} ms by ${r.via}, ${ms} ms with page images`);
@@ -713,7 +716,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
   const canRenderText = r.via === "daemon" && !!daemon?.features.has("text");
   // Whether `_frame` works anywhere in a slide (ymprint 0.28+): the editor then has no frame rules of its own.
   const nestedFrames = r.via === "daemon" && !!daemon?.features.has("nested_frame");
-  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, nestedFrames, size: (await stat(r.pdf)).size, slides: r.slides, page: r.page };
+  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, nestedFrames, size: (await stat(r.pdf)).size, slides: r.slides, page: r.page, report: r.report };
 }
 
 // ---- Projects (through the daemon, ymprint 0.22+) ----------------------------

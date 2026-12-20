@@ -16,6 +16,7 @@ import { resolvePath } from "../core/vars";
 import type { VarInfo } from "../host/host";
 import { CodeField } from "./code/CodeField";
 import { asObject, ObjectBody } from "./blockui/ObjectBody";
+import { OutputArea } from "./OutputArea";
 import { leaveBlock } from "./blockui/focus";
 import { IncludeBody } from "./blockui/IncludeBody";
 import { FrameLine, SlideLine, TextStyleLine } from "./slides/SlideLines";
@@ -57,9 +58,11 @@ const stop = {
 };
 
 function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; blockId: string; value: unknown; onChange: (v: unknown) => void }) {
-  const { schema, availableByBlock, blockError } = useEnv();
+  const { schema, availableByBlock, blockError, outputsByBlock, hideOutputs } = useEnv();
   const available = availableByBlock.get(blockId);
-  const failed = blockError?.id === blockId ? blockError.message : null;
+  // A `_py` block's error is in its output area, under the code that raised it.
+  const inOutput = !hideOutputs && !!outputsByBlock.get(blockId)?.outputs.some((o) => o.type === "error");
+  const failed = blockError?.id === blockId && !inOutput ? blockError.message : null;
   if (blockKey === TABLE_KEY) return <RecordsCard rows={value} onChange={onChange} />;
   // In a deck, `_slide` and `_frame` are small controls, not YAML cards.
   if (isFrameKey(blockKey)) return <FrameLine blockKey={blockKey} blockId={blockId} value={value} onChange={onChange} />;
@@ -92,6 +95,7 @@ function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; bloc
       </div>
       {failed && <pre className="ym-render-error" role="alert" title="From the last render">{failed}</pre>}
       {spec ? <SpecBody blockId={blockId} spec={spec} value={value} onChange={onChange} available={available} /> : <YamlField value={value} onChange={onChange} />}
+      {spec?.code === "_py" && <OutputArea blockId={blockId} value={value} />}
     </div>
   );
 }
