@@ -1,15 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#10b46e"/>
-      <stop offset="1" stop-color="#05774a"/>
-    </linearGradient>
-  </defs>
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#g)"/>
-  <!-- three blocks of a document -->
-  <rect x="232" y="268" width="400" height="92" rx="30" fill="#ffffff"/>
-  <rect x="232" y="466" width="300" height="92" rx="30" fill="#ffffff" opacity=".85"/>
-  <rect x="232" y="664" width="330" height="92" rx="30" fill="#ffffff" opacity=".7"/>
-  <!-- the slash of a slash command -->
-  <path d="M792 250 L672 774" stroke="#d9ffe9" stroke-width="64" stroke-linecap="round"/>
+<!-- YmStudio: three document blocks, the middle one lifted by its drag handle.
+     Colours are Structural Python's purple, coral and yellow. -->
+<defs><filter id="s" x="-20%" y="-40%" width="140%" height="200%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#0a0f22" flood-opacity="0.28"/></filter></defs>
+<g transform="translate(64 64) scale(0.875)">
+<rect width="1024" height="1024" rx="228" fill="#ffffff"/>
+<rect x="4" y="4" width="1016" height="1016" rx="224" fill="none" stroke="#ddd7cb" stroke-width="8"/>
+<g transform="translate(512 512) scale(1.22) translate(-518 -505)"><g transform="translate(58 0)">
+<rect x="250" y="258" width="300" height="128" rx="34" fill="#4100c2"/>
+<rect x="250" y="638" width="440" height="128" rx="34" fill="#ffe31d"/>
+<rect x="250" y="448" width="440" height="128" rx="34" fill="#ebe3fb"/>
+<g transform="rotate(-5 512 512) translate(70 -6)" filter="url(#s)"><rect x="250" y="448" width="470" height="128" rx="34" fill="#c43d22"/></g>
+<g fill="#7a7486"><circle cx="196" cy="478" r="19"/><circle cx="196" cy="546" r="19"/><circle cx="148" cy="478" r="19"/><circle cx="148" cy="546" r="19"/></g>
+</g></g>
+</g>
 </svg>
