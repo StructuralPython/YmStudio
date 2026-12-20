@@ -2,12 +2,16 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**New in this version:** **command mode**, as in Jupyter. Esc highlights the block you're in and takes the caret away. ↑ ↓ move between blocks and Enter edits, with the caret at the end of the block's first field. **a** / **b** add a paragraph above or below, **d d** deletes a block, **x c v** cut, copy and paste it, and **z** puts back the block deleted last. **Shift Enter** goes on to the next block, adding an empty one at the end of the document.
+**New in this version: output for Python blocks.** Each `_py` block has an **Output** area under it, as in a notebook: what it prints (a program it starts included, in order), its last line's value (unless the line ends with `;`), and anything passed to `ym.display()`. A matplotlib `Figure` shows as the same SVG that prints; a DataFrame shows as its table. HTML shows in a frame where nothing runs or loads, and HTML that needs JavaScript shows its plain form. An error shows in its block's output, and the blocks after it say they didn't run. **View › Show Python Outputs** hides them all. Needs ymprint 0.35.
+
+- **Live mode is gone: Ctrl Enter is the only run.** Half-typed code never runs, Ctrl S and autosave only save, and the status bar says when you've edited since the last render. Opening a document still renders it.
+- A completion list open when Ctrl Enter runs is closed, so it doesn't cover the new output.
+
+**In 0.2.0:** **command mode**, as in Jupyter. Esc highlights the block you're in and takes the caret away. ↑ ↓ move between blocks and Enter edits, with the caret at the end of the block's first field. **a** / **b** add a paragraph above or below, **d d** deletes a block, **x c v** cut, copy and paste it, and **z** puts back the block deleted last. **Shift Enter** goes on to the next block, adding an empty one at the end of the document.
 
 - Paste or drop an image onto an `_img` card (an empty `/img` included) and it's saved in `_graphics/` and becomes the block's source. Pasting into an empty `/img` used to do nothing, and the render then failed with a Permission denied error for the document's folder.
 - The caret is visible in a block's fields after Ctrl . (and after clicking into a card).
 - "Not in the build" in the project pane folds.
-- Typing with Live on should no longer stall when the project is on a cloud or network drive such as Egnyte. If it still does, the log (Settings) records each stall and what was under way.
 - The drawing editor (ymdraw 0.5.0) has these changes:
   - **P** pans;
   - resizing snaps, so shapes can be made exactly the same height;
@@ -33,7 +37,7 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 uv tool install "ymprint[hc,drawings]" --with forallpeople
 ```
 
-Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.34.0 or later (0.24 at least) for partials made with **+ New**, drawings (the `_drawing` block, `Drawing` objects for `namespace:`, printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, live preview as you type, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
+Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.35.0 or later (0.24 at least) for Python block output, partials made with **+ New**, drawings (the `_drawing` block, `Drawing` objects for `namespace:`, printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
 
 **Download** the file for your system below:
 
