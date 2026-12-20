@@ -82,7 +82,7 @@ createServer(async (req, res) => {
         const r = await fsHost.renderPdf(doc, dir, { text });
         if (!r.ok) return json(200, r);
         return json(200, {
-          ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, nestedFrames: r.nestedFrames, slides: r.slides, page: r.page,
+          ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, nestedFrames: r.nestedFrames, slides: r.slides, page: r.page, report: r.report,
           pdfUrl: `/api/file?${new URLSearchParams({ path: r.pdf, v: String(Date.now()) })}`,
           pageUrls: r.pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
         });

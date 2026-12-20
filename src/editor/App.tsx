@@ -23,7 +23,8 @@ import { useBlockModes } from "./blockModes";
 import { BlockInspector } from "./blockui/Inspector";
 import { BLOCK_UIS, setBlockUi, setEnv as setEnvStore, useEnv as useEnvStore, type BlockUi } from "./store";
 import type { BundledApp, Host, RenderResult, VarReport } from "../host/host";
-import { getEnv, setEnv, useEnv } from "./store";
+import { getEnv, setEnv, useEnv, type BlockOutputs } from "./store";
+import { normalJson, PY_KEY } from "./OutputArea";
 import { Inspector } from "./vars/Inspector";
 import { VarHover } from "./vars/VarHover";
 import { VarsEditor } from "./vars/VarsEditor";
@@ -575,10 +576,29 @@ export function App({ host }: { host: Host }) {
     setEnv({ pythonBefore });
   }, [editor]);
 
-  /** Which names each ym block can use, and which exist after it, from a report. */
+  /** Each ym block's value when the last report's run started, by key and occurrence ("_py#0"). */
+  const ranValues = useRef(new Map<string, string>());
+  const snapshotValues = useCallback(() => {
+    const values = new Map<string, string>();
+    const seen: Record<string, number> = {};
+    const walk = (blocks: any[]) => {
+      for (const b of blocks) {
+        if (b.type === "ym") {
+          const nth = (seen[b.props.key] = (seen[b.props.key] ?? -1) + 1);
+          values.set(`${b.props.key}#${nth}`, normalJson(b.props.value));
+        }
+        walk(b.children ?? []);
+      }
+    };
+    walk(editor.document);
+    return values;
+  }, [editor]);
+
+  /** Which names each ym block can use, which exist after it, and each `_py` block's outputs, from a report. */
   const indexAvailability = useCallback((report: VarReport | null) => {
     const before = new Map<string, Set<string>>();
     const after = new Map<string, Set<string>>();
+    const outputs = new Map<string, BlockOutputs>();
     if (report) {
       const seen: Record<string, number> = {};
       // Before any block: the document's _vars and data. A block the report doesn't have
@@ -590,6 +610,12 @@ export function App({ host }: { host: Host }) {
             const key = b.props.key;
             const nth = (seen[key] = (seen[key] ?? -1) + 1);
             const avail = availableAt(report, key, nth);
+            const ran = report.blocks.filter((r) => r.key === key && !r.include)[nth];
+            if (ran?.outputs) {
+              outputs.set(b.id, { outputs: ran.outputs, ms: ran.ms, ran: ranValues.current.get(`${key}#${nth}`) });
+            } else if (!ran && report.error && PY_KEY.test(key)) {
+              outputs.set(b.id, { outputs: [], notRun: true, ran: ranValues.current.get(`${key}#${nth}`) });
+            }
             if (avail) {
               before.set(b.id, avail);
               const run = report.blocks.filter((r) => r.key === key && !r.include)[nth];
@@ -605,8 +631,18 @@ export function App({ host }: { host: Host }) {
       walk(editor.document);
     }
     afterBlock.current = after;
-    setEnv({ availableByBlock: before });
+    setEnv({ availableByBlock: before, outputsByBlock: outputs });
   }, [editor]);
+
+  /** Takes in a report (from a render, or an inspection) whose run started with blocks as 'snapshot'. */
+  const applyReport = useCallback((report: VarReport, snapshot: Map<string, string>) => {
+    ranValues.current = snapshot;
+    setEnv({ vars: report });
+    indexAvailability(report);
+    setVarsError(report.error);
+  }, [indexAvailability]);
+  const applyReportRef = useRef(applyReport);
+  applyReportRef.current = applyReport;
 
   // Inspection renders the unsaved text, so it runs a moment after typing stops.
   const inspectSeq = useRef(0);
@@ -616,17 +652,16 @@ export function App({ host }: { host: Host }) {
     const seq = ++inspectSeq.current;
     setVarsBusy(true);
     try {
+      const snapshot = snapshotValues();
       const report = await h.inspectVars(d, currentRef.current());
       if (seq !== inspectSeq.current) return;
-      setEnv({ vars: report });
-      indexAvailability(report);
-      setVarsError(report.error);
+      applyReport(report, snapshot);
     } catch (e: any) {
       if (seq === inspectSeq.current) setVarsError(String(e.message));
     } finally {
       if (seq === inspectSeq.current) setVarsBusy(false);
     }
-  }, [indexAvailability]);
+  }, [applyReport, snapshotValues]);
   const inspectRef = useRef(inspect);
   inspectRef.current = inspect;
   const currentRef = useRef(current);
@@ -858,12 +893,14 @@ export function App({ host }: { host: Host }) {
     }
     renderBusy.current = true;
     setRendering(true);
+    setEnv({ running: true });
     try {
       if (mode === "save") {
         await save();
         setProjectTick((t) => t + 1);
       }
       const ran = currentRef.current();
+      const snapshot = snapshotValues();
       const r = await host.renderPdf(d, mode === "text" ? { text: ran } : undefined);
       // Another document was opened meanwhile: this PDF isn't its.
       if (getEnv().docPath !== d) return;
@@ -878,7 +915,14 @@ export function App({ host }: { host: Host }) {
       }
       setRender(r);
       setRenderedYaml(mode === "file" ? openedYaml.current : ran);
-      void inspectRef.current();
+      if (r.report) {
+        // ymprint 0.35+: the render reported its variables and outputs itself.
+        inspectSeq.current++;
+        setVarsBusy(false);
+        applyReportRef.current(r.report, snapshot);
+      } else {
+        void inspectRef.current();
+      }
       const failedId = markFailedBlock(r);
       if (!r.ok) {
         // The block shows the short message; the whole traceback goes to the Traceback tab.
@@ -896,11 +940,12 @@ export function App({ host }: { host: Host }) {
     } finally {
       renderBusy.current = false;
       setRendering(false);
+      setEnv({ running: false });
       const next = renderQueued.current;
       renderQueued.current = null;
       if (next) runRender(next);
     }
-  }, [host, save, markFailedBlock]);
+  }, [host, save, markFailedBlock, snapshotValues]);
   const runRenderRef = useRef(runRender);
   runRenderRef.current = runRender;
 

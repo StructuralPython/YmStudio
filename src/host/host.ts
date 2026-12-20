@@ -25,6 +25,8 @@ export interface RenderResult {
   nestedFrames?: boolean;
   /** The page and the box content may fill (ymprint 0.29+; also on a failed render): for the drawing editor. */
   page?: PageBox;
+  /** What an inspection reports, from this same render (ymprint 0.35+; also on a failed render). */
+  report?: VarReport;
 }
 
 /** A bundled app (the drawing editor, ymdraw): where it's served and the messages it speaks. */
@@ -122,11 +124,17 @@ export interface VarReport {
   vars: VarInfo[];
   /** Each block as it ran: the variables it could use, and those it created */
   /** Each block as it ran; `include` marks a block from an `_include` partial, which the editor doesn't show */
-  blocks: { key: string; available: string[]; defined: string[]; include?: boolean }[];
+  blocks: { key: string; available: string[]; defined: string[]; include?: boolean; outputs?: OutputItem[]; ms?: number | null }[];
   /** Each `{{ }}` ymprint rendered, by normalized expression, in render order */
   templates?: Record<string, TemplateEval[]>;
   error: string | null;
 }
+
+/** What a `_py` block printed and showed (ymprint.outputs): editor-only, never in the PDF. */
+export type OutputItem =
+  | { type: "stream"; name: "stdout" | "stderr"; text: string }
+  | { type: "display"; mime: string; data: string; type_name?: string; note?: string }
+  | { type: "error"; text: string };
 
 export interface TemplateEval {
   /** The text the PDF shows for it (an undefined name prints as written) */
