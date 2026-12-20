@@ -589,9 +589,8 @@ kbd { font-size: 11px; opacity: .7; }
 .sb-where { white-space: nowrap; }
 .sb-error { color: #b42318 !important; font-weight: 600; }
 .sb-error span { font-weight: 400; text-decoration: underline; }
-.sb-dot { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; }
-.sb-live.on { color: var(--accent-ink); }
-.sb-live.on .sb-dot { background: var(--accent); border-color: var(--accent); }
+.sb-stale { color: var(--accent-ink) !important; white-space: nowrap; }
+.sb-stale kbd { font: inherit; font-weight: 600; }
 
 /* A deck's slide commands, above the page. */
 .slide-bar { position: sticky; top: -32px; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 820px; margin: -20px auto 12px; padding: 6px; background: color-mix(in srgb, var(--desk) 88%, transparent); backdrop-filter: blur(4px); }

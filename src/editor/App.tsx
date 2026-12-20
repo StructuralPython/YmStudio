@@ -79,8 +79,8 @@ const nextWidth = (n: number) => WIDTHS.find((w) => w > n) ?? WIDTHS[0];
 const nextUi = (u: BlockUi) => BLOCK_UIS[(BLOCK_UIS.findIndex((x) => x.id === u) + 1) % BLOCK_UIS.length].id;
 const uiName = (u: BlockUi) => (BLOCK_UIS.find((x) => x.id === u)?.name ?? u).replace(/^. · /, "");
 
-/** How long typing must pause before Live previews the unsaved text. */
-const LIVE_DELAY_MS = 700;
+/** How long typing must pause before the document is saved. */
+const AUTOSAVE_DELAY_MS = 700;
 
 function fromEditor(blocks: any[]): EditorBlock[] {
   const out: EditorBlock[] = [];
@@ -520,10 +520,11 @@ export function App({ host }: { host: Host }) {
       setLastGood(null);
       setTrace(null);
       setTraceUnseen(false);
-      scheduleInspect(0);
-      // Live: show the PDF straight away (and learn whether unsaved text can be previewed).
-      // A new, empty document has nothing to render yet.
-      if (liveRef.current && text.trim()) {
+      // Opening runs the document once: the PDF, then its variables. After that it runs
+      // only on Ctrl Enter. A new, empty document has nothing to run yet.
+      setRenderedYaml(null);
+      openedYaml.current = normalized;
+      if (text.trim()) {
         setPanel("pdf");
         runRenderRef.current("file");
       }
@@ -609,7 +610,6 @@ export function App({ host }: { host: Host }) {
 
   // Inspection renders the unsaved text, so it runs a moment after typing stops.
   const inspectSeq = useRef(0);
-  const inspectTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const inspect = useCallback(async () => {
     const { host: h, docPath: d } = getEnv();
     if (!h || !d) return;
@@ -627,10 +627,8 @@ export function App({ host }: { host: Host }) {
       if (seq === inspectSeq.current) setVarsBusy(false);
     }
   }, [indexAvailability]);
-  const scheduleInspect = (ms = 1500) => {
-    clearTimeout(inspectTimer.current);
-    inspectTimer.current = setTimeout(() => inspect(), ms);
-  };
+  const inspectRef = useRef(inspect);
+  inspectRef.current = inspect;
   const currentRef = useRef(current);
   currentRef.current = current;
 
@@ -687,7 +685,6 @@ export function App({ host }: { host: Host }) {
     const next = { ...doc, front };
     setDoc(next);
     setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) }, { lineWidth, original: baseText.current }));
-    scheduleInspect();
     scheduleSave();
   };
 
@@ -759,7 +756,6 @@ export function App({ host }: { host: Host }) {
     baseText.current = text; // comments typed in the YAML tab are kept too
     if (parsed.front !== doc.front || parsed.preamble !== doc.preamble) {
       setDoc({ preamble: parsed.preamble, front: parsed.front });
-      scheduleInspect(); // `_vars` and `_data` changed: the values must be recomputed
       scheduleSave();
     }
     const next = parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] } as EditorBlock];
@@ -776,7 +772,6 @@ export function App({ host }: { host: Host }) {
         : editor.insertBlocks(insert as any, ids[ids.length - 1], "after")).map((b) => b.id);
     }
     flash(made);
-    scheduleInspect();
   };
   const pendingYaml = useRef<string | null>(null);
   const onYamlEdit = (text: string) => {
@@ -828,13 +823,15 @@ export function App({ host }: { host: Host }) {
 
   // --- rendering and live preview -----------------------------------------------------
   //
-  // "save" saves, then renders the file (autosave with Live on, Render PDF, Ctrl Enter,
-  // Ctrl S); "file" renders the file as it is (on opening). "text" renders unsaved text
+  // The document runs only when asked: "save" saves, then renders the file (Render PDF,
+  // Ctrl Enter); "file" renders the file as it is (on opening). Each render is followed by
+  // an inspection, for the variables, completions and hover values. "text" renders unsaved text
   // to a preview copy (ymprint 0.22+); autosave made it unused here, but the host keeps it.
   type RenderMode = "save" | "file" | "text";
-  const [live, setLive] = useState(() => { try { return localStorage.getItem("ym.live") !== "0"; } catch { return true; } });
-  const liveRef = useRef(live);
-  liveRef.current = live;
+  /** The YAML the PDF was last rendered from: the status bar says when the document differs. */
+  const [renderedYaml, setRenderedYaml] = useState<string | null>(null);
+  /** The YAML as opened: what a "file" render (on opening) renders, before the editor has it. */
+  const openedYaml = useRef<string | null>(null);
   const canText = useRef(false);
   const renderBusy = useRef(false);
   const renderQueued = useRef<RenderMode | null>(null);
@@ -866,7 +863,8 @@ export function App({ host }: { host: Host }) {
         await save();
         setProjectTick((t) => t + 1);
       }
-      const r = await host.renderPdf(d, mode === "text" ? { text: currentRef.current() } : undefined);
+      const ran = currentRef.current();
+      const r = await host.renderPdf(d, mode === "text" ? { text: ran } : undefined);
       // Another document was opened meanwhile: this PDF isn't its.
       if (getEnv().docPath !== d) return;
       if (r.unsupported) {
@@ -879,6 +877,8 @@ export function App({ host }: { host: Host }) {
         setLastGood(r);
       }
       setRender(r);
+      setRenderedYaml(mode === "file" ? openedYaml.current : ran);
+      void inspectRef.current();
       const failedId = markFailedBlock(r);
       if (!r.ok) {
         // The block shows the short message; the whole traceback goes to the Traceback tab.
@@ -910,22 +910,21 @@ export function App({ host }: { host: Host }) {
   }, [runRender]);
 
   /**
-   * Autosave: a moment after typing stops the document is saved, and with Live on
-   * rendered. A change that leaves the YAML as saved (such as opening a file) isn't saved.
+   * Autosave: a moment after typing stops the document is saved (not rendered: that's
+   * Ctrl Enter). A change that leaves the YAML as saved (such as opening a file) isn't saved.
    */
   const flushSave = useCallback(async () => {
     clearTimeout(saveTimer.current);
     if (!edited.current || !getEnv().docPath) return;
     if (currentRef.current() === savedRef.current) { edited.current = false; return; }
-    if (liveRef.current && configRef.current === null) await runRenderRef.current("save");
-    else await save();
+    await save();
   }, [save]);
   flushSaveRef.current = flushSave;
   const scheduleSave = useCallback(() => {
     if (loading.current) return;
     edited.current = true;
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => flushSaveRef.current(), LIVE_DELAY_MS);
+    saveTimer.current = setTimeout(() => flushSaveRef.current(), AUTOSAVE_DELAY_MS);
   }, []);
   // Closing the window: save first, then close.
   useEffect(() => {
@@ -938,12 +937,6 @@ export function App({ host }: { host: Host }) {
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
   }, []);
-
-  const toggleLive = (on: boolean) => {
-    setLive(on);
-    try { localStorage.setItem("ym.live", on ? "1" : "0"); } catch { /* not kept */ }
-    if (on && getEnv().docPath) runRender(edited.current ? "save" : "file");
-  };
 
   // Concept C: Ctrl . in a block opens the Block panel and moves there.
   const inspectorRef = useRef<HTMLDivElement>(null);
@@ -1474,9 +1467,8 @@ export function App({ host }: { host: Host }) {
     { id: "save", group: "File", label: "Save", keys: "Ctrl S", disabled: !docPath, run: async () => {
       if (!getEnv().docPath) return;
       if (untitledRef.current) return saveAs();
-      // Saving is automatic; Ctrl S saves (and with Live, renders) now.
-      if (liveRef.current && configRef.current === null) await runRenderRef.current("save");
-      else await save();
+      // Saving is automatic; Ctrl S saves now. Ctrl Enter renders.
+      await save();
     } },
     { id: "save-as", group: "File", label: "Save As…", keys: "Ctrl Shift S", disabled: !docPath, run: saveAs },
     { id: "close-folder", group: "File", label: "Close Project", disabled: !projectFolder, run: () => { setProjectFolder(null); setProjectTick((t) => t + 1); } },
@@ -1512,7 +1504,6 @@ export function App({ host }: { host: Host }) {
     ] : []),
 
     { id: "render", group: "Render", label: "Render PDF", keys: "Ctrl Enter", disabled: !docPath, run: () => renderPdf() },
-    { id: "toggle-live", group: "Render", label: "Live: Render After Each Save", checked: live, run: () => toggleLive(!live) },
     ...(trace ? [{ id: "traceback", group: "Render", label: "Show the Last Error's Traceback", run: () => { toggleSide(true); setPanel("traceback"); } }] : []),
 
     { id: "commands", group: "Help", label: "Find a Command…", keys: "Ctrl Shift P", palette: false as const, run: () => setQuick(">") },
@@ -1683,7 +1674,7 @@ export function App({ host }: { host: Host }) {
             </div>
           )}
           <BlockNoteView editor={editor} slashMenu={false} theme="light" className={configText !== null ? "hidden-editor" : undefined}
-            onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleSave(); setDocTick((t) => t + 1); }}
+            onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleSave(); setDocTick((t) => t + 1); }}
             onSelectionChange={() => {
               const b = editor.getTextCursorPosition().block;
               setCursorId(b.id);
@@ -1758,10 +1749,11 @@ export function App({ host }: { host: Host }) {
             ⚠ Error <span>Traceback</span>
           </button>
         )}
-        <button className={live ? "sb-live on" : "sb-live"} aria-pressed={live} onClick={() => toggleLive(!live)}
-          title={live ? "Live: the PDF renders a moment after each save. Click to render only on Ctrl Enter." : "Live is off: the PDF renders on Ctrl Enter. Click to render after each save."}>
-          <span className="sb-dot" aria-hidden /> Live
-        </button>
+        {docPath && !rendering && yaml !== renderedYaml && (
+          <button className="sb-stale" onClick={() => renderPdf()} title="The PDF, variables and outputs are from an earlier version: render now">
+            Edited since the last render · <kbd>Ctrl Enter</kbd>
+          </button>
+        )}
       </footer>
       {picker && slides[picker.slide] && (
         <LayoutPicker layouts={layouts} current={slides[picker.slide].layout}
@@ -1812,8 +1804,8 @@ export function App({ host }: { host: Host }) {
             }
             setEnv({ assetsVersion: getEnv().assetsVersion + 1 });
             // The document's YAML may not change (a drawing edited again), but what it prints does:
-            // its picture, and the geometry and properties a namespace gives. With Live on, render it.
-            if (!first && liveRef.current && configRef.current === null) void runRenderRef.current("save");
+            // its picture, and the geometry and properties a namespace gives: Ctrl Enter shows it.
+            if (!first) setRenderedYaml(null);
           }}
           onClose={() => { setDrawing(null); backToEditor(editor); }} />
       )}
