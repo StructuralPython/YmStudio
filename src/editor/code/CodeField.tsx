@@ -11,7 +11,7 @@ import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, highlightActiveLine, placeholder as cmPlaceholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertNewlineAndIndent } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
-import { acceptCompletion, autocompletion, startCompletion, type Completion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion, closeCompletion, startCompletion, type Completion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from "@codemirror/autocomplete";
 import { complete } from "../../core/yamlComplete";
 import { python } from "@codemirror/lang-python";
 import { yaml as yamlLang } from "@codemirror/lang-yaml";
@@ -164,6 +164,10 @@ export function CodeField({ value, language, onChange, onEscape, placeholder, la
             : []),
           Prec.highest(
             keymap.of([
+              // Ctrl Enter runs the document: close the completion list and the
+              // signature first, so they don't cover the block's new output. Returning
+              // false lets the key go on to the editor's run shortcut.
+              { key: "Mod-Enter", run: (v) => { closeCompletion(v); if (language === "python") closeSignature(v); return false; } },
               // An open completion list takes Enter, Tab, arrows and Esc first.
               ...completionKeymap,
               { key: "Tab", run: acceptCompletion },
