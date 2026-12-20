@@ -25,3 +25,14 @@ describe("output areas", () => {
     expect(["_pyx", "_p", "_hc"].some((k) => PY_KEY.test(k))).toBe(false);
   });
 });
+
+describe("HTML outputs", () => {
+  it("are a script-free document that loads nothing and can't navigate away", async () => {
+    const { htmlDocument } = await import("../src/editor/OutputArea");
+    const doc = htmlDocument('<META HTTP-EQUIV="refresh" content="0;url=https://example.com"><table><tr><td>1</td></tr></table>');
+    expect(doc).toContain("default-src 'none'");
+    expect(doc).toContain('<base target="_blank">');
+    expect(doc).not.toMatch(/refresh/i);
+    expect(doc).toContain("<table><tr><td>1</td></tr></table>");
+  });
+});
