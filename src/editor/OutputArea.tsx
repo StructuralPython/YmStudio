@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { OutputItem } from "../host/host";
 import { useEnv } from "./store";
 
@@ -32,6 +32,41 @@ export function terminalText(text: string): string {
 export function imageUrl(mime: string, data: string): string {
   if (mime === "image/svg+xml") return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data)}`;
   return `data:${mime};base64,${data}`;
+}
+
+/**
+ * An HTML output as the document of a script-free frame. The frame's sandbox
+ * (no allow-scripts) and this policy mean nothing runs and nothing loads from the
+ * network, whatever the HTML holds, so nothing is stripped. The one thing the
+ * sandbox allows is the frame navigating itself: meta refreshes are removed, and
+ * links open in a new window, which the sandbox then refuses, so they do nothing.
+ */
+export function htmlDocument(html: string): string {
+  const body = html.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh[^>]*>/gi, "");
+  return `<!doctype html><html><head><meta charset="utf-8">`
+    + `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`
+    + `<base target="_blank"><style>${HTML_STYLE}</style></head><body>${body}</body></html>`;
+}
+
+const HTML_STYLE = "body{margin:0;padding:6px 8px;font:13px/1.45 system-ui,sans-serif;color:#16181d;background:#fff}"
+  + "table{border-collapse:collapse;font-size:12.5px}th,td{padding:3px 10px;border-bottom:1px solid #e3e6ea;text-align:right}"
+  + "th{font-weight:600}thead th{border-bottom-color:#b8bec7}";
+
+/** The largest height an HTML output takes before it scrolls inside its frame. */
+const HTML_MAX = 480;
+
+function HtmlOutput({ html }: { html: string }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [height, setHeight] = useState(60);
+  // Same origin and no scripts: the editor can read the frame's height itself.
+  const fit = () => {
+    const doc = frame.current?.contentDocument;
+    if (doc) setHeight(Math.min(HTML_MAX, Math.max(24, doc.documentElement.scrollHeight)));
+  };
+  return (
+    <iframe ref={frame} className="ym-out-html" title="HTML output" sandbox="allow-same-origin" srcDoc={htmlDocument(html)}
+      style={{ height }} onLoad={fit} />
+  );
 }
 
 const collapsed = new Set<string>();
@@ -100,7 +135,7 @@ function Item({ item }: { item: OutputItem }) {
   if (item.mime === "text/html") {
     return (
       <div className="ym-out-display">
-        <TextOutput text={item.data} />
+        <HtmlOutput html={item.data} />
         {note}
       </div>
     );

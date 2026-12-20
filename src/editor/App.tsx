@@ -23,7 +23,7 @@ import { useBlockModes } from "./blockModes";
 import { BlockInspector } from "./blockui/Inspector";
 import { BLOCK_UIS, setBlockUi, setEnv as setEnvStore, useEnv as useEnvStore, type BlockUi } from "./store";
 import type { BundledApp, Host, RenderResult, VarReport } from "../host/host";
-import { getEnv, setEnv, useEnv, type BlockOutputs } from "./store";
+import { getEnv, setEnv, setHideOutputs, useEnv, type BlockOutputs } from "./store";
 import { normalJson, PY_KEY } from "./OutputArea";
 import { Inspector } from "./vars/Inspector";
 import { VarHover } from "./vars/VarHover";
@@ -314,7 +314,7 @@ export function App({ host }: { host: Host }) {
   panelRef.current = panel;
   useEffect(() => { if (panel === "traceback") setTraceUnseen(false); }, [panel]);
   const { blockUi } = useEnvStore();
-  const { vars } = useEnv();
+  const { vars, hideOutputs } = useEnv();
   const [varsBusy, setVarsBusy] = useState(false);
   const [varsError, setVarsError] = useState<string | null>(null);
   const [cursorId, setCursorId] = useState<string | null>(null);
@@ -1526,6 +1526,7 @@ export function App({ host }: { host: Host }) {
     } },
 
     { id: "toggle-project", group: "View", label: showProject ? "Hide the Project Pane" : "Show the Project Pane", keys: "Ctrl B", run: () => toggleProject(!showProject) },
+    { id: "toggle-outputs", group: "View", label: "Show Python Outputs", checked: !hideOutputs, run: () => setHideOutputs(!hideOutputs) },
     { id: "toggle-side", group: "View", label: showSide ? "Hide the Side Pane" : "Show the Side Pane", keys: "Ctrl \\", run: () => toggleSide(!showSide) },
     { id: "focus-project", group: "View", label: "Go to the Project Pane", keys: "Ctrl 8", run: () => pressFocusKey("Digit8") },
     { id: "focus-editor", group: "View", label: "Go to the Document", keys: "Ctrl 9", run: () => pressFocusKey("Digit9") },
