@@ -42,6 +42,7 @@ export const httpHost: Host = {
   apps: () => call("apps"),
   readDrawing: async (docPath, source) => (await call<{ svg: string | null }>(`drawing?${q({ doc: docPath, source })}`)).svg,
   saveDrawing: (docPath, svg, source) => post("save-drawing", { doc: docPath, svg, source: source ?? null }),
+  drawingRequest: (docPath, source, what, args) => post("drawing-request", { doc: docPath, source, what, args }),
   saveImageFromUrl: (docPath, url) =>
     call("image-url", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, url }) }),
   inspectVars: (docPath, text) =>

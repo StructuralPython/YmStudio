@@ -70,6 +70,10 @@ createServer(async (req, res) => {
         const { doc, svg, source } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.saveDrawing(doc, svg, source ?? undefined));
       }
+      case "/api/drawing-request": {
+        const { doc, source, what, args } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.drawingRequest(doc, source ?? null, what, args ?? {}));
+      }
       case "/api/image-url": {
         const { doc, url } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.saveImageFromUrl(doc, url));

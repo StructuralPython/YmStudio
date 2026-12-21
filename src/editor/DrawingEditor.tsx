@@ -56,7 +56,8 @@ export function DrawingEditor({ url, host, docPath, target, page, onSaved, onClo
         if (m.type === "ymdraw:ready") {
           const svg = source.current ? await host.readDrawing(docPath, source.current) : null;
           const name = (source.current ?? "drawing").replace(/^.*\//, "").replace(/\.svg$/i, "");
-          post({ type: "ymdraw:open", name, svg, page: pageRef.current });
+          // "underlay": this YmStudio answers ymdraw's requests for PDFs to draw over.
+          post({ type: "ymdraw:open", name, svg, page: pageRef.current, features: ["underlay"] });
           opened.current = true;
         } else if (m.type === "ymdraw:save" && typeof m.svg === "string") {
           const first = source.current === null;
@@ -64,6 +65,12 @@ export function DrawingEditor({ url, host, docPath, target, page, onSaved, onClo
           source.current = saved.source;
           setError("");
           onSaved(saved.source, first);
+        } else if (m.type === "ymdraw:request" && typeof m.id === "number" && typeof m.what === "string") {
+          const { type: _t, id, what, ...args } = m;
+          host.drawingRequest(docPath, source.current, what, args).then(
+            (result) => post({ type: "ymdraw:reply", id, ok: true, result }),
+            (err: any) => post({ type: "ymdraw:reply", id, ok: false, error: String(err?.message ?? err) }),
+          );
         } else if (m.type === "ymdraw:dirty") {
           setDirty(!!m.dirty);
         } else if (m.type === "ymdraw:close") {
