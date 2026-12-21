@@ -305,6 +305,9 @@ handle("image-url", (doc: string, url: string) => fsHost.saveImageFromUrl(doc, u
 handle("apps", () => listApps(appsDir(), (m) => `ymapp://${m.name}/${m.entry}`, HOST_PROTOCOLS));
 handle("drawing", (doc: string, source: string) => fsHost.readDrawing(doc, source));
 handle("save-drawing", (doc: string, svg: string, source?: string) => fsHost.saveDrawing(doc, svg, source));
+handle("drawing-request", (doc: string, source: string | null, what: string, args: Record<string, unknown>) =>
+  fsHost.drawingRequest(doc, source, what, args),
+);
 handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
 handle("partial", (doc: string, ref: string) => fsHost.partialInfo(doc, ref));
 const settingsState = async () => {

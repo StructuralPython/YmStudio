@@ -86,6 +86,8 @@ export interface Host {
   readDrawing(docPath: string, source: string): Promise<string | null>;
   /** Writes a drawing over `source`, or as a new file in _drawings/; returns its source. */
   saveDrawing(docPath: string, svg: string, source?: string): Promise<{ source: string }>;
+  /** What the drawing editor asks of YmStudio (ymdraw's "ymdraw:request": PDFs to draw over), for the drawing `source` (null: not saved yet). */
+  drawingRequest(docPath: string, source: string | null, what: string, args: Record<string, unknown>): Promise<unknown>;
   /** Renders the saved document, or with 'text' the unsaved text (to a preview copy). */
   renderPdf(docPath: string, opts?: { text?: string }): Promise<RenderResult>;
   /** Asks for a folder: one to open, or ("new-project") one to start a project in, which may be made in the dialog. */

@@ -12,6 +12,7 @@ export interface YmBridge {
   apps(): Promise<BundledApp[]>;
   drawing(doc: string, source: string): Promise<string | null>;
   saveDrawing(doc: string, svg: string, source?: string): Promise<{ source: string }>;
+  drawingRequest(doc: string, source: string | null, what: string, args: Record<string, unknown>): Promise<unknown>;
   render(doc: string, text?: string): Promise<any>;
   pickFolder(purpose?: string): Promise<string | null>;
   newDoc(at?: string): Promise<string>;
@@ -91,5 +92,6 @@ export function electronHost(b: YmBridge): Host {
     saveImageFromUrl: (d, url) => b.imageUrl(d, url),
     readDrawing: (d, source) => b.drawing(d, source),
     saveDrawing: (d, svg, source) => b.saveDrawing(d, svg, source),
+    drawingRequest: (d, source, what, args) => b.drawingRequest(d, source, what, args),
   };
 }

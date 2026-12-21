@@ -437,6 +437,102 @@ export async function saveDrawing(docPath: string, svg: string, source?: string)
   return { source: `${DRAWINGS_DIR}/${file}` };
 }
 
+// ---- A PDF page under a drawing (ymprint 0.36+: the daemon's "underlay") ----
+
+const NEEDS_UNDERLAY = "Drawing over a PDF needs ymprint 0.36 or later: uv tool upgrade ymprint";
+const MAX_PDFS = 500;
+
+/** The folder a drawing's own paths are relative to: its file's, or _drawings/ for a drawing not saved yet. */
+function drawingDir(docPath: string, source: string | null): string {
+  return source ? dirname(drawingFile(docPath, source)) : join(dirname(resolve(docPath)), DRAWINGS_DIR);
+}
+
+/**
+ * Where to look for PDFs: the project's folder (where its *.ymprint.yml is, up
+ * to five folders up); outside a project, the folder above the document's, as
+ * the drawings are often in a folder beside the calculations.
+ */
+async function searchRoot(docPath: string): Promise<string> {
+  let dir = dirname(resolve(docPath));
+  for (let i = 0; i < 6; i++) {
+    const names = await readdir(dir).catch(() => [] as string[]);
+    if (names.some((n) => /\.ymprint\.ya?ml$/i.test(n))) return dir;
+    const up = dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return dirname(dirname(resolve(docPath)));
+}
+
+/**
+ * The PDFs in the document's project (or folder) and the folders in it, but not
+ * documents' own PDFs (x.pdf beside x.yml): {pdf} as the drawing names it,
+ * relative to its folder, and {label} relative to the project.
+ */
+export async function listPdfs(docPath: string, source: string | null): Promise<{ files: { pdf: string; label: string }[] }> {
+  const root = await searchRoot(docPath);
+  const from = drawingDir(docPath, source);
+  const found: string[] = [];
+  const walk = async (dir: string, depth: number) => {
+    if (found.length >= MAX_PDFS || depth > 6) return;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    if (depth > 0 && entries.some((e) => e.name === "pyvenv.cfg" && !e.isDirectory())) return;
+    const names = new Set(entries.map((e) => e.name.toLowerCase()));
+    entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const e of entries) {
+      if (e.name.startsWith(".")) continue;
+      const p = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) await walk(p, depth + 1);
+      } else if (/\.pdf$/i.test(e.name) && !/\.tmp\.pdf$/i.test(e.name)) {
+        const stem = e.name.slice(0, -4).toLowerCase();
+        if (names.has(`${stem}.yml`) || names.has(`${stem}.yaml`)) continue; // a document's own
+        found.push(p);
+        if (found.length >= MAX_PDFS) return;
+      }
+    }
+  };
+  await walk(root, 0);
+  const slash = (p: string) => p.split(/[\\/]/).join("/");
+  return { files: found.map((p) => ({ pdf: slash(relative(from, p)), label: slash(relative(root, p)) })) };
+}
+
+/** The daemon, when it reads PDFs for drawings. */
+async function underlayDaemon(docPath: string): Promise<LineWorker> {
+  const worker = await ymDaemon(dirname(resolve(docPath)), true);
+  if (!worker || !daemon?.features.has("underlay")) throw new Error(NEEDS_UNDERLAY);
+  return worker;
+}
+
+/**
+ * What the drawing editor asks of YmStudio for a drawing ('source': its file, or
+ * null for a new one), as ymdraw's src/host.ts describes: "pdfs", "pages", "underlay".
+ */
+export async function drawingRequest(docPath: string, source: string | null, what: string, args: Record<string, unknown>): Promise<unknown> {
+  if (what === "pdfs") return listPdfs(docPath, source);
+  if (what !== "pages" && what !== "underlay") throw new Error(`The drawing editor asked for ${JSON.stringify(what)}, which this YmStudio doesn't know.`);
+  const pdf = typeof args.pdf === "string" ? args.pdf : "";
+  if (!/\.pdf$/i.test(pdf)) throw new Error("That isn't a PDF.");
+  const path = resolve(drawingDir(docPath, source), pdf);
+  const request =
+    what === "pages"
+      ? { cmd: "pdf", path, thumbs: typeof args.thumbs === "number" ? args.thumbs : 0 }
+      : {
+          cmd: "underlay", path, page: args.page,
+          ...(Array.isArray(args.clip) ? { clip: args.clip } : {}),
+          ...(typeof args.image_px === "number" ? { image_px: Math.round(args.image_px) } : {}),
+          ...(args.lines === false ? { lines: false } : {}),
+        };
+  const ask = async () => answer(await (await underlayDaemon(docPath)).request(request, 60_000, undefined, { keepOnTimeout: true }));
+  try {
+    return await ask();
+  } catch (e: any) {
+    // Its helper was replaced (a render needed another, or the settings changed): ask the new one.
+    if (!/helper (was|has) stopped/.test(String(e?.message))) throw e;
+    return ask();
+  }
+}
+
 const MAX_DOWNLOAD = 25 * 1024 * 1024;
 
 /**
