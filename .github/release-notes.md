@@ -2,7 +2,14 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**New in this version: drawings as PDF markup.** With `export:` and a file name on a `_drawing` card, **Build** in the project pane also writes the drawing, in the build folder, as a PDF page whose lines, shapes, text, leaders and dimensions are PDF annotations, to open, check and add to in Bluebeam Revu, Acrobat and the like. A drawing made over a PDF sheet has that sheet under its markup. Dimensions arrive as the markup tool's own dimensions. Needs ymprint 0.38.
+**New in this version: faster and steadier with documents on a network drive, and custom apps all the way.**
+- With documents on a network or cloud drive (Egnyte, say), ymprint now starts in a local folder, which should stop YmStudio freezing while it starts. ymprint 0.39 also remembers which folders above your document hold no project, so a shared projects folder with hundreds of jobs is looked through once, not on every render.
+- With your own ymprint app as the ym command, **New Project** starts the project the way the app's own `init` does, from its project template, and the `_include` card reads partials through the app. YmStudio also finds the app's Python by the app's own name.
+- The log says where the time goes: how long ymprint took to start, any request slower than 2 seconds and what it waited behind, and how long the font list and a fallback render took. Please attach it if YmStudio is slow for you.
+
+The remembered project search, and New Project and partials through your app, need ymprint 0.39; with an older one they work as before.
+
+**In 0.5.0: drawings as PDF markup.** With `export:` and a file name on a `_drawing` card, **Build** in the project pane also writes the drawing, in the build folder, as a PDF page whose lines, shapes, text, leaders and dimensions are PDF annotations, to open, check and add to in Bluebeam Revu, Acrobat and the like. A drawing made over a PDF sheet has that sheet under its markup. Dimensions arrive as the markup tool's own dimensions. Needs ymprint 0.38.
 
 The drawing editor is ymdraw 0.7.0:
 - with the pointer over overlapping shapes, **Shift** opens a menu to pick the one to select;
@@ -45,7 +52,7 @@ The drawing editor is ymdraw 0.7.0:
 uv tool install "ymprint[hc,drawings]" --with forallpeople
 ```
 
-Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.38.0 or later (0.24 at least) for drawings exported as PDF markup, Python block output, partials made with **+ New**, drawings (the `_drawing` block, `Drawing` objects for `namespace:`, printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
+Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.39.0 or later (0.24 at least) for custom apps all the way and quicker starts on network drives, drawings exported as PDF markup, Python block output, partials made with **+ New**, drawings (the `_drawing` block, `Drawing` objects for `namespace:`, printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
 
 **Download** the file for your system below:
 
