@@ -15,6 +15,10 @@ import { join } from "node:path";
 type Message = Record<string, any>;
 
 interface Pending {
+  cmd: string;
+  sent: number;
+  /** Requests ahead of it when it was sent: a helper answers one at a time. */
+  behind: number;
   progress?: (m: Message) => void;
   resolve: (m: Message) => void;
   reject: (e: Error) => void;
@@ -24,12 +28,26 @@ interface Pending {
 /** Messages that only report progress; the reply to a request comes after them. */
 const PROGRESS = new Set(["rendering", "step"]);
 
+/** A request answered more slowly than this is written to the log, with how long it took and what it waited behind. */
+export const SLOW_REQUEST_MS = 2000;
+/** Starting a process that holds up the app this long is worth a line in the log too. */
+const SLOW_SPAWN_MS = 250;
+
 export class LineWorker {
   readonly ready: Promise<Message>;
   readonly started = Date.now();
+  /**
+   * How long starting the process held up this thread (spawn is synchronous: on
+   * Windows, CreateProcess with its folder on a slow drive, or while an antivirus
+   * looks at the program), and how long until it said it was ready.
+   */
+  readonly spawnMs: number;
+  readyMs: number | null = null;
   closed = false;
   private child: ChildProcessWithoutNullStreams;
   private pending = new Map<number, Pending>();
+  /** Requests given up on that the helper may still be working on (keepOnTimeout): later ones wait behind them. */
+  private overdue = new Map<number, { cmd: string; sent: number }>();
   private nextId = 1;
   private buffer = "";
   private stderrTail = "";
@@ -37,9 +55,21 @@ export class LineWorker {
   constructor(
     cmd: string,
     args: string[],
-    opts: { cwd?: string; env?: NodeJS.ProcessEnv; readyTimeoutMs: number; log: (text: string) => void },
+    opts: {
+      cwd?: string;
+      env?: NodeJS.ProcessEnv;
+      readyTimeoutMs: number;
+      log: (text: string) => void;
+      /** Log a slow start (the default); off for a caller that logs its own ready line with the times. */
+      logSlowStart?: boolean;
+      /** What counts as slow, for the log (SLOW_REQUEST_MS). */
+      slowMs?: number;
+    },
   ) {
+    this.log = opts.log;
+    this.slowMs = opts.slowMs ?? SLOW_REQUEST_MS;
     this.child = spawn(cmd, args, { cwd: opts.cwd, env: opts.env, windowsHide: true, stdio: "pipe" });
+    this.spawnMs = Date.now() - this.started;
     this.ready = new Promise<Message>((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error(`no answer in ${opts.readyTimeoutMs / 1000} s`));
@@ -51,6 +81,10 @@ export class LineWorker {
       };
       this.onReady = (m) => {
         clearTimeout(timer);
+        this.readyMs = Date.now() - this.started;
+        if (opts.logSlowStart !== false && (this.readyMs >= this.slowMs || this.spawnMs >= SLOW_SPAWN_MS)) {
+          this.log(`ready in ${this.readyMs} ms (starting the process held up the app ${this.spawnMs} ms)`);
+        }
         resolve(m);
       };
       this.onFail = fail;
@@ -77,6 +111,8 @@ export class LineWorker {
     this.child.stdin.on("error", () => {});
   }
 
+  private log: (text: string) => void;
+  private slowMs: number;
   private onReady: (m: Message) => void = () => {};
   private onFail: (e: Error) => void = () => {};
 
@@ -91,10 +127,17 @@ export class LineWorker {
     if (m.event === "ready") return this.onReady(m);
     if (m.id == null) return;
     const p = this.pending.get(m.id);
+    const late = p ? undefined : this.overdue.get(m.id);
+    if (late && !PROGRESS.has(m.event)) {
+      this.overdue.delete(m.id);
+      this.log(`${late.cmd} answered late, in ${Date.now() - late.sent} ms`);
+    }
     if (!p) return;
     if (PROGRESS.has(m.event)) return p.progress?.(m);
     this.pending.delete(m.id);
     clearTimeout(p.timer);
+    const took = Date.now() - p.sent;
+    if (took >= this.slowMs) this.log(`${p.cmd} answered in ${took} ms${waited(p.behind)}`);
     p.resolve(m);
   }
 
@@ -107,6 +150,7 @@ export class LineWorker {
       p.reject(e);
     }
     this.pending.clear();
+    this.overdue.clear();
   }
 
   /**
@@ -118,13 +162,18 @@ export class LineWorker {
   request(body: Message, timeoutMs: number, progress?: (m: Message) => void, opts: { keepOnTimeout?: boolean } = {}): Promise<Message> {
     if (this.closed) return Promise.reject(new Error("the helper has stopped"));
     const id = this.nextId++;
+    const cmd = String(body.cmd ?? "request");
+    const behind = this.pending.size + this.overdue.size;
+    const sent = Date.now();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
+        this.log(`${cmd}: no answer in ${timeoutMs / 1000} s${waited(behind)}`);
         reject(new Error(`no answer in ${timeoutMs / 1000} s`));
-        if (!opts.keepOnTimeout) this.close(true);
+        if (opts.keepOnTimeout) this.overdue.set(id, { cmd, sent });
+        else this.close(true);
       }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer, progress });
+      this.pending.set(id, { cmd, sent, behind, resolve, reject, timer, progress });
       this.child.stdin.write(JSON.stringify({ ...body, id }) + "\n");
     });
   }
@@ -137,6 +186,8 @@ export class LineWorker {
     else setTimeout(() => this.child.exitCode == null && this.child.kill(), 3000).unref?.();
   }
 }
+
+const waited = (behind: number) => (behind ? `, sent behind ${behind} other request${behind === 1 ? "" : "s"}` : "");
 
 /**
  * True if a .py file in 'dir' changed after 'since' (a document's own modules are

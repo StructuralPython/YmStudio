@@ -18,7 +18,7 @@ const run = promisify(execFile);
 
 export { configureTools, pythonCommand, toolEnv, which, ymCommand, type ToolSettings } from "./tools";
 import { explainSpawnError, INSTALL_HINT, pythonCommand, toolEnv, ymCommand } from "./tools";
-import { LineWorker, PAGES_SCRIPT, pythonChangedSince } from "./workers";
+import { LineWorker, PAGES_SCRIPT, SLOW_REQUEST_MS, pythonChangedSince } from "./workers";
 
 const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
 
@@ -353,15 +353,18 @@ export async function listFonts(docPath: string): Promise<FontInfo[]> {
   const cached = fontLists.get(key);
   if (cached && Date.now() - cached.at < FONT_LIST_MS) return cached.fonts;
   const [cmd, ...args] = ymCommand();
+  const asked = Date.now();
   const fonts = run(cmd, [...args, "fonts", "--json"], { maxBuffer: 16 << 20, cwd: dir, env: toolEnv(), timeout: 120_000 })
     .then(({ stdout }) => {
+      const took = Date.now() - asked;
+      if (took >= SLOW_REQUEST_MS) toolOutput("ym fonts", `listed in ${took} ms`);
       const list: any[] = JSON.parse(stdout)?.fonts ?? [];
       return list
         .filter((f) => f && f.usable !== false && typeof f.family === "string")
         .map((f) => ({ family: f.family, source: String(f.source ?? ""), format: String(f.format ?? "") }));
     })
     .catch((e) => {
-      toolOutput("ym fonts", `no font list (${[cmd, ...args].join(" ")} fonts --json; ymprint 0.26 or later lists fonts):\n${e?.stderr || e?.message || e}`);
+      toolOutput("ym fonts", `no font list after ${Date.now() - asked} ms (${[cmd, ...args].join(" ")} fonts --json; ymprint 0.26 or later lists fonts):\n${e?.stderr || e?.message || e}`);
       return [] as FontInfo[];
     });
   fontLists.set(key, { at: Date.now(), fonts });
@@ -664,6 +667,7 @@ async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | nu
       env: toolEnv(),
       readyTimeoutMs: DAEMON_START_MS,
       log: (t) => toolOutput(label, t),
+      logSlowStart: false,
     });
     daemon = { command, dir: folderKey(dir), worker, features: new Set() };
   }
@@ -673,7 +677,7 @@ async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | nu
     if (ready.protocol !== 1) throw new Error(`speaks protocol ${ready.protocol}, not 1`);
     if (daemon?.worker === worker && !daemon.features.size) {
       daemon.features = new Set(ready.features ?? []);
-      toolOutput(`${basename(cmd)} daemon`, `ready: ${ready.app ?? "ymprint"} with ymprint ${ready.ymprint ?? "?"}, in ${dir}`);
+      toolOutput(`${basename(cmd)} daemon`, `ready: ${ready.app ?? "ymprint"} with ymprint ${ready.ymprint ?? "?"}, in ${dir} (${startTimes(worker)})`);
     }
     return worker;
   } catch (e: any) {
@@ -685,6 +689,11 @@ async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | nu
     worker.close(true);
     return null;
   }
+}
+
+/** How long a helper took to start, for the log: the whole start, and the part that held up this thread. */
+function startTimes(worker: LineWorker): string {
+  return `started in ${worker.readyMs ?? Date.now() - worker.started} ms, of which starting the process held up the app ${worker.spawnMs} ms`;
 }
 
 /** Where a failed render went wrong, as the daemon reports it. */
@@ -732,6 +741,7 @@ async function renderWithDaemon(docPath: string, dest: string, text?: string): P
 
 async function renderWithConvert(docPath: string, dest: string): Promise<Rendered> {
   const [cmd, ...args] = ymCommand();
+  const started = Date.now();
   try {
     const r = await run(cmd, [...args, "convert", resolve(docPath), "--dest", dest], {
       cwd: dirname(resolve(docPath)),
@@ -744,6 +754,9 @@ async function renderWithConvert(docPath: string, dest: string): Promise<Rendere
     toolOutput(`ym convert ${basename(docPath)}`, `failed (${[cmd, ...args].join(" ")}):\n${e?.stderr || e?.stdout || e?.message || e}`);
     const log = e?.code === "ENOENT" ? `ymprint's \`ym\` command wasn't found (tried: ${cmd}).\n\n${INSTALL_HINT}` : String(e.stderr || e.stdout || e.message).trim();
     return { ok: false, log };
+  } finally {
+    // A one-off Python for this render: its own time, apart from any wait for the daemon before it.
+    toolOutput("render", `convert took ${Date.now() - started} ms`);
   }
 }
 
