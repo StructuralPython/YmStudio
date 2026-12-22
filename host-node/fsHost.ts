@@ -277,6 +277,13 @@ function helperScript(name: string): string {
  */
 export async function initProject(folder: string): Promise<{ config: string; copied: string[] }> {
   await mkdir(resolve(folder), { recursive: true });
+  // Through the ym command's own daemon (ymprint 0.39+): the app starts the project as its `init` would.
+  const worker = await ymDaemon(resolve(folder), true);
+  if (worker && daemon?.worker === worker && daemon.features.has("init")) {
+    return answer(await worker.request({ cmd: "init", path: resolve(folder) }, 60_000, undefined, { keepOnTimeout: true }));
+  }
+  // An older ymprint: its Python, with the app found behind the command's name.
+  toolOutput("new project", "this ymprint's daemon can't start a project (ymprint 0.39 can): using its Python");
   const [cmd, ...args] = pythonCommand();
   const { stdout } = await run(cmd, [...args, "-c", INIT_SCRIPT, resolve(folder), commandName(), dirname(helperScript("inspect_vars.py"))], { env: toolEnv(), cwd: resolve(folder) }).catch((e) => {
     toolOutput("new project", String(e?.stderr || e?.message || e));
@@ -1072,7 +1079,17 @@ async function askCompleter(request: Record<string, unknown>) {
 }
 
 /** 'ref' is an `_include` path: a data name or an absolute path; "" lists the partials only. */
-export function partialInfo(docPath: string, ref: string): Promise<PartialInfo> {
+export async function partialInfo(docPath: string, ref: string): Promise<PartialInfo> {
+  // Through the ym command's own daemon (ymprint 0.39+), which reads partials as it renders them.
+  const worker = await ymDaemon(dirname(resolve(docPath)), true);
+  if (worker && daemon?.worker === worker && daemon.features.has("partial")) {
+    return answer(await worker.request({ cmd: "partial", doc: resolve(docPath), name: ref }, 30_000, undefined, { keepOnTimeout: true })) as PartialInfo;
+  }
+  return partialInfoWithScript(docPath, ref);
+}
+
+/** An older ymprint: YmStudio's own reader, run on its Python (it uses ymprint.partials when there is one). */
+function partialInfoWithScript(docPath: string, ref: string): Promise<PartialInfo> {
   const script = [
     join(here.replace(/app\.asar(?=[\\/]|$)/, "app.asar.unpacked"), "partial_info.py"),
     join(here, "partial_info.py"),

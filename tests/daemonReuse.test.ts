@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { commandName, daemonFeatures, inspectVars, projectInfo, stopWorkers } from "../host-node/fsHost";
+import { commandName, daemonFeatures, initProject, inspectVars, partialInfo, projectInfo, stopWorkers } from "../host-node/fsHost";
 import { LineWorker } from "../host-node/workers";
 
 // A stand-in `ym daemon` that logs each start (with its folder) and answers `project`.
@@ -17,6 +17,8 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const r = JSON.parse(line);
   if (r.cmd === "inspect") console.log(JSON.stringify({ event: "inspected", id: r.id, vars: [{ name: "d", repr: "4", source: "_py" }], blocks: [], templates: {}, error: null, cwd: process.cwd() }));
   else if (r.cmd === "hang") {}
+  else if (r.cmd === "init") console.log(JSON.stringify({ event: "initialized", id: r.id, config: r.path + "/from-daemon.ymprint.yml", copied: ["project.yml"] }));
+  else if (r.cmd === "partial") console.log(JSON.stringify({ event: "partial", id: r.id, partials: ["beam"], error: null, reader: "ymprint", name: r.name, doc: r.doc }));
   else console.log(JSON.stringify({ event: "project", id: r.id, root: process.env.YM_FAKE_ROOT, steps: [] }));
 });
 `;
@@ -127,5 +129,24 @@ describe("the ym command's name", () => {
     expect(commandName()).toBe("des");
     process.env.YM_CMD = "uv run --project /src/ymprint ym";
     expect(commandName()).toBe("ym");
+  });
+});
+
+describe("through the ym command, not ymprint's Python (ymprint 0.39+)", () => {
+  beforeEach(() => {
+    process.env.YM_FAKE_FEATURES = "any_folder,init,partial";
+    process.env.YM_PYTHON = join(root, "no-such-python"); // anything run on Python would fail
+  });
+
+  it("starts a project with the app's daemon", async () => {
+    const r = await initProject(join(root, "new-job"));
+    expect(r).toEqual({ config: join(root, "new-job") + "/from-daemon.ymprint.yml", copied: ["project.yml"] });
+  });
+
+  it("reads a partial with the app's daemon", async () => {
+    const doc = join(root, "job", "calcs", "beam.yml");
+    const r: any = await partialInfo(doc, "beam");
+    expect(r).toMatchObject({ partials: ["beam"], error: null, name: "beam", doc });
+    expect(starts()).toHaveLength(1);
   });
 });
