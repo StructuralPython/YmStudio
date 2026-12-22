@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -26,6 +26,8 @@ afterEach(() => {
   configureTools({});
 });
 const calls = () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean);
+// A daemon starts in a local folder until it says whether it serves any folder; these fakes (ymprint 0.21–0.22) don't, so it starts again in the document's.
+const firstStart = () => `daemon start ${realpathSync(tmpdir())}`;
 
 describe("rendering through the ym daemon", () => {
   it("starts the daemon once and renders through it", async () => {
@@ -34,7 +36,7 @@ describe("rendering through the ym daemon", () => {
     const b = await renderPdf(doc);
     expect(a.ok && b.ok).toBe(true);
     expect(a.ok && a.via).toBe("daemon");
-    expect(calls()).toEqual([`daemon start ${dir}`, "daemon render", "daemon render"]);
+    expect(calls()).toEqual([firstStart(), `daemon start ${dir}`, "daemon render", "daemon render"]);
     expect(existsSync(join(dir, "note.pdf"))).toBe(true);
   });
 
@@ -62,7 +64,7 @@ describe("rendering through the ym daemon", () => {
     process.env.FAKE_YM_MODE = "daemon";
     const b = await renderPdf(doc);
     expect(b.ok && b.via).toBe("daemon");
-    expect(calls()).toEqual([`daemon start ${dir}`, "daemon render", "convert", `daemon start ${dir}`, "daemon render"]);
+    expect(calls()).toEqual([firstStart(), `daemon start ${dir}`, "daemon render", "convert", `daemon start ${dir}`, "daemon render"]);
   });
 
   it("restarts the daemon for another folder, and when the folder's Python changes", async () => {
@@ -76,7 +78,7 @@ describe("rendering through the ym daemon", () => {
     utimesSync(py, later, later);
     await renderPdf(join(other, "b.yml"));
     expect(calls().filter((c) => c.startsWith("daemon start"))).toEqual([
-      `daemon start ${dir}`, `daemon start ${other}`, `daemon start ${other}`,
+      firstStart(), `daemon start ${dir}`, `daemon start ${other}`, `daemon start ${other}`,
     ]);
   });
 

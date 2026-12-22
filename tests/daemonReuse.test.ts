@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -40,6 +40,8 @@ afterEach(() => {
   process.env = { ...env };
 });
 const starts = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
+/** Where a daemon starts until it has said it serves any folder: a local one, never the document's (which may be on a slow drive). */
+const local = () => realpathSync(tmpdir());
 
 describe("one ym daemon for renders and the project pane", () => {
   it("doesn't restart it when the pane asks about the project's folder", async () => {
@@ -49,18 +51,19 @@ describe("one ym daemon for renders and the project pane", () => {
       expect((await projectInfo(join(root, "job"))).root).toBe(join(root, "job")); // the pane, after a save
       expect(await daemonFeatures(calcs)).not.toBeNull(); // the next render
     }
-    expect(starts()).toHaveLength(1);
+    // First in a local folder; it can't serve another, so then in the document's, for good.
+    expect(starts()).toEqual([local(), join(root, "job", "calcs")]);
   });
 
-  it("starts the pane's in the folder asked about when none is running", async () => {
+  it("starts the pane's in a local folder when none is running", async () => {
     await projectInfo(join(root, "job"));
-    expect(starts()).toEqual([join(root, "job")]);
+    expect(starts()).toEqual([local()]);
   });
 
   it("still moves to another document's folder for a render", async () => {
     await daemonFeatures(join(root, "job", "calcs"));
     await daemonFeatures(join(root, "job"));
-    expect(starts()).toHaveLength(2);
+    expect(starts()).toEqual([local(), join(root, "job", "calcs"), join(root, "job")]);
   });
 });
 
@@ -72,6 +75,12 @@ describe("a daemon that serves any folder (ymprint 0.25.2+)", () => {
     await daemonFeatures(join(root, "job"));
     await daemonFeatures(join(root, "job", "calcs"));
     expect(starts()).toHaveLength(1);
+  });
+
+  it("starts in a local folder, never the document's", async () => {
+    await daemonFeatures(join(root, "job", "calcs"));
+    await projectInfo(join(root, "job"));
+    expect(starts()).toEqual([local()]);
   });
 
   it("at launch, the pane's and the first render's are one", async () => {
