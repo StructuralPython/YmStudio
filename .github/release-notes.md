@@ -2,7 +2,16 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**New in this version: drawing over a PDF.** In the drawing editor, **Page › Draw over a PDF…** puts a sheet from a PDF in your project (an architect's set, say) under the drawing, at its own size. Drag a box round the view you're marking up: that's what prints. Its scale is read from the view's title and offered for you to confirm. Your lines, dimensions and leaders snap to the PDF's lines (endpoint, midpoint, intersection, perpendicular, nearest), and zoomed in, the sheet stays sharp. The card shows the view with your markup, and in the PDF the sheet itself prints under it, as vectors, cropped to the view. The architect's PDF is never changed. Outside a project, the PDFs are looked for in the folder above the document's. Needs ymprint 0.36; the drawing editor is ymdraw 0.6.0.
+**New in this version: drawings as PDF markup.** With `export:` and a file name on a `_drawing` card, **Build** in the project pane also writes the drawing, in the build folder, as a PDF page whose lines, shapes, text, leaders and dimensions are PDF annotations, to open, check and add to in Bluebeam Revu, Acrobat and the like. A drawing made over a PDF sheet has that sheet under its markup. Dimensions arrive as the markup tool's own dimensions. Needs ymprint 0.38.
+
+The drawing editor is ymdraw 0.7.0:
+- with the pointer over overlapping shapes, **Shift** opens a menu to pick the one to select;
+- a resized edge snaps to a line parallel to it, and on an orthogonal or rectangle drag a snap point you've hovered stays snappable while you're in line with it;
+- line types change straight from one dashed type to another;
+- a leader whose tip is under its note attaches at the note's centre, instead of flipping sides;
+- arrowheads are open, two 30° lines; dimensions end in ticks, with the value in a break in the line (above it when the line is too short). Older drawings are redrawn this way when opened.
+
+**In 0.4.0: drawing over a PDF.** In the drawing editor, **Page › Draw over a PDF…** puts a sheet from a PDF in your project (an architect's set, say) under the drawing, at its own size. Drag a box round the view you're marking up: that's what prints. Its scale is read from the view's title and offered for you to confirm. Your lines, dimensions and leaders snap to the PDF's lines (endpoint, midpoint, intersection, perpendicular, nearest), and zoomed in, the sheet stays sharp. The card shows the view with your markup, and in the PDF the sheet itself prints under it, as vectors, cropped to the view. The architect's PDF is never changed. Outside a project, the PDFs are looked for in the folder above the document's. Needs ymprint 0.36; the drawing editor is ymdraw 0.6.0.
 
 **In 0.3.0:** output for Python blocks. Each `_py` block has an **Output** area under it, as in a notebook: what it prints, its last line's value, and anything passed to `ym.display()`, from the same run that makes the PDF. Live mode is gone: Ctrl Enter is the only run. **View › Show Python Outputs** hides the outputs. Needs ymprint 0.35.
 
@@ -36,7 +45,7 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 uv tool install "ymprint[hc,drawings]" --with forallpeople
 ```
 
-Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.35.0 or later (0.24 at least) for Python block output, partials made with **+ New**, drawings (the `_drawing` block, `Drawing` objects for `namespace:`, printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
+Already have it? `uv tool install --force "ymprint[hc,drawings]" --with forallpeople` for 0.38.0 or later (0.24 at least) for drawings exported as PDF markup, Python block output, partials made with **+ New**, drawings (the `_drawing` block, `Drawing` objects for `namespace:`, printed as vector graphics at their true scale, on the document's page, with `namespace:` geometry from the `drawings` extra), `_frame` lines anywhere in a slide, slide frame outlines and thumbnails, font names suggested as you type (your computer's fonts included), fast previews, steady on Windows, variables read by your own ymprint app, the project sidebar, the `_include` form read by ymprint itself, and renaming or deleting project files with the project config kept up to date.
 
 **Download** the file for your system below:
 
