@@ -247,7 +247,9 @@ const INIT_SCRIPT = [
   // The app behind the ym command (des for des.exe) starts its projects from its own
   // template, as `des init` would; plain ymprint's has none. Found as the inspector finds it.
   "sys.path.insert(0, helpers)",
+  "sys.dont_write_bytecode = True  # no __pycache__ beside the app's own files",
   "from inspect_vars import app_of_command",
+  "sys.dont_write_bytecode = False",
   "app = app_of_command(command) or default_app",
   "if is_home(folder):",
   "    print(json.dumps({'error': 'That is your home folder: a project there would hold everything under it. Choose or make a folder for the project.'})); sys.exit()",
