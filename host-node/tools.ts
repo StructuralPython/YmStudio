@@ -11,7 +11,7 @@
  *   3. `ym` on PATH, then in the usual install folders
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
@@ -163,15 +163,40 @@ function uvToolRoots(): string[] {
   return roots;
 }
 
+/**
+ * The Python of the uv tool whose command the ym command is: the tool folder
+ * whose Scripts (bin) holds that command, so a custom app's (`des`, installed
+ * as `aspect-ymp`, say) is found as plain ymprint's is, by its own name.
+ */
 function uvToolPython(): string | null {
-  const inRoot = (r: string) => (isWin ? join(r, "ymprint", "Scripts", "python.exe") : join(r, "ymprint", "bin", "python"));
-  for (const r of uvToolRoots()) if (existsSync(inRoot(r))) return inRoot(r);
+  const name = (ymCommand().at(-1) ?? "ym").split(/[\\/]/).pop()!.replace(/\.(exe|cmd|bat)$/i, "");
+  const scripts = isWin ? "Scripts" : "bin";
+  const inRoot = (root: string): string | null => {
+    let tools: string[];
+    try {
+      tools = readdirSync(root);
+    } catch {
+      return null;
+    }
+    for (const tool of tools) {
+      const dir = join(root, tool, scripts);
+      if (existsSync(join(dir, isWin ? `${name}.exe` : name))) {
+        const py = join(dir, isWin ? "python.exe" : "python");
+        if (existsSync(py)) return py;
+      }
+    }
+    return null;
+  };
+  for (const r of uvToolRoots()) {
+    const found = inRoot(r);
+    if (found) return found;
+  }
   // Ask uv itself, if it can be found.
   const uv = which("uv");
   if (uv) {
     try {
       const r = execFileSync(uv, ["tool", "dir"], { encoding: "utf8", timeout: 5000, windowsHide: true }).trim();
-      if (r && existsSync(inRoot(r))) return inRoot(r);
+      if (r) return inRoot(r);
     } catch {
       /* no uv, or it failed */
     }

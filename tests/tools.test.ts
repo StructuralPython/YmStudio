@@ -97,3 +97,38 @@ describe("the Python inside a Windows launcher exe", () => {
     expect(pythonsInLauncher(exe)).toContain(PY);
   });
 });
+
+describe.skipIf(process.platform === "win32")("a uv tool's Python, when the command doesn't name it", () => {
+  const savedTools = process.env.UV_TOOL_DIR;
+  afterEach(() => {
+    if (savedTools === undefined) delete process.env.UV_TOOL_DIR;
+    else process.env.UV_TOOL_DIR = savedTools;
+  });
+  /** uv tools 'ymprint' (ym) and 'aspect-ymp' (des), each with its own Python. */
+  const tools = () => {
+    const root = mkdtempSync(join(tmpdir(), "uvtools-"));
+    const tool = (name: string, command: string) => {
+      const bin = join(root, name, "bin");
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, "python"), "");
+      writeFileSync(join(bin, command), ""); // no shebang: its Python isn't named in it
+      return { command: join(bin, command), python: join(bin, "python") };
+    };
+    process.env.UV_TOOL_DIR = root;
+    process.env.PATH = mkdtempSync(join(tmpdir(), "nopath-")); // no uv to ask
+    delete process.env.YM_PYTHON;
+    return { ymprint: tool("ymprint", "ym"), app: tool("aspect-ymp", "des") };
+  };
+
+  it("is the tool whose command it is, a custom app's included", () => {
+    const t = tools();
+    process.env.YM_CMD = "des";
+    expect(pythonCommand()).toEqual([t.app.python]);
+  });
+
+  it("is plain ymprint's for ym", () => {
+    const t = tools();
+    process.env.YM_CMD = "ym";
+    expect(pythonCommand()).toEqual([t.ymprint.python]);
+  });
+});
