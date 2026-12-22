@@ -613,9 +613,19 @@ export function previewPdf(docPath: string) {
 }
 
 /** The ym command's daemon, when it has one (ymprint 0.21+), for the document's folder. */
-let daemon: { command: string; dir: string; worker: LineWorker; features: Set<string> } | null = null;
+let daemon: { command: string; dir: string; cwd: string; worker: LineWorker; features: Set<string> } | null = null;
 /** ym commands found to have no `daemon` (older ymprint): they use `ym convert`. */
 const noDaemon = new Set<string>();
+/** ym commands whose daemon must start in the document's folder: it can't serve another ("any_folder", ymprint 0.25.2+). */
+const needsFolder = new Set<string>();
+/**
+ * Where a daemon that serves any folder starts: a local folder. Starting a process
+ * is synchronous, so with its folder on a network or cloud drive (Egnyte, say)
+ * Windows could hold up the whole app while it reached it: a log showed stalls of
+ * 85 s and 41 s while the daemon started in a folder on such a drive. Until a
+ * command's daemon has said whether it serves any folder, it starts here too.
+ */
+const localFolder = () => tmpdir();
 /** The Python that makes page images, and whether it has PyMuPDF. */
 let pagesWorker: { key: string; worker: LineWorker } | null = null;
 
@@ -634,6 +644,7 @@ export function stopWorkers() {
   daemon = pagesWorker = null;
   completer = null;
   noDaemon.clear();
+  needsFolder.clear();
 }
 
 /** What the running daemon can do ("text", "project", …: ymprint 0.22+), or null with no daemon. */
@@ -679,14 +690,15 @@ async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | nu
   }
   if (!daemon) {
     const label = `${basename(cmd)} daemon`;
+    const cwd = needsFolder.has(command) ? dir : localFolder();
     const worker = new LineWorker(cmd, [...args, "daemon", "--no-watch"], {
-      cwd: dir,
+      cwd,
       env: toolEnv(),
       readyTimeoutMs: DAEMON_START_MS,
       log: (t) => toolOutput(label, t),
       logSlowStart: false,
     });
-    daemon = { command, dir: folderKey(dir), worker, features: new Set() };
+    daemon = { command, dir: folderKey(cwd), cwd, worker, features: new Set() };
   }
   const { worker } = daemon;
   try {
@@ -694,7 +706,12 @@ async function ymDaemon(dir: string, anyFolder = false): Promise<LineWorker | nu
     if (ready.protocol !== 1) throw new Error(`speaks protocol ${ready.protocol}, not 1`);
     if (daemon?.worker === worker && !daemon.features.size) {
       daemon.features = new Set(ready.features ?? []);
-      toolOutput(`${basename(cmd)} daemon`, `ready: ${ready.app ?? "ymprint"} with ymprint ${ready.ymprint ?? "?"}, in ${dir} (${startTimes(worker)})`);
+      if (!daemon.features.has("any_folder")) needsFolder.add(command);
+      toolOutput(`${basename(cmd)} daemon`, `ready: ${ready.app ?? "ymprint"} with ymprint ${ready.ymprint ?? "?"}, in ${daemon.cwd} (${startTimes(worker)})`);
+    }
+    // A daemon for one folder, started away from this document's before that was known: start it again there.
+    if (!anyFolder && daemon?.worker === worker && !daemon.features.has("any_folder") && daemon.dir !== folderKey(dir)) {
+      return ymDaemon(dir, anyFolder);
     }
     return worker;
   } catch (e: any) {
