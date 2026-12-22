@@ -243,25 +243,40 @@ const INIT_SCRIPT = [
   "import json, pathlib, sys",
   "from ymprint.scaffold import ScaffoldError, is_home, start_project",
   "from ymprint.app import default_app",
-  "folder = pathlib.Path(sys.argv[1])",
+  "folder, command, helpers = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]",
+  // The app behind the ym command (des for des.exe) starts its projects from its own
+  // template, as `des init` would; plain ymprint's has none. Found as the inspector finds it.
+  "sys.path.insert(0, helpers)",
+  "from inspect_vars import app_of_command",
+  "app = app_of_command(command) or default_app",
   "if is_home(folder):",
   "    print(json.dumps({'error': 'That is your home folder: a project there would hold everything under it. Choose or make a folder for the project.'})); sys.exit()",
   "try:",
-  "    r = start_project(folder, template=getattr(default_app, 'project_template', None))",
+  "    r = start_project(folder, template=getattr(app, 'project_template', None))",
   "except (ScaffoldError, OSError) as e:",
   "    print(json.dumps({'error': str(e)})); sys.exit()",
   "print(json.dumps({'config': str(r.config), 'copied': list(r.copied)}))",
 ].join("\n");
 
+/** One of the Python helpers shipped beside this file (unpacked from app.asar in a packaged app, where Python can read it). */
+function helperScript(name: string): string {
+  return [
+    join(here.replace(/app\.asar(?=[\\/]|$)/, "app.asar.unpacked"), name),
+    join(here, name),
+    join(here, "../host-node", name),
+  ].find((p) => existsSync(p))!;
+}
+
 /**
  * Starts a ymprint project in 'folder' (made if needed), as `ymproj init FOLDER`
- * does: a project config named after the folder. Refuses the home folder and a
+ * (or a custom app's `init`) does: a project config named after the folder, from
+ * the app's project template if it has one. Refuses the home folder and a
  * folder already in a project.
  */
 export async function initProject(folder: string): Promise<{ config: string; copied: string[] }> {
   await mkdir(resolve(folder), { recursive: true });
   const [cmd, ...args] = pythonCommand();
-  const { stdout } = await run(cmd, [...args, "-c", INIT_SCRIPT, resolve(folder)], { env: toolEnv(), cwd: resolve(folder) }).catch((e) => {
+  const { stdout } = await run(cmd, [...args, "-c", INIT_SCRIPT, resolve(folder), commandName(), dirname(helperScript("inspect_vars.py"))], { env: toolEnv(), cwd: resolve(folder) }).catch((e) => {
     toolOutput("new project", String(e?.stderr || e?.message || e));
     throw explainSpawnError(e, `ymprint's Python (${cmd})`);
   });
