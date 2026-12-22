@@ -7,7 +7,7 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - With your own ymprint app as the ym command, **New Project** starts the project the way the app's own `init` does, from its project template, and the `_include` card reads partials through the app. YmStudio also finds the app's Python by the app's own name.
 - The log says where the time goes: how long ymprint took to start, any request slower than 2 seconds and what it waited behind, and how long the font list and a fallback render took. Please attach it if YmStudio is slow for you.
 
-Needs ymprint 0.39 for all of this; with an older one, New Project and partials work as before.
+The remembered project search, and New Project and partials through your app, need ymprint 0.39; with an older one they work as before.
 
 **In 0.5.0: drawings as PDF markup.** With `export:` and a file name on a `_drawing` card, **Build** in the project pane also writes the drawing, in the build folder, as a PDF page whose lines, shapes, text, leaders and dimensions are PDF annotations, to open, check and add to in Bluebeam Revu, Acrobat and the like. A drawing made over a PDF sheet has that sheet under its markup. Dimensions arrive as the markup tool's own dimensions. Needs ymprint 0.38.
 
