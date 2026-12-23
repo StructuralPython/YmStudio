@@ -1,0 +1,32 @@
+_vars:
+  project: Alder Street Mixed-Use
+  job_no: "26-118"
+  sheet: S-2.1
+  subject: Level 2 floor beams
+  by: KM
+  date: 2026-12-19
+
+Level 2 floor beams:
+  - >
+    Floor beams at Level 2 carry the concrete-on-deck floor (3.6 kPa dead, including
+    partitions) and office live load (2.4 kPa). Tributary widths are from drawing S-201.
+  - Beam B1, gridline C:
+    - _include:
+        path: beam_check
+        namespace: b1
+        with: {span: 7.2, w_D: 9.0, w_L: 6.0, section: W310x39}
+  - Beam B2, gridline D:
+    - _include:
+        path: beam_check
+        namespace: b2
+        with: {span: 8.4, w_D: 10.8, w_L: 7.2, section: W360x51}
+  - Summary:
+    - _py:
+        echo: false
+        source: |
+          checks = [{"member": "B1", "check": b1}, {"member": "B2", "check": b2}]
+    - _include:
+        path: summary
+        with: {checks: $checks}
+    - "B2 governs at a utilization of {{ '%.2f' % b2.util }}."
+  - Edit 0.

@@ -1,0 +1,5 @@
+# Wide-flange sections: plastic modulus Z_x (mm³) and mass (kg/m)
+W250x33: {Z_x: 420.0e3, mass: 33}
+W310x39: {Z_x: 610.0e3, mass: 39}
+W310x45: {Z_x: 711.0e3, mass: 44.5}
+W360x51: {Z_x: 899.0e3, mass: 51}

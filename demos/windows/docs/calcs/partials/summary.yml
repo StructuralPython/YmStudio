@@ -1,0 +1,21 @@
+# A table of the checks so far: member, section, M_f, M_r and utilization.
+_vars:
+  checks: []   # each {member, check} where check is a beam_check namespace
+_content:
+  - _py:
+      echo: false
+      source: |
+        g = lambda ns, k: ns[k] if isinstance(ns, dict) else getattr(ns, k)
+        rows = [{
+            "Member": c["member"],
+            "Section": g(c["check"], "section"),
+            "Span": f'{g(c["check"], "span")} m',
+            "M_f": f'{g(c["check"], "M_f"):.1f}',
+            "M_r": f'{g(c["check"], "M_r"):.1f}',
+            "Utilization": float(g(c["check"], "util")),
+        } for c in checks]
+  - _table:
+      data: $rows
+      format: {Utilization: "{:.2f}"}
+      sort: [-Utilization]
+      row_style: "{{ 'danger' if row.Utilization > 1.0 else ('warning' if row.Utilization > 0.9 else 'ok') }}"

@@ -1,0 +1,36 @@
+# Bending check of a simply supported steel beam under uniform load (CSA S16).
+# Gives w_f, M_f, M_r and util.
+_vars:
+  span: 6.0            # m, the clear span
+  w_D: 4.5             # kN/m, dead load
+  w_L: 7.2             # kN/m, live load
+  section: W310x39     # a section in data/sections.yml
+  F_y: 350             # MPa
+_content:
+  - _py:
+      echo: false
+      source: |
+        import forallpeople as si
+        si.environment("structural")
+        m, mm, kN, MPa = si.m, si.mm, si.kN, si.MPa
+        diagram = {
+            "spans": [f"{span} m"],
+            "loads": [
+                {"dist": {"w": f"{w_D} kN/m", "case": "D"}},
+                {"dist": {"w": f"{w_L} kN/m", "case": "L"}},
+            ],
+        }
+        Z_x = sections[section]["Z_x"] * mm**3
+  - _beam:
+      beam: $diagram
+      height: 46 mm
+  - "Section **{{ section }}**, F_y = {{ F_y }} MPa, Z_x = {{ '%.0f' % (sections[section].Z_x / 1e3) }} × 10³ mm³."
+  - _hc: |
+      ## Loads and moment
+      L = span * m
+      w_f = 1.25 * w_D * kN / m + 1.5 * w_L * kN / m  # factored load
+      M_f = w_f * L**2 / 8
+      ## Resistance
+      phi = 0.9
+      M_r = phi * Z_x * F_y * MPa
+      util = M_f / M_r

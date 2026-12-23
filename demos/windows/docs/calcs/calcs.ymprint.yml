@@ -1,0 +1,30 @@
+# Ridgeview Structural's calculation package: the calc sheet, the section table and
+# the partials each member check is built from.
+_doc:
+  page-size: letter
+  templates:
+    default:
+      margins: {top: 118.0, left: 54.0, right: 54.0, bottom: 64.0}
+      background:
+        filepath: _brand/calc-sheet.pdf
+_style:
+  body: {font: Inter, size: 9.5, color: "#1d2b36", spacing: 1.55}
+  headings: {font: Montserrat, color: "#1d2b36", ratio: minor third}
+_tablestyle:
+  cell-padding: {top: 5, left: 8, right: 8, bottom: 5}
+  headers:
+    text: {font: Inter, size: 8.5, color: "#ffffff", bold: true}
+    row: {color: "#2f6db3", lines: []}
+  body:
+    text: {font: Inter, size: 9, color: "#1d2b36"}
+    rows:
+      color: {even: "#ffffff", odd: "#f2f5f9"}
+      lines: [below]
+      styles: {ok: "#e3f4ea"}
+_data:
+  sections: data/sections.yml
+  beam_check: partials/beam_check.yml
+  summary: partials/summary.yml
+_build:
+  documents:
+    - level-2-framing.yml
