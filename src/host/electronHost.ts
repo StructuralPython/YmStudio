@@ -38,6 +38,8 @@ export interface YmBridge {
   envBuild(how: "tested" | "latest" | "repair", onLine: (line: string) => void): Promise<EnvStatus | { error: string; status: EnvStatus }>;
   envCancel(): Promise<boolean>;
   envOptions(o: { extras: string[]; indexUrl: string }): Promise<EnvStatus>;
+  launcherInstall(): Promise<EnvStatus & { launcherOnPath: boolean }>;
+  launcherRemove(): Promise<EnvStatus>;
   envUndo(): Promise<EnvStatus>;
   envRemove(): Promise<EnvStatus>;
   logSet(enabled: boolean): Promise<LogState>;
@@ -72,7 +74,7 @@ export interface EnvStatus {
   uv: { path: string; version: string | null } | null;
   current: {
     env: string; ym: string | null; ymprint: string | null; mode: "tested" | "latest"; builtBy: string; builtAt: string;
-    previous: string | null; extras: string[]; app: { package: string; command: string } | null; indexUrl: string | null;
+    previous: string | null; extras: string[]; indexUrl: string | null;
   } | null;
   building: boolean;
   /** Another YmStudio's process id, while it sets up ymprint. */
@@ -81,6 +83,8 @@ export interface EnvStatus {
   offerTested: boolean;
   extras: string[];
   indexUrl: string;
+  /** The `ym` command for terminals: its path when installed, and where it goes. */
+  launcher: { installed: string | null; path: string };
 }
 
 /** The log file: on or off, this launch's file ("" when off) and the folder of them. */

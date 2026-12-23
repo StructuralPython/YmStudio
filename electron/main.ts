@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import * as fsHost from "../host-node/fsHost";
 import { bundledUv, bundledUvVersion, configureBundledTools } from "../host-node/bundledTools";
 import * as ymEnv from "../host-node/ymEnv";
+import { installedLauncher, installLauncher, launcherPath, removeLauncher } from "../host-node/launcher";
 import { APP_MIME, appFile, HOST_PROTOCOLS, listApps } from "../host-node/apps";
 import { logFile, startLog, stopLog } from "./log";
 
@@ -418,13 +419,14 @@ function envStatus() {
     uv: bundledUv() ? { path: bundledUv()!, version: bundledUvVersion() } : null,
     current: c ? {
       env: c.env, ym: ymEnv.envYm(c), ymprint: ymEnv.envYmprintVersion(c), mode: c.spec.mode, builtBy: c.builtBy,
-      builtAt: c.builtAt, previous: c.previous, extras: c.spec.extras, app: c.spec.app ?? null, indexUrl: c.spec.indexUrl ?? null,
+      builtAt: c.builtAt, previous: c.previous, extras: c.spec.extras, indexUrl: c.spec.indexUrl ?? null,
     } : null,
     building: !!envBuild,
     busyElsewhere: holder && holder.pid !== process.pid ? holder.pid : null,
     offerTested: ymEnv.offerTested(c, app.getVersion(), ymEnv.lockHash(envFiles().requirementsLock)),
     extras: s.envExtras ?? [],
     indexUrl: s.envIndexUrl ?? "",
+    launcher: { installed: installedLauncher(), path: launcherPath() },
   };
 }
 
@@ -438,7 +440,6 @@ async function buildOwnEnv(how: "tested" | "latest" | "repair", onLine: (line: s
   const spec: ymEnv.EnvSpec = {
     mode: how === "repair" ? (c?.spec.mode ?? "tested") : how,
     extras: s.envExtras ?? [],
-    app: c?.spec.app ?? null,
     indexUrl: s.envIndexUrl?.trim() || null,
   };
   envBuild = new AbortController();
@@ -474,6 +475,17 @@ handle("env-cancel", () => {
 handle("env-options", (o: { extras: string[]; indexUrl: string }) => {
   const extras = (o.extras ?? []).map((e) => e.trim()).filter(Boolean);
   writeSettings({ ...readSettings(), envExtras: extras, envIndexUrl: o.indexUrl?.trim() || undefined });
+  return envStatus();
+});
+handle("launcher-install", () => {
+  const r = installLauncher();
+  console.error(`ym launcher: installed at ${r.path}${r.onPath ? "" : " (its folder isn't on PATH)"}`);
+  // Never offered as a newly found ymprint.
+  writeSettings({ ...readSettings(), seenYm: [...new Set([...(readSettings().seenYm ?? []), r.path])] });
+  return { ...envStatus(), launcherOnPath: r.onPath };
+});
+handle("launcher-remove", () => {
+  removeLauncher();
   return envStatus();
 });
 handle("env-undo", () => {
