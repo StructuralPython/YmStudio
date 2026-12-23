@@ -243,6 +243,11 @@ kbd { font-size: 11px; opacity: .7; }
 .settings-window .ym-source > label:not(.check), .settings-window .ym-source > select, .settings-window .ym-source > small { margin: 4px 0 10px 26px; }
 .settings-window .ym-source select { font: 13px "JetBrains Mono", monospace; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; max-width: calc(100% - 26px); }
 .settings-window .ym-source > small { display: block; }
+.settings-window .own-ymprint { margin: 4px 0 12px 26px; display: grid; gap: 8px; }
+.settings-window .own-ymprint .detected { margin-top: 0; }
+.settings-window .own-ymprint .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-window small.block { display: block; }
+.settings-window .env-log { max-height: 180px; overflow: auto; margin: 0; padding: 8px 10px; background: #f4f5f7; border-radius: 6px; font: 12px/1.4 "JetBrains Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .settings-log .log-file { margin: 10px 0 4px; overflow-wrap: anywhere; }
 
 /* --- block UI concepts: code fields, drawer (A), palette (B), inspector (C) --- */

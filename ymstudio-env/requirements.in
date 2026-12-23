@@ -1,0 +1,8 @@
+# YmStudio's own ymprint environment (uv_bundled.md, section 3): what it installs.
+# requirements.lock is this, compiled for every platform with
+#   npm run lock    (uv pip compile --universal --python-version 3.14)
+# and is the tested set: CI builds it and renders with it before a release.
+ymprint[hc,drawings]
+forallpeople
+beamz9000[ymprint,pycba]
+jedi

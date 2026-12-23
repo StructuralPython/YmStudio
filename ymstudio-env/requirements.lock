@@ -1,0 +1,178 @@
+annotated-doc==0.0.7
+    # via typer
+annotated-types==0.8.0
+    # via pydantic
+beamz9000==0.16.0
+    # via -r ymstudio-env/requirements.in
+charset-normalizer==3.5.3
+    # via reportlab
+colorama==0.4.6 ; sys_platform == 'win32'
+    # via typer
+contourpy==1.4.0
+    # via matplotlib
+cssselect2==0.10.1
+    # via svglib
+cycler==0.12.1
+    # via matplotlib
+deepmerge==4.0.1
+    # via pycba-tools
+flatbuffers==26.12.11
+    # via onnxruntime
+fonttools==4.69.1
+    # via
+    #   matplotlib
+    #   ymprint
+forallpeople==4.0.0
+    # via
+    #   -r ymstudio-env/requirements.in
+    #   beamz9000
+handcalcs==2.4.0
+    # via ym-handcalcs
+innerscope==0.8.0
+    # via handcalcs
+jedi==0.20.2
+    # via -r ymstudio-env/requirements.in
+jinja2==3.1.6
+    # via
+    #   handcalcs
+    #   ymprint
+kiwisolver==1.5.1
+    # via matplotlib
+lxml==6.2.1
+    # via svglib
+markdown-it-py==4.4.0
+    # via rich
+markupsafe==3.0.4
+    # via jinja2
+matplotlib==3.11.2
+    # via
+    #   beamz9000
+    #   pycba
+mdurl==0.1.2
+    # via markdown-it-py
+networkx==3.7
+    # via pymupdf
+numpy==2.5.5
+    # via
+    #   contourpy
+    #   matplotlib
+    #   onnxruntime
+    #   pycba
+    #   pycba-tools
+    #   pymupdf
+    #   scipy
+    #   shapely
+onnxruntime==1.32.0
+    # via pymupdf
+packaging==26.4
+    # via
+    #   matplotlib
+    #   onnxruntime
+parso==0.8.8
+    # via jedi
+pfst==0.3.2
+    # via handcalcs
+pillow==13.0.0
+    # via
+    #   matplotlib
+    #   reportlab
+    #   svglib
+platformdirs==4.16.0
+    # via
+    #   handcalcs
+    #   ymprint
+protobuf==7.37.1
+    # via onnxruntime
+psutil==7.2.2
+    # via pymupdf
+pycba==1.1.0
+    # via pycba-tools
+pycba-tools==0.3.3
+    # via beamz9000
+pydantic==2.14.4
+    # via
+    #   beamz9000
+    #   pycba-tools
+    #   typer
+    #   ymprint
+pydantic-core==2.50.5
+    # via pydantic
+pygments==2.21.1
+    # via
+    #   rich
+    #   ymprint
+pymupdf==2.3
+    # via
+    #   pymupdf-layout
+    #   pymupdf4llm
+    #   ymprint
+pymupdf-layout==2.3
+    # via
+    #   pymupdf
+    #   pymupdf4llm
+pymupdf4llm==2.3
+    # via
+    #   pymupdf
+    #   pymupdf-layout
+pyparsing==3.3.4
+    # via matplotlib
+pypdf==7.4.2
+    # via ymprint
+python-dateutil==4.0.0
+    # via matplotlib
+pyyaml==6.0.5
+    # via
+    #   beamz9000
+    #   pymupdf
+reportlab==5.2.0
+    # via
+    #   svglib
+    #   ym-handcalcs
+    #   ymprint
+rich==15.0.0
+    # via typer
+ruamel-yaml==0.19.1
+    # via ymprint
+safer==6.1.0
+    # via ymprint
+scipy==1.18.1
+    # via pycba
+shapely==2.2.0
+    # via
+    #   beamz9000
+    #   ymprint
+shellingham==1.5.4
+    # via typer
+svglib==2.6.0
+    # via ymprint
+tabulate==0.10.0
+    # via pymupdf
+tinycss2==1.5.1
+    # via
+    #   cssselect2
+    #   svglib
+typer==0.29.5
+    # via ymprint
+typing-extensions==4.16.0
+    # via
+    #   pydantic
+    #   pydantic-core
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via pydantic
+tzdata==2026.6
+    # via python-dateutil
+webencodings==0.6.1
+    # via
+    #   cssselect2
+    #   tinycss2
+wenmode==0.15.3
+    # via
+    #   ym-handcalcs
+    #   ymprint
+ym-handcalcs==0.9.1
+    # via ymprint
+ymprint==0.39.1
+    # via
+    #   -r ymstudio-env/requirements.in
+    #   beamz9000

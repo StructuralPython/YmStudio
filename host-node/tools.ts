@@ -12,6 +12,8 @@
  *        path. If it goes, it is reported missing, never swapped for another
  *        one found later (see uv_bundled.md, case b).
  *      - "command": what the author typed (`des`, a path, `uv run … ym`).
+ *      - "bundled": YmStudio's own environment, set up by the bundled uv
+ *        (ymEnv.ts); if it isn't set up, that is reported, as for "system".
  *   3. no source chosen yet: `ym` on PATH, then in the usual install folders
  *      (migrateToolSettings() pins what it finds at the next start).
  *
@@ -22,9 +24,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { envHome, envPython, envYm } from "./ymEnv";
 
-/** Where ymprint comes from: one found on this computer, or a command (an app, a command line). */
-export type YmSource = "system" | "command";
+/** Where ymprint comes from: one found on this computer, a command (an app, a command line), or YmStudio's own. */
+export type YmSource = "system" | "command" | "bundled";
 
 export interface ToolSettings {
   /** Where the ym command comes from; unset until chosen or migrated (migrateToolSettings). */
@@ -134,9 +137,13 @@ export function newYmCandidates(s: ToolSettings, found: string[] = ymCandidates(
   return found.filter((p) => !seen.some((q) => sameYm(p, q)) && !(current && sameYm(p, current)));
 }
 
-/** The ym command this setting names, if it is a file that has gone (an uninstalled ymprint). */
+/**
+ * The ym command this setting names, if it is a file that has gone (an
+ * uninstalled ymprint), or YmStudio's own folder when its ymprint isn't set up.
+ */
 export function missingYm(s: ToolSettings = settings): string | null {
   if (process.env.YM_CMD) return null;
+  if (s.ymSource === "bundled") return envYm() ? null : envHome();
   if (s.ymSource !== "system" || !s.ymCommand?.trim()) return null;
   return existsSync(s.ymCommand.trim()) ? null : s.ymCommand.trim();
 }
@@ -163,6 +170,8 @@ export function ymCommand(): string[] {
   // The ym chosen from this computer, by its path: if it has gone, that path is
   // what fails (and is reported), not some other ym found in its place.
   if (settings.ymSource === "system" && settings.ymCommand?.trim()) return [settings.ymCommand.trim()];
+  // YmStudio's own: its environment's ym (or app), or a path that fails as "not set up".
+  if (settings.ymSource === "bundled") return [envYm() ?? join(envHome(), "not-set-up", isWin ? "ym.exe" : "ym")];
   if (settings.ymCommand?.trim()) return resolved(argv(settings.ymCommand));
   const found = which("ym");
   return found ? [found] : ["ym"];
@@ -170,6 +179,7 @@ export function ymCommand(): string[] {
 
 /** How the ym command was installed, for saying how to upgrade it. */
 export type YmInstall =
+  | { kind: "bundled" }
   | { kind: "uv-tool"; tool: string }
   | { kind: "pipx" }
   | { kind: "venv"; python: string }
@@ -178,6 +188,7 @@ export type YmInstall =
 
 /** What installed the ym command in use: a uv tool, pipx, a virtual environment, or an app's own. */
 export function ymInstall(): YmInstall {
+  if (settings.ymSource === "bundled" && !process.env.YM_CMD) return { kind: "bundled" };
   const cmd = ymCommand();
   const name = commandName(cmd);
   if (cmd.length > 1) return name === "ym" ? { kind: "unknown" } : { kind: "app", command: name };
@@ -204,6 +215,8 @@ export function ymInstall(): YmInstall {
 /** How to upgrade ymprint as installed, e.g. `uv tool upgrade ymprint`. */
 export function upgradeHint(install: YmInstall = ymInstall()): string {
   switch (install.kind) {
+    case "bundled":
+      return "update YmStudio's own ymprint in File → Settings";
     case "uv-tool":
       return `uv tool upgrade ${install.tool}`;
     case "pipx":
@@ -235,6 +248,9 @@ function commandName(cmd: string[]): string {
  */
 export function pythonCommand(): string[] {
   if (process.env.YM_PYTHON) return argv(process.env.YM_PYTHON);
+  if (settings.ymSource === "bundled" && !process.env.YM_CMD) {
+    return [envPython() ?? join(envHome(), "not-set-up", isWin ? "python.exe" : "python")];
+  }
   if (settings.ymPython?.trim()) return argv(settings.ymPython);
   const ym = ymCommand();
   if (ym.length === 1 && existsSync(ym[0])) {
@@ -367,6 +383,9 @@ export const INSTALL_HINT = 'Install ymprint with: uv tool install "ymprint[hc]"
 /** A friendlier error when ym (or its Python) can't be started. */
 export function explainSpawnError(e: any, what: string): Error {
   const gone = e?.code === "ENOENT" ? missingYm() : null;
+  if (gone && settings.ymSource === "bundled") {
+    return new Error("YmStudio's own ymprint isn't set up. Set it up in File → Settings, or choose another ymprint there.");
+  }
   if (gone) return new Error(`YmStudio is set to use the ymprint at ${gone}, which is no longer there. Choose another in Settings.`);
   if (e?.code === "ENOENT") return new Error(`${what} wasn't found. ${INSTALL_HINT}`);
   return e instanceof Error ? e : new Error(String(e));
