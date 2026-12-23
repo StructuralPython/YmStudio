@@ -111,7 +111,7 @@ function applyLogSetting() {
   if (logFile()) return;
   startLog(logsDir(), [
     `YmStudio ${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform} ${process.arch}, ${osRelease()})`,
-    `ym: ${fsHost.ymCommand().join(" ")}`,
+    `ym: ${fsHost.ymCommand().join(" ")} (source: ${readSettings().ymSource ?? "not chosen"}${fsHost.missingYm() ? ", missing" : ""})`,
     `Python: ${fsHost.pythonCommand().join(" ")}`,
     `Settings: ${settingsFile()}`,
   ]);
@@ -313,11 +313,21 @@ handle("partial", (doc: string, ref: string) => fsHost.partialInfo(doc, ref));
 const settingsState = async () => {
   const detected = await detect();
   if (detected.error) console.error(`Settings check: ${detected.error}`);
-  return { settings: readSettings(), detected, log: logState() };
+  return {
+    settings: readSettings(),
+    detected,
+    log: logState(),
+    candidates: fsHost.ymCandidates(),
+    missing: fsHost.missingYm(),
+    upgrade: detected.version ? fsHost.upgradeHint() : null,
+  };
 };
 handle("settings-get", settingsState);
 handle("settings-set", async (s: fsHost.ToolSettings) => {
-  writeSettings({ ...readSettings(), ymCommand: s.ymCommand, ymPython: s.ymPython });
+  const source: fsHost.YmSource | undefined = s.ymSource === "system" || s.ymSource === "command" ? s.ymSource : undefined;
+  // The ym in use and every one listed count as seen: none of them is offered as new.
+  const seenYm = [...new Set([...(readSettings().seenYm ?? []), ...fsHost.ymCandidates()])];
+  writeSettings({ ...readSettings(), ymSource: source, ymCommand: s.ymCommand, ymPython: s.ymPython, seenYm });
   fsHost.stopWorkers();
   return settingsState();
 });
@@ -380,8 +390,51 @@ app.on("open-file", (e, path) => {
   else pendingOpen = path;
 });
 
+/**
+ * Settings from YmStudio 0.5.x, or with no ymprint chosen yet: pin the one in
+ * use, so a ymprint installed later is offered, never switched to (uv_bundled.md).
+ */
+function migrateSettings(): Settings {
+  const before = readSettings();
+  const after = fsHost.migrateToolSettings(before);
+  if (after !== before) {
+    writeSettings(after);
+    console.error(`Settings: ymprint source ${after.ymSource ?? "not chosen"} (${after.ymCommand ?? "none found"})`);
+  }
+  return after;
+}
+
+/**
+ * A ymprint found on this computer that wasn't there before: offered once,
+ * with the one in use kept unless the author chooses the new one.
+ */
+async function offerNewYm(parent: BrowserWindow) {
+  const s = readSettings();
+  const found = fsHost.newYmCandidates(s);
+  if (!found.length) return;
+  writeSettings({ ...s, seenYm: [...(s.seenYm ?? []), ...found] });
+  const current = fsHost.ymCommand().join(" ");
+  for (const path of found) {
+    const { response } = await dialog.showMessageBox(parent, {
+      type: "question",
+      title: "A ymprint was found",
+      message: "A ymprint was found on this computer",
+      detail: `${path}\n\nYmStudio uses ${current}. Use the one found instead? You can change this at any time in Settings.`,
+      buttons: ["Keep the one in use", "Use the one found"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response === 1) {
+      writeSettings({ ...readSettings(), ymSource: "system", ymCommand: path, ymPython: undefined });
+      fsHost.stopWorkers();
+      console.error(`Settings: switched to the ymprint found at ${path}`);
+      return;
+    }
+  }
+}
+
 app.whenReady().then(() => {
-  fsHost.configureTools(readSettings());
+  fsHost.configureTools(migrateSettings());
   fsHost.configureUntitled(join(app.getPath("userData"), "Untitled"));
   applyLogSetting();
   protocol.handle("ymasset", (req) => {
@@ -453,6 +506,7 @@ app.whenReady().then(() => {
   );
   const win = createWindow(pendingOpen ?? docArg);
   if (smoke) runSmoke(win);
+  else win.webContents.once("did-finish-load", () => void offerNewYm(win));
   app.on("activate", () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
 

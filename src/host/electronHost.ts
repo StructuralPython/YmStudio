@@ -33,16 +33,29 @@ export interface YmBridge {
   partial(doc: string, ref: string): Promise<any>;
   imageUrl(doc: string, url: string): Promise<{ source: string }>;
   settingsGet(): Promise<SettingsState>;
-  settingsSet(s: { ymCommand?: string; ymPython?: string }): Promise<SettingsState>;
+  settingsSet(s: ToolChoice): Promise<SettingsState>;
   logSet(enabled: boolean): Promise<LogState>;
   logOpen(): Promise<string>;
   onMenu(fn: (action: string) => void): void;
 }
 
+/** Which ymprint to use: one found on this computer (by its path), or a command or app. */
+export interface ToolChoice {
+  ymSource?: "system" | "command";
+  ymCommand?: string;
+  ymPython?: string;
+}
+
 export interface SettingsState {
-  settings: { ymCommand?: string; ymPython?: string };
+  settings: ToolChoice;
   detected: { ym: string; python: string; version: string | null; error: string | null; jedi: string | null };
   log: LogState;
+  /** The ym commands found on this computer. */
+  candidates: string[];
+  /** The chosen ym's path, when it has gone. */
+  missing: string | null;
+  /** How to upgrade the ymprint in use, when it works. */
+  upgrade: string | null;
 }
 
 /** The log file: on or off, this launch's file ("" when off) and the folder of them. */

@@ -97,10 +97,12 @@ Ctrl is Cmd on macOS.
 
 **File → Settings** (Ctrl ,) shows which `ym` and which Python YmStudio found, whether they work, and whether that Python has Jedi (for Python completions and parameter hints). After installing Jedi, **Save and check** puts it to use.
 
-YmStudio looks for `ym` on your PATH and in the usual install folders (`~/.local/bin`, Homebrew, uv's tool folder). If it can't find it, or you want a different one, set it there:
+Choose which ymprint YmStudio uses:
 
-- the path to `ym`, for example `C:\Users\you\.venvs\eng\Scripts\ym.exe`;
-- or a command line, for example `uv run --project ~/code/ymprint ym`.
+- **Installed on this computer**: one of the `ym` commands found on your PATH and in the usual install folders (`~/.local/bin`, Homebrew, uv's tool folder, pipx). YmStudio keeps using the one you chose, by its path. If it's later uninstalled or moved, YmStudio says so and asks you to choose again; it doesn't switch to another one by itself.
+- **Another command or app**: an app built on ymprint (such as `des`), the path to `ym` (for example `C:\Users\you\.venvs\eng\Scripts\ym.exe`), or a command line (for example `uv run --project ~/code/ymprint ym`).
+
+On its first start, YmStudio uses the `ym` it finds. If you install another ymprint later, YmStudio asks once whether to use it, and keeps the one in use unless you say otherwise. When ymprint needs upgrading for a feature, YmStudio gives the command for how it was installed (`uv tool upgrade ymprint`, `pipx upgrade ymprint`, or pip in its environment).
 
 The Python is used to show your document's variables. It's normally worked out from `ym`.
 

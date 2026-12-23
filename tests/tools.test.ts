@@ -2,12 +2,15 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { configureTools, pythonCommand, pythonsInLauncher, which, ymCommand } from "../host-node/tools";
+import {
+  configureTools, explainSpawnError, migrateToolSettings, missingYm, newYmCandidates, pythonCommand, pythonsInLauncher, upgradeHint,
+  which, whichAll, ymCommand, ymInstall,
+} from "../host-node/tools";
 
-const saved = { PATH: process.env.PATH, YM_CMD: process.env.YM_CMD, YM_PYTHON: process.env.YM_PYTHON, HOME: process.env.HOME };
+const saved = { PATH: process.env.PATH, YM_CMD: process.env.YM_CMD, YM_PYTHON: process.env.YM_PYTHON, HOME: process.env.HOME, UV_TOOL_DIR: process.env.UV_TOOL_DIR };
 afterEach(() => {
   Object.assign(process.env, saved);
-  for (const k of ["YM_CMD", "YM_PYTHON"] as const) if (saved[k] === undefined) delete process.env[k];
+  for (const k of ["YM_CMD", "YM_PYTHON", "UV_TOOL_DIR"] as const) if (saved[k] === undefined) delete process.env[k];
   configureTools({});
 });
 
@@ -130,5 +133,112 @@ describe.skipIf(process.platform === "win32")("a uv tool's Python, when the comm
     const t = tools();
     process.env.YM_CMD = "ym";
     expect(pythonCommand()).toEqual([t.ymprint.python]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("which ymprint: the source setting", () => {
+  /** Two ymprints, each a ym script with its own Python, in folders a/ and b/; HOME empty. */
+  const two = () => {
+    const root = mkdtempSync(join(tmpdir(), "ymsource-"));
+    const make = (name: string) => {
+      const env = join(root, name);
+      mkdirSync(join(env, "bin"), { recursive: true });
+      writeFileSync(join(env, "pyvenv.cfg"), "home = /usr/bin\n");
+      const py = join(env, "bin", "python");
+      writeFileSync(py, "");
+      const ym = join(env, "bin", "ym");
+      writeFileSync(ym, `#!${py}\n`);
+      chmodSync(ym, 0o755);
+      return { ym, py, bin: join(env, "bin") };
+    };
+    process.env.HOME = join(root, "home");
+    delete process.env.YM_CMD;
+    delete process.env.YM_PYTHON;
+    process.env.UV_TOOL_DIR = join(root, "no-tools");
+    return { root, a: make("a"), b: make("b") };
+  };
+
+  it("lists each ym found once, in PATH order", () => {
+    const t = two();
+    process.env.PATH = [t.a.bin, t.b.bin, t.a.bin].join(":");
+    expect(whichAll("ym")).toEqual([t.a.ym, t.b.ym]);
+  });
+
+  it("migrates 0.5.x settings: a typed command stays a command, else the ym found is pinned", () => {
+    const t = two();
+    expect(migrateToolSettings({ ymCommand: "des" }, [t.a.ym])).toEqual({ ymSource: "command", ymCommand: "des", seenYm: [t.a.ym] });
+    expect(migrateToolSettings({}, [t.a.ym, t.b.ym])).toEqual({ ymSource: "system", ymCommand: t.a.ym, seenYm: [t.a.ym, t.b.ym] });
+    // Nothing found: left unchosen, so one installed later is found then.
+    const none = {};
+    expect(migrateToolSettings(none, [])).toBe(none);
+    // Already chosen: unchanged (the same object, so nothing is rewritten).
+    const chosen = { ymSource: "system" as const, ymCommand: t.a.ym };
+    expect(migrateToolSettings(chosen, [t.b.ym])).toBe(chosen);
+  });
+
+  it("keeps the chosen ym when another is installed later, and offers the new one once", () => {
+    const t = two();
+    process.env.PATH = t.a.bin;
+    const s = migrateToolSettings({});
+    configureTools(s);
+    expect(ymCommand()).toEqual([t.a.ym]);
+    // b is installed later, earlier on PATH.
+    process.env.PATH = [t.b.bin, t.a.bin].join(":");
+    expect(ymCommand()).toEqual([t.a.ym]);
+    expect(pythonCommand()).toEqual([t.a.py]);
+    expect(newYmCandidates(s)).toEqual([t.b.ym]);
+    // Once offered, it's seen: not offered again.
+    expect(newYmCandidates({ ...s, seenYm: [...(s.seenYm ?? []), t.b.ym] })).toEqual([]);
+    // Nothing chosen yet: nothing is offered (the first ym found is used).
+    expect(newYmCandidates({})).toEqual([]);
+  });
+
+  it("reports the chosen ym missing instead of using another one", () => {
+    const t = two();
+    process.env.PATH = t.b.bin;
+    const gone = join(t.root, "gone", "bin", "ym");
+    configureTools({ ymSource: "system", ymCommand: gone });
+    expect(ymCommand()).toEqual([gone]);
+    expect(missingYm()).toBe(gone);
+    expect(explainSpawnError({ code: "ENOENT" }, "ym").message).toContain(`the ymprint at ${gone}, which is no longer there`);
+    // A command typed in isn't "missing": it may be a command line.
+    configureTools({ ymSource: "command", ymCommand: "des" });
+    expect(missingYm()).toBeNull();
+  });
+
+  it("says how to upgrade ymprint as it was installed", () => {
+    const t = two();
+    configureTools({ ymSource: "system", ymCommand: t.a.ym });
+    expect(ymInstall()).toEqual({ kind: "venv", python: t.a.py });
+    expect(upgradeHint()).toBe(`"${t.a.py}" -m pip install -U ymprint`);
+
+    // A uv tool: its bin holds ym and python.
+    const tools = join(t.root, "tools");
+    mkdirSync(join(tools, "ymprint", "bin"), { recursive: true });
+    writeFileSync(join(tools, "ymprint", "bin", "python"), "");
+    writeFileSync(join(tools, "ymprint", "bin", "ym"), "");
+    process.env.UV_TOOL_DIR = tools;
+    // a's ym isn't that tool's, though both are called ym.
+    expect(ymInstall().kind).toBe("venv");
+    configureTools({ ymSource: "system", ymCommand: join(tools, "ymprint", "bin", "ym") });
+    expect(upgradeHint()).toBe("uv tool upgrade ymprint");
+    // uv's launcher for it in ~/.local/bin counts too.
+    mkdirSync(join(process.env.HOME!, ".local", "bin"), { recursive: true });
+    writeFileSync(join(process.env.HOME!, ".local", "bin", "ym"), "");
+    configureTools({ ymSource: "system", ymCommand: join(process.env.HOME!, ".local", "bin", "ym") });
+    expect(upgradeHint()).toBe("uv tool upgrade ymprint");
+
+    // An app: named for it, whatever installed it.
+    configureTools({ ymSource: "command", ymCommand: "des" });
+    expect(ymInstall()).toEqual({ kind: "app", command: "des" });
+    expect(upgradeHint()).toMatch(/^update des/);
+
+    // pipx keeps its venvs under a pipx folder.
+    const pipx = join(t.root, "pipx", "venvs", "ymprint", "bin");
+    mkdirSync(pipx, { recursive: true });
+    writeFileSync(join(pipx, "ym"), "");
+    process.env.UV_TOOL_DIR = join(t.root, "no-tools");
+    configureTools({ ymSource: "system", ymCommand: join(pipx, "ym") });
+    expect(upgradeHint()).toBe("pipx upgrade ymprint");
   });
 });

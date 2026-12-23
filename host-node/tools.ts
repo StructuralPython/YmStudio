@@ -7,19 +7,34 @@
  * not on it. Order of preference:
  *
  *   1. YM_CMD / YM_PYTHON in the environment (development)
- *   2. the user's settings (the Settings window)
- *   3. `ym` on PATH, then in the usual install folders
+ *   2. the user's settings (the Settings window), by `ymSource`:
+ *      - "system": the `ym` found on this computer when it was chosen, by its
+ *        path. If it goes, it is reported missing, never swapped for another
+ *        one found later (see uv_bundled.md, case b).
+ *      - "command": what the author typed (`des`, a path, `uv run … ym`).
+ *   3. no source chosen yet: `ym` on PATH, then in the usual install folders
+ *      (migrateToolSettings() pins what it finds at the next start).
+ *
+ * Searching PATH and the install folders (ymCandidates) otherwise only finds
+ * ymprints to offer, in Settings and in the "found a new ymprint" notice.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
+/** Where ymprint comes from: one found on this computer, or a command (an app, a command line). */
+export type YmSource = "system" | "command";
+
 export interface ToolSettings {
+  /** Where the ym command comes from; unset until chosen or migrated (migrateToolSettings). */
+  ymSource?: YmSource;
   /** The ym command: a path to the executable, or a command line such as `uv run --project ~/ymprint ym` */
   ymCommand?: string;
   /** The Python ymprint is installed in */
   ymPython?: string;
+  /** The ym paths found on this computer that have been offered already, so each is offered once. */
+  seenYm?: string[];
 }
 
 let settings: ToolSettings = {};
@@ -46,17 +61,84 @@ function extraDirs(): string[] {
   return dirs;
 }
 
-/** The full path of an executable, searching PATH and the usual install folders. */
-export function which(name: string): string | null {
+/** Every executable called 'name' on PATH and in the usual install folders, in that order, each once. */
+export function whichAll(name: string): string[] {
   const exts = isWin ? [".exe", ".cmd", ".bat", ""] : [""];
   const dirs = [...(process.env.PATH ?? "").split(delimiter).filter(Boolean), ...extraDirs()];
+  const out: string[] = [];
+  const seen = new Set<string>();
   for (const dir of dirs) {
     for (const ext of exts) {
       const p = join(dir, name + ext);
-      if (existsSync(p)) return p;
+      if (!existsSync(p)) continue;
+      const key = sameFileKey(p);
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(p);
+      }
+      break; // one per folder: ym.exe, not also ym
     }
   }
-  return null;
+  return out;
+}
+
+/** A key that's the same for two spellings of one file (a symlink, or case on Windows). */
+function sameFileKey(p: string): string {
+  let real = p;
+  try {
+    real = realpathSync(p);
+  } catch {
+    /* keep it as given */
+  }
+  return isWin ? real.toLowerCase() : real;
+}
+
+/** The full path of an executable, searching PATH and the usual install folders. */
+export function which(name: string): string | null {
+  return whichAll(name)[0] ?? null;
+}
+
+/** The `ym` commands found on this computer, to offer as "Installed on this computer". */
+export function ymCandidates(): string[] {
+  return whichAll("ym");
+}
+
+/** Whether two ym paths are the same file. */
+export function sameYm(a: string, b: string): boolean {
+  return sameFileKey(a) === sameFileKey(b);
+}
+
+/**
+ * Settings from before `ymSource` (YmStudio 0.5.x), or with none chosen yet:
+ * a typed command stays a command; else the ym found now is pinned by its
+ * path. Nothing found: left unchosen, to be found at a later start.
+ * Every ym found is marked as seen, so none is offered as new afterwards.
+ */
+export function migrateToolSettings(s: ToolSettings, found: string[] = ymCandidates()): ToolSettings {
+  if (s.ymSource) return s;
+  const seenYm = [...new Set([...(s.seenYm ?? []), ...found])];
+  if (s.ymCommand?.trim()) return { ...s, ymSource: "command", seenYm };
+  if (found.length) return { ...s, ymSource: "system", ymCommand: found[0], seenYm };
+  return s;
+}
+
+/**
+ * The ym commands found on this computer that haven't been offered yet and
+ * aren't the one in use: each is offered once ("use it instead?"), never
+ * switched to on its own.
+ */
+export function newYmCandidates(s: ToolSettings, found: string[] = ymCandidates()): string[] {
+  if (!s.ymSource) return [];
+  const seen = s.seenYm ?? [];
+  const current = s.ymSource === "system" ? s.ymCommand : undefined;
+  return found.filter((p) => !seen.some((q) => sameYm(p, q)) && !(current && sameYm(p, current)));
+}
+
+/** The ym command this setting names, if it is a file that has gone (an uninstalled ymprint). */
+export function missingYm(s: ToolSettings = settings): string | null {
+  if (process.env.YM_CMD) return null;
+  if (s.ymSource !== "system" || !s.ymCommand?.trim()) return null;
+  return existsSync(s.ymCommand.trim()) ? null : s.ymCommand.trim();
 }
 
 /** A command line as argv: a whole string naming a file stays one word (paths with spaces). */
@@ -78,9 +160,71 @@ function resolved(cmd: string[]): string[] {
 /** The command that runs ymprint, e.g. ["/home/me/.local/bin/ym"] or ["uv", "run", "--project", "…", "ym"]. */
 export function ymCommand(): string[] {
   if (process.env.YM_CMD) return resolved(argv(process.env.YM_CMD));
+  // The ym chosen from this computer, by its path: if it has gone, that path is
+  // what fails (and is reported), not some other ym found in its place.
+  if (settings.ymSource === "system" && settings.ymCommand?.trim()) return [settings.ymCommand.trim()];
   if (settings.ymCommand?.trim()) return resolved(argv(settings.ymCommand));
   const found = which("ym");
   return found ? [found] : ["ym"];
+}
+
+/** How the ym command was installed, for saying how to upgrade it. */
+export type YmInstall =
+  | { kind: "uv-tool"; tool: string }
+  | { kind: "pipx" }
+  | { kind: "venv"; python: string }
+  | { kind: "app"; command: string }
+  | { kind: "unknown" };
+
+/** What installed the ym command in use: a uv tool, pipx, a virtual environment, or an app's own. */
+export function ymInstall(): YmInstall {
+  const cmd = ymCommand();
+  const name = commandName(cmd);
+  if (cmd.length > 1) return name === "ym" ? { kind: "unknown" } : { kind: "app", command: name };
+  if (name !== "ym") return { kind: "app", command: name };
+  let real = cmd[0];
+  try {
+    real = realpathSync(cmd[0]);
+  } catch {
+    /* not there */
+  }
+  // A uv tool's ym: the tool's own (a symlink to it, on macOS and Linux), or
+  // uv's launcher for it in uv's bin folder (a copy, on Windows).
+  const tool = uvToolOf(name);
+  const uvBin = [process.env.UV_TOOL_BIN_DIR, join(homedir(), ".local", "bin")].filter(Boolean) as string[];
+  if (tool && (sameFileKey(dirname(real)) === sameFileKey(tool.dir) || uvBin.some((d) => sameFileKey(dirname(cmd[0])) === sameFileKey(d)))) {
+    return { kind: "uv-tool", tool: tool.tool };
+  }
+  if (/[\\/]pipx[\\/]/i.test(real)) return { kind: "pipx" };
+  const python = pythonCommand();
+  if (python.length === 1 && existsSync(join(dirname(dirname(python[0])), "pyvenv.cfg"))) return { kind: "venv", python: python[0] };
+  return { kind: "unknown" };
+}
+
+/** How to upgrade ymprint as installed, e.g. `uv tool upgrade ymprint`. */
+export function upgradeHint(install: YmInstall = ymInstall()): string {
+  switch (install.kind) {
+    case "uv-tool":
+      return `uv tool upgrade ${install.tool}`;
+    case "pipx":
+      return "pipx upgrade ymprint";
+    case "venv":
+      return `"${install.python}" -m pip install -U ymprint`;
+    case "app":
+      return `update ${install.command}, the app YmStudio is set to use (ymprint comes with it)`;
+    default:
+      return "upgrade ymprint the way it was installed";
+  }
+}
+
+/** "ymprint 0.24 or later is needed…: <how to upgrade>". */
+export function needsYmprint(what: string, version: string): string {
+  return `${what} needs ymprint ${version} or later: ${upgradeHint()}`;
+}
+
+/** The command's own name: `ym`, or an app's (`des`), without folder or .exe. */
+function commandName(cmd: string[]): string {
+  return (cmd.at(-1) ?? "ym").split(/[\\/]/).pop()!.replace(/\.(exe|cmd|bat)$/i, "");
 }
 
 /**
@@ -169,9 +313,13 @@ function uvToolRoots(): string[] {
  * as `aspect-ymp`, say) is found as plain ymprint's is, by its own name.
  */
 function uvToolPython(): string | null {
-  const name = (ymCommand().at(-1) ?? "ym").split(/[\\/]/).pop()!.replace(/\.(exe|cmd|bat)$/i, "");
+  return uvToolOf(commandName(ymCommand()))?.python ?? null;
+}
+
+/** The uv tool whose Scripts (bin) holds the command 'name': the tool's name and its Python. */
+function uvToolOf(name: string): { tool: string; python: string; dir: string } | null {
   const scripts = isWin ? "Scripts" : "bin";
-  const inRoot = (root: string): string | null => {
+  const inRoot = (root: string): { tool: string; python: string; dir: string } | null => {
     let tools: string[];
     try {
       tools = readdirSync(root);
@@ -182,7 +330,7 @@ function uvToolPython(): string | null {
       const dir = join(root, tool, scripts);
       if (existsSync(join(dir, isWin ? `${name}.exe` : name))) {
         const py = join(dir, isWin ? "python.exe" : "python");
-        if (existsSync(py)) return py;
+        if (existsSync(py)) return { tool, python: py, dir };
       }
     }
     return null;
@@ -218,6 +366,8 @@ export const INSTALL_HINT = 'Install ymprint with: uv tool install "ymprint[hc]"
 
 /** A friendlier error when ym (or its Python) can't be started. */
 export function explainSpawnError(e: any, what: string): Error {
+  const gone = e?.code === "ENOENT" ? missingYm() : null;
+  if (gone) return new Error(`YmStudio is set to use the ymprint at ${gone}, which is no longer there. Choose another in Settings.`);
   if (e?.code === "ENOENT") return new Error(`${what} wasn't found. ${INSTALL_HINT}`);
   return e instanceof Error ? e : new Error(String(e));
 }

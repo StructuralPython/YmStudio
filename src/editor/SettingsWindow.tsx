@@ -1,6 +1,8 @@
 /**
- * Where ymprint is: the `ym` command and its Python. Empty fields mean "find
- * it": on PATH, then where uv, pipx, pip --user and Homebrew install commands.
+ * Which ymprint YmStudio uses: one installed on this computer (chosen from
+ * those found on PATH and where uv, pipx, pip --user and Homebrew put
+ * commands, and kept by its path), or a command or app typed in. A ymprint
+ * installed later is offered once at start-up, never switched to on its own.
  */
 import { useEffect, useState } from "react";
 import type { LogState, SettingsState } from "../host/electronHost";
@@ -8,7 +10,7 @@ import type { LogState, SettingsState } from "../host/electronHost";
 export function SettingsWindow() {
   const bridge = window.ymBridge;
   const [state, setState] = useState<SettingsState | null>(null);
-  const [form, setForm] = useState({ ymCommand: "", ymPython: "" });
+  const [form, setForm] = useState({ ymSource: "system" as "system" | "command", ymPath: "", ymCommand: "", ymPython: "" });
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<LogState | null>(null);
   useEffect(() => {
@@ -16,31 +18,72 @@ export function SettingsWindow() {
     bridge?.settingsGet().then((s) => {
       setState(s);
       setLog(s.log);
-      setForm({ ymCommand: s.settings.ymCommand ?? "", ymPython: s.settings.ymPython ?? "" });
+      const command = s.settings.ymSource === "command" || (!s.settings.ymSource && !!s.settings.ymCommand);
+      setForm({
+        ymSource: command ? "command" : "system",
+        ymPath: command ? (s.candidates[0] ?? "") : (s.settings.ymCommand ?? s.candidates[0] ?? ""),
+        ymCommand: command ? (s.settings.ymCommand ?? "") : "",
+        ymPython: s.settings.ymPython ?? "",
+      });
     });
   }, [bridge]);
   if (!bridge) return <p className="hint">Settings are part of the desktop app.</p>;
   const save = async () => {
     setBusy(true);
     try {
-      setState(await bridge.settingsSet({ ymCommand: form.ymCommand.trim() || undefined, ymPython: form.ymPython.trim() || undefined }));
+      const command = form.ymSource === "command" ? form.ymCommand.trim() : form.ymPath;
+      const s = await bridge.settingsSet({
+        // Nothing chosen (none found, nothing typed): left unchosen, so one installed later is found.
+        ymSource: command ? form.ymSource : undefined,
+        ymCommand: command || undefined,
+        ymPython: form.ymPython.trim() || undefined,
+      });
+      setState(s);
     } finally {
       setBusy(false);
     }
   };
   const d = state?.detected;
+  const found = state?.candidates ?? [];
+  // The chosen path stays listed even when it has gone, marked as missing.
+  const paths = form.ymPath && !found.includes(form.ymPath) ? [form.ymPath, ...found] : found;
   return (
     // The app's page doesn't scroll (its panes do), so this window scrolls itself.
     <div className="settings-scroll">
     <div className="settings-window">
       <h1>Settings</h1>
-      <p className="hint">YmStudio renders with ymprint, installed separately. Leave a field empty to find it automatically.</p>
-      <label>
-        <span>ym command</span>
-        <input value={form.ymCommand} placeholder="Found automatically" spellCheck={false}
-          onChange={(e) => setForm({ ...form, ymCommand: e.target.value })} />
-        <small>A path such as <code>~/.local/bin/ym</code>, or a command line such as <code>uv run --project ~/ymprint ym</code>.</small>
-      </label>
+      <p className="hint">YmStudio renders with ymprint, installed separately. Choose which one it uses.</p>
+      {state?.missing && (
+        <div className="detected bad">
+          <div>The ymprint YmStudio was set to use is no longer there: <code>{state.missing}</code>. Choose another below.</div>
+        </div>
+      )}
+      <fieldset className="ym-source">
+        <label className="check">
+          <input type="radio" name="ym-source" checked={form.ymSource === "system"}
+            onChange={() => setForm({ ...form, ymSource: "system" })} />
+          <span>Installed on this computer</span>
+        </label>
+        {form.ymSource === "system" && (paths.length ? (
+          <select value={form.ymPath} onChange={(e) => setForm({ ...form, ymPath: e.target.value })}>
+            {paths.map((p) => <option key={p} value={p}>{p}{p === state?.missing ? " (missing)" : ""}</option>)}
+          </select>
+        ) : (
+          <small>No ymprint was found. Install it with <code>uv tool install "ymprint[hc]"</code>, then Save and check.</small>
+        ))}
+        <label className="check">
+          <input type="radio" name="ym-source" checked={form.ymSource === "command"}
+            onChange={() => setForm({ ...form, ymSource: "command" })} />
+          <span>Another command or app</span>
+        </label>
+        {form.ymSource === "command" && (
+          <label>
+            <input value={form.ymCommand} placeholder="des, a path, or uv run --project ~/ymprint ym" spellCheck={false}
+              onChange={(e) => setForm({ ...form, ymCommand: e.target.value })} />
+            <small>An app built on ymprint (such as <code>des</code>), a path such as <code>~/.local/bin/ym</code>, or a command line such as <code>uv run --project ~/ymprint ym</code>.</small>
+          </label>
+        )}
+      </fieldset>
       <label>
         <span>ymprint's Python</span>
         <input value={form.ymPython} placeholder="Found from the ym command" spellCheck={false}
@@ -55,6 +98,7 @@ export function SettingsWindow() {
           <div><b>ym:</b> <code>{d.ym}</code></div>
           <div><b>Python:</b> <code>{d.python}</code></div>
           <div>{d.version ? <>Working: <code>{d.version}</code></> : <>Not working. {d.error}{/not found/.test(d.error ?? "") && <> Install ymprint with <code>uv tool install "ymprint[hc]"</code>.</>}</>}</div>
+          {state?.upgrade && <small>To upgrade it: <code>{state.upgrade}</code></small>}
         </div>
       )}
       {d?.version && (
