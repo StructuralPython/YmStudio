@@ -160,6 +160,8 @@ YMAPP_YMDRAW_URL=http://localhost:5180/ npm run dev            # ymdraw's own de
 
 The installers carry `apps/` as `resources/apps/`, served at `ymapp://<name>/`; the dev server serves it at `/api/apps/<name>/`. An app that isn't there, or speaks another protocol, has its features hidden: without ymdraw there's no `/drawing` and no **Edit drawing**. To update one, change its entry in `bundled-apps.json` to the new release (its `.sha256` file has the hash). A payload released in a private repo needs a token that can read it, in `YM_APPS_TOKEN`.
 
+The installers also carry **uv** (`bundled-tools.json`), as `resources/uv/`, for setting up YmStudio's own ymprint. `npm run tools` fetches it for this system's platforms (both macOS architectures on a Mac) into `tools/uv/<os>-<arch>/`, checking each download's sha256; `npm run dist` does this too. To update uv, change its version and each platform's url and sha256 (from the release's `.sha256` files). YmStudio runs it only by its full path, never puts it on PATH, and **File → Settings** shows its version.
+
 The browser version's local server (`server/dev-host.ts`) reads and writes any path it's given. It listens on 127.0.0.1 only and must not be exposed to a network.
 
 | Path | What's there |

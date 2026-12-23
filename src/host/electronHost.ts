@@ -56,6 +56,8 @@ export interface SettingsState {
   missing: string | null;
   /** How to upgrade the ymprint in use, when it works. */
   upgrade: string | null;
+  /** The uv YmStudio carries, for setting up its own ymprint; null when it has none. */
+  bundledUv: { path: string; version: string | null } | null;
 }
 
 /** The log file: on or off, this launch's file ("" when off) and the folder of them. */

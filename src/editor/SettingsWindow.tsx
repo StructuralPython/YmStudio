@@ -113,6 +113,9 @@ export function SettingsWindow() {
           )}
         </div>
       )}
+      {state?.bundledUv && (
+        <p className="bundled-uv"><small>YmStudio carries uv {state.bundledUv.version ?? ""}, used only for its own ymprint: <code>{state.bundledUv.path}</code></small></p>
+      )}
       {log && (
         <section className="settings-log">
           <h2>Log file</h2>
