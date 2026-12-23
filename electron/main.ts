@@ -50,6 +50,8 @@ interface Settings extends fsHost.ToolSettings {
   envExtras?: string[];
   /** YmStudio's own ymprint: a firm's own package index, instead of PyPI. */
   envIndexUrl?: string;
+  /** The YmStudio version whose tested set the author said "Later" to at start-up. */
+  envOfferDeclined?: string;
 }
 const settingsFile = () => join(app.getPath("userData"), "settings.json");
 function readSettings(): Settings {
@@ -189,7 +191,7 @@ function openExample() {
 
 let settingsWin: BrowserWindow | null = null;
 /** The Settings window; 'first' opens it as the first-run screen (no ymprint chosen yet). */
-function openSettings(opts: { first?: boolean } = {}) {
+function openSettings(opts: { first?: boolean; update?: "tested" } = {}) {
   if (settingsWin && !settingsWin.isDestroyed()) return settingsWin.focus();
   settingsWin = new BrowserWindow({
     width: 680,
@@ -198,7 +200,7 @@ function openSettings(opts: { first?: boolean } = {}) {
     webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true },
   });
   logWindow(settingsWin, "settings window");
-  const query: Record<string, string> = opts.first ? { view: "settings", first: "1" } : { view: "settings" };
+  const query: Record<string, string> = { view: "settings", ...(opts.first ? { first: "1" } : {}), ...(opts.update ? { update: opts.update } : {}) };
   if (process.env.YM_DEV_URL) settingsWin.loadURL(`${process.env.YM_DEV_URL}?${new URLSearchParams(query)}`);
   else settingsWin.loadFile(join(__dirname, "../dist/index.html"), { query });
 }
@@ -469,6 +471,59 @@ handle("env-cancel", () => {
   envBuild?.abort();
   return true;
 });
+handle("env-options", (o: { extras: string[]; indexUrl: string }) => {
+  const extras = (o.extras ?? []).map((e) => e.trim()).filter(Boolean);
+  writeSettings({ ...readSettings(), envExtras: extras, envIndexUrl: o.indexUrl?.trim() || undefined });
+  return envStatus();
+});
+handle("env-undo", () => {
+  const back = ymEnv.undoUpdate();
+  fsHost.stopWorkers();
+  if (readSettings().ymSource === "bundled") ymEnv.markInUse(back);
+  console.error(`Own ymprint: back to ${back.env}`);
+  return envStatus();
+});
+handle("env-remove", async () => {
+  const size = ymEnv.envSize();
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    title: "Remove YmStudio's own ymprint",
+    message: "Remove YmStudio's own ymprint?",
+    detail: `${ymEnv.envHome()} (${Math.round(size / 1048576)} MB) will be deleted. Your documents aren't affected. You can set it up again at any time.`,
+    buttons: ["Cancel", "Remove"],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (response !== 1) return envStatus();
+  fsHost.stopWorkers();
+  ymEnv.removeEnv();
+  // Nothing chosen now: Settings (open) lets the author choose another, or set it up again.
+  if (readSettings().ymSource === "bundled") writeSettings({ ...readSettings(), ymSource: undefined });
+  console.error("Own ymprint: removed");
+  return envStatus();
+});
+
+/**
+ * At start-up: this YmStudio carries newer tested versions than the ones its
+ * own ymprint was built from. Asked once per YmStudio version.
+ */
+async function offerTestedUpdate(parent: BrowserWindow): Promise<boolean> {
+  const s = readSettings();
+  if (s.ymSource !== "bundled" || s.envOfferDeclined === app.getVersion()) return false;
+  if (!envStatus().offerTested) return false;
+  const { response } = await dialog.showMessageBox(parent, {
+    type: "question",
+    title: "Update ymprint",
+    message: `Update ymprint to the versions tested with YmStudio ${app.getVersion()}?`,
+    detail: "YmStudio's own ymprint was set up by an earlier YmStudio. The update is checked before it's used; until then, the one in use stays.",
+    buttons: ["Later", "Update now"],
+    defaultId: 1,
+    cancelId: 0,
+  });
+  if (response === 1) openSettings({ update: "tested" });
+  else writeSettings({ ...readSettings(), envOfferDeclined: app.getVersion() });
+  return true;
+}
 
 // macOS: a document opened from the Finder or dropped on the Dock icon.
 let pendingOpen: string | null = null;
@@ -604,7 +659,7 @@ app.whenReady().then(() => {
     // gone, or YmStudio's own not set up: Settings, which says so.
     const s = readSettings();
     if (!process.env.YM_CMD && (!s.ymSource || fsHost.missingYm())) openSettings({ first: !s.ymSource });
-    else void offerNewYm(win);
+    else void offerTestedUpdate(win).then((asked) => { if (!asked) return offerNewYm(win); });
   });
   app.on("activate", () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });

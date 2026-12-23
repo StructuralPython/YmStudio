@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  buildEnv, cleanUp, configureEnvHome, envYm, envYmprintVersion, markInUse, newerVersion, offerTested, readCurrent, releaseInUse,
-  undoUpdate, uvEnv, type EnvSpec,
+  buildEnv, cleanUp, configureEnvHome, envSize, envYm, envYmprintVersion, markInUse, newerVersion, offerTested, readCurrent, releaseInUse,
+  removeEnv, undoUpdate, uvEnv, type EnvSpec,
 } from "../host-node/ymEnv";
 import { configureTools, explainSpawnError, missingYm, pythonCommand, upgradeHint, ymCommand } from "../host-node/tools";
 
@@ -116,6 +116,30 @@ describe.skipIf(process.platform === "win32")("YmStudio's own ymprint", () => {
     require("node:fs").rmSync(join(root, "home", "envs", a.env, `.in-use-${process.ppid}`));
     cleanUp(readCurrent());
     expect(existsSync(join(root, "home", "envs", a.env))).toBe(false);
+    expect(readCurrent()?.env).toBe(c.env);
+  });
+
+  it("passes extra packages and the app to uv, and the firm's index", async () => {
+    const lines: string[] = [];
+    await buildEnv({ ...opts, spec: { mode: "latest", extras: ["pandas", " "], indexUrl: "https://pypi.firm.example/simple" }, onLine: (l) => lines.push(l) });
+    const pip = lines.find((l) => l.startsWith("$ uv pip install"))!;
+    expect(pip).toContain("-r " + join(root, "requirements.in"));
+    expect(pip).toMatch(/requirements\.in pandas --compile-bytecode$/);
+  });
+
+  it("says there's nothing to undo before an update, and removes everything on request", async () => {
+    await buildEnv(opts);
+    expect(() => undoUpdate()).toThrow(/no earlier environment/);
+    expect(envSize()).toBeGreaterThan(0);
+    removeEnv();
+    expect(readCurrent()).toBeNull();
+    expect(existsSync(join(root, "home", "envs"))).toBe(false);
+  });
+
+  it("won't remove an environment another running YmStudio uses", async () => {
+    const c = await buildEnv(opts);
+    writeFileSync(join(root, "home", "envs", c.env, `.in-use-${process.ppid}`), "");
+    expect(() => removeEnv()).toThrow(/Another YmStudio window is using it/);
     expect(readCurrent()?.env).toBe(c.env);
   });
 

@@ -11,7 +11,10 @@ import { useEffect, useRef, useState } from "react";
 import type { EnvStatus, LogState, SettingsState, YmBridge } from "../host/electronHost";
 
 type Source = "system" | "command" | "bundled";
-const firstRun = new URLSearchParams(location.search).has("first");
+const params = new URLSearchParams(location.search);
+const firstRun = params.has("first");
+/** Opened from the start-up offer: start updating to the tested versions straight away. */
+let autoUpdate = params.get("update") === "tested";
 
 export function SettingsWindow() {
   const bridge = window.ymBridge;
@@ -180,13 +183,31 @@ function OwnYmprint({ bridge, onChange }: { bridge: YmBridge; onChange: () => vo
   const [lines, setLines] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [options, setOptions] = useState<{ extras: string; indexUrl: string } | null>(null);
   const pre = useRef<HTMLPreElement>(null);
   useEffect(() => {
-    bridge.envStatus().then(setEnv);
+    bridge.envStatus().then((e) => {
+      setEnv(e);
+      setOptions({ extras: e.extras.join("\n"), indexUrl: e.indexUrl });
+      if (autoUpdate && e.current && !e.building) {
+        autoUpdate = false;
+        void build("tested");
+      }
+    });
   }, [bridge]);
   useEffect(() => {
     if (pre.current) pre.current.scrollTop = pre.current.scrollHeight;
   }, [lines]);
+  /** Runs an action that returns the new status, showing its error instead of throwing. */
+  const act = async (f: () => Promise<EnvStatus>) => {
+    setError(null);
+    try {
+      setEnv(await f());
+      onChange();
+    } catch (e: any) {
+      setError(String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+    }
+  };
   const build = async (how: "tested" | "latest" | "repair") => {
     setRunning(true);
     setError(null);
@@ -228,10 +249,39 @@ function OwnYmprint({ bridge, onChange }: { bridge: YmBridge; onChange: () => vo
         {c && <button disabled={busy || !!env.busyElsewhere} onClick={() => build("tested")}>Update to the tested versions</button>}
         {c && <button disabled={busy || !!env.busyElsewhere} onClick={() => build("latest")}>Update to the latest</button>}
         {c && <button disabled={busy || !!env.busyElsewhere} onClick={() => build("repair")}>Repair</button>}
+        {c?.previous && <button disabled={busy || !!env.busyElsewhere} onClick={() => act(() => bridge.envUndo())}>Undo the last update</button>}
         {running && <button onClick={() => bridge.envCancel()}>Cancel</button>}
       </div>
       {error && <div className="detected bad"><div>{error}</div></div>}
       {(running || lines.length > 0) && <pre ref={pre} className="env-log">{lines.join("\n")}</pre>}
+      {options && (
+        <details className="own-options" open={!!(env.extras.length || env.indexUrl)}>
+          <summary>Extra packages and package index</summary>
+          <label>
+            <span>Extra packages</span>
+            <textarea rows={3} spellCheck={false} value={options.extras} placeholder={"pandas\ngit+https://github.com/your-firm/firm-tools"}
+              onChange={(e) => setOptions({ ...options, extras: e.target.value })} />
+            <small>One per line: installed with ymprint, so your documents' Python blocks can import them.</small>
+          </label>
+          <label>
+            <span>Package index URL</span>
+            <input spellCheck={false} value={options.indexUrl} placeholder="https://pypi.org/simple (the default)"
+              onChange={(e) => setOptions({ ...options, indexUrl: e.target.value })} />
+            <small>Your firm's own package index, if it has one. Leave empty for PyPI.</small>
+          </label>
+          <div className="settings-actions">
+            <button disabled={busy} onClick={async () => {
+              setEnv(await bridge.envOptions({ extras: options.extras.split(/\r?\n/), indexUrl: options.indexUrl }));
+              if (c) await build(c.mode === "latest" ? "latest" : "repair");
+            }}>{c ? "Save and rebuild" : "Save"}</button>
+          </div>
+        </details>
+      )}
+      {c && (
+        <div className="settings-actions">
+          <button className="quiet" disabled={busy} onClick={() => act(() => bridge.envRemove())}>Remove YmStudio's own ymprint…</button>
+        </div>
+      )}
     </div>
   );
 }
