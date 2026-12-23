@@ -24,9 +24,19 @@ The power of page-layout in YmPrint. In a fun and bad-ass editor.
 
 ## Install
 
-### 1. Install ymprint
+### 1. ymprint: let YmStudio set it up, or install your own
 
-YmStudio renders with ymprint, which is installed separately. With [uv](https://docs.astral.sh/uv/getting-started/installation/):
+YmStudio renders with ymprint. You don't need to install it first: on its first start, if no ymprint is found, YmStudio offers to set up **its own**. It downloads ymprint with handcalcs, beamz9000, forallpeople and Jedi from PyPI (about 200 MB, once), using the uv it carries, into a folder of its own:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\YmStudio\python` |
+| macOS | `~/Library/Application Support/YmStudio/python` |
+| Linux | `~/.local/share/YmStudio/python` |
+
+It installs the versions this YmStudio release was tested with, and doesn't change any other Python or uv on the computer. **File → Settings** updates it (to the tested versions or the latest) or repairs it.
+
+To use your own ymprint instead, install it with [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```
 uv tool install "ymprint[hc,drawings]" --with forallpeople --with "beamz9000[ymprint,pycba]" --with jedi --upgrade --force
@@ -99,6 +109,7 @@ Ctrl is Cmd on macOS.
 
 Choose which ymprint YmStudio uses:
 
+- **YmStudio's own ymprint**: set up by YmStudio (see [Install](#1-ymprint-let-ymstudio-set-it-up-or-install-your-own)). Settings shows its version, and updates or repairs it. An update is built beside the one in use and checked by rendering a document before YmStudio switches to it, so a failed or cancelled update changes nothing.
 - **Installed on this computer**: one of the `ym` commands found on your PATH and in the usual install folders (`~/.local/bin`, Homebrew, uv's tool folder, pipx). YmStudio keeps using the one you chose, by its path. If it's later uninstalled or moved, YmStudio says so and asks you to choose again; it doesn't switch to another one by itself.
 - **Another command or app**: an app built on ymprint (such as `des`), the path to `ym` (for example `C:\Users\you\.venvs\eng\Scripts\ym.exe`), or a command line (for example `uv run --project ~/code/ymprint ym`).
 

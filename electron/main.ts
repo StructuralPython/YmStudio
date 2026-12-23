@@ -14,6 +14,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fsHost from "../host-node/fsHost";
 import { bundledUv, bundledUvVersion, configureBundledTools } from "../host-node/bundledTools";
+import * as ymEnv from "../host-node/ymEnv";
 import { APP_MIME, appFile, HOST_PROTOCOLS, listApps } from "../host-node/apps";
 import { logFile, startLog, stopLog } from "./log";
 
@@ -45,6 +46,10 @@ function remember(path: string) {
 interface Settings extends fsHost.ToolSettings {
   /** Write stderr to a log file in the logs folder (default on). */
   logToFile?: boolean;
+  /** YmStudio's own ymprint: packages added to every build of it. */
+  envExtras?: string[];
+  /** YmStudio's own ymprint: a firm's own package index, instead of PyPI. */
+  envIndexUrl?: string;
 }
 const settingsFile = () => join(app.getPath("userData"), "settings.json");
 function readSettings(): Settings {
@@ -183,7 +188,8 @@ function openExample() {
 }
 
 let settingsWin: BrowserWindow | null = null;
-function openSettings() {
+/** The Settings window; 'first' opens it as the first-run screen (no ymprint chosen yet). */
+function openSettings(opts: { first?: boolean } = {}) {
   if (settingsWin && !settingsWin.isDestroyed()) return settingsWin.focus();
   settingsWin = new BrowserWindow({
     width: 680,
@@ -192,8 +198,9 @@ function openSettings() {
     webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true },
   });
   logWindow(settingsWin, "settings window");
-  if (process.env.YM_DEV_URL) settingsWin.loadURL(`${process.env.YM_DEV_URL}?view=settings`);
-  else settingsWin.loadFile(join(__dirname, "../dist/index.html"), { query: { view: "settings" } });
+  const query: Record<string, string> = opts.first ? { view: "settings", first: "1" } : { view: "settings" };
+  if (process.env.YM_DEV_URL) settingsWin.loadURL(`${process.env.YM_DEV_URL}?${new URLSearchParams(query)}`);
+  else settingsWin.loadFile(join(__dirname, "../dist/index.html"), { query });
 }
 
 /**
@@ -331,10 +338,12 @@ const settingsState = async () => {
 };
 handle("settings-get", settingsState);
 handle("settings-set", async (s: fsHost.ToolSettings) => {
-  const source: fsHost.YmSource | undefined = s.ymSource === "system" || s.ymSource === "command" ? s.ymSource : undefined;
+  const source: fsHost.YmSource | undefined = s.ymSource === "system" || s.ymSource === "command" || s.ymSource === "bundled" ? s.ymSource : undefined;
   // The ym in use and every one listed count as seen: none of them is offered as new.
   const seenYm = [...new Set([...(readSettings().seenYm ?? []), ...fsHost.ymCandidates()])];
   writeSettings({ ...readSettings(), ymSource: source, ymCommand: s.ymCommand, ymPython: s.ymPython, seenYm });
+  if (source === "bundled") ymEnv.markInUse();
+  else ymEnv.releaseInUse();
   fsHost.stopWorkers();
   return settingsState();
 });
@@ -388,6 +397,78 @@ handle("project-add", (path: string, partial?: boolean) => fsHost.addToProject(p
 ipcMain.handle("ym:project-build", (e, path: string, all: boolean, token: string) =>
   fsHost.buildProject(path, (step) => !e.sender.isDestroyed() && e.sender.send("ym:build-step", token, step), all),
 );
+
+// --- YmStudio's own ymprint (host-node/ymEnv.ts) ------------------------------------
+/** ymstudio-env/: what YmStudio's own ymprint is built from (the tested lock). */
+const envFiles = () => {
+  const dir = app.isPackaged ? join(process.resourcesPath, "ymstudio-env") : join(app.getAppPath(), "ymstudio-env");
+  return { requirementsIn: join(dir, "requirements.in"), requirementsLock: join(dir, "requirements.lock") };
+};
+let envBuild: AbortController | null = null;
+
+/** What Settings shows about YmStudio's own ymprint. */
+function envStatus() {
+  const c = ymEnv.readCurrent();
+  const holder = ymEnv.buildLockHolder();
+  const s = readSettings();
+  return {
+    home: ymEnv.envHome(),
+    uv: bundledUv() ? { path: bundledUv()!, version: bundledUvVersion() } : null,
+    current: c ? {
+      env: c.env, ym: ymEnv.envYm(c), ymprint: ymEnv.envYmprintVersion(c), mode: c.spec.mode, builtBy: c.builtBy,
+      builtAt: c.builtAt, previous: c.previous, extras: c.spec.extras, app: c.spec.app ?? null, indexUrl: c.spec.indexUrl ?? null,
+    } : null,
+    building: !!envBuild,
+    busyElsewhere: holder && holder.pid !== process.pid ? holder.pid : null,
+    offerTested: ymEnv.offerTested(c, app.getVersion(), ymEnv.lockHash(envFiles().requirementsLock)),
+    extras: s.envExtras ?? [],
+    indexUrl: s.envIndexUrl ?? "",
+  };
+}
+
+/** Builds YmStudio's own ymprint ("tested", "latest", or "repair": again from what the current one was built from). */
+async function buildOwnEnv(how: "tested" | "latest" | "repair", onLine: (line: string) => void) {
+  const uv = bundledUv();
+  if (!uv) throw new Error("This YmStudio doesn't carry uv, so it can't set up its own ymprint.");
+  if (envBuild) throw new Error("YmStudio is already setting up ymprint.");
+  const s = readSettings();
+  const c = ymEnv.readCurrent();
+  const spec: ymEnv.EnvSpec = {
+    mode: how === "repair" ? (c?.spec.mode ?? "tested") : how,
+    extras: s.envExtras ?? [],
+    app: c?.spec.app ?? null,
+    indexUrl: s.envIndexUrl?.trim() || null,
+  };
+  envBuild = new AbortController();
+  const started = Date.now();
+  try {
+    const line = (l: string) => {
+      console.error(`[own ymprint] ${l}`);
+      onLine(l);
+    };
+    const built = await ymEnv.buildEnv({ uv, ...envFiles(), spec, ymstudioVersion: app.getVersion(), onLine: line, signal: envBuild.signal });
+    // Built and checked: YmStudio uses it from now on.
+    writeSettings({ ...readSettings(), ymSource: "bundled" });
+    fsHost.stopWorkers();
+    ymEnv.markInUse(built);
+    console.error(`Own ymprint: ${built.env} ready in ${Math.round((Date.now() - started) / 1000)} s`);
+    return envStatus();
+  } finally {
+    envBuild = null;
+  }
+}
+
+ipcMain.handle("ym:env-status", () => envStatus());
+ipcMain.handle("ym:env-build", (e, how: "tested" | "latest" | "repair", token: string) =>
+  buildOwnEnv(how, (line) => !e.sender.isDestroyed() && e.sender.send("ym:env-line", token, line)).catch((err) => {
+    console.error(`Own ymprint: ${err?.message ?? err}`);
+    return { error: String(err?.message ?? err), status: envStatus() };
+  }),
+);
+handle("env-cancel", () => {
+  envBuild?.abort();
+  return true;
+});
 
 // macOS: a document opened from the Finder or dropped on the Dock icon.
 let pendingOpen: string | null = null;
@@ -443,6 +524,10 @@ async function offerNewYm(parent: BrowserWindow) {
 app.whenReady().then(() => {
   configureBundledTools(app.isPackaged ? { resourcesDir: process.resourcesPath } : { checkoutDir: app.getAppPath() });
   fsHost.configureTools(migrateSettings());
+  // YmStudio's own ymprint, if it's the one in use: mark it so another copy
+  // of YmStudio doesn't delete it, and clear out old environments.
+  if (readSettings().ymSource === "bundled") ymEnv.markInUse();
+  ymEnv.cleanUp();
   fsHost.configureUntitled(join(app.getPath("userData"), "Untitled"));
   applyLogSetting();
   protocol.handle("ymasset", (req) => {
@@ -479,7 +564,7 @@ app.whenReady().then(() => {
           { type: "separator" },
           { label: "Close Project", click: () => menu("close-folder") },
           { type: "separator" },
-          { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings },
+          { label: "Settings…", accelerator: "CmdOrCtrl+,", click: () => openSettings() },
           { type: "separator" },
           { role: process.platform === "darwin" ? "close" : "quit" },
         ],
@@ -514,9 +599,19 @@ app.whenReady().then(() => {
   );
   const win = createWindow(pendingOpen ?? docArg);
   if (smoke) runSmoke(win);
-  else win.webContents.once("did-finish-load", () => void offerNewYm(win));
+  else win.webContents.once("did-finish-load", () => {
+    // No ymprint chosen yet (none found): the first-run screen. The chosen one
+    // gone, or YmStudio's own not set up: Settings, which says so.
+    const s = readSettings();
+    if (!process.env.YM_CMD && (!s.ymSource || fsHost.missingYm())) openSettings({ first: !s.ymSource });
+    else void offerNewYm(win);
+  });
   app.on("activate", () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
 
 app.on("window-all-closed", () => process.platform !== "darwin" && app.quit());
-app.on("will-quit", () => fsHost.stopWorkers());
+app.on("will-quit", () => {
+  fsHost.stopWorkers();
+  envBuild?.abort();
+  ymEnv.releaseInUse();
+});

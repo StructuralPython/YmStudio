@@ -1,16 +1,22 @@
 /**
  * Which ymprint YmStudio uses: one installed on this computer (chosen from
  * those found on PATH and where uv, pipx, pip --user and Homebrew put
- * commands, and kept by its path), or a command or app typed in. A ymprint
- * installed later is offered once at start-up, never switched to on its own.
+ * commands, and kept by its path), a command or app typed in, or YmStudio's
+ * own, set up by the uv it carries (uv_bundled.md). A ymprint installed later
+ * is offered once at start-up, never switched to on its own.
+ *
+ * Opened with ?first=1 when no ymprint has been chosen yet: the first run.
  */
-import { useEffect, useState } from "react";
-import type { LogState, SettingsState } from "../host/electronHost";
+import { useEffect, useRef, useState } from "react";
+import type { EnvStatus, LogState, SettingsState, YmBridge } from "../host/electronHost";
+
+type Source = "system" | "command" | "bundled";
+const firstRun = new URLSearchParams(location.search).has("first");
 
 export function SettingsWindow() {
   const bridge = window.ymBridge;
   const [state, setState] = useState<SettingsState | null>(null);
-  const [form, setForm] = useState({ ymSource: "system" as "system" | "command", ymPath: "", ymCommand: "", ymPython: "" });
+  const [form, setForm] = useState({ ymSource: "system" as Source, ymPath: "", ymCommand: "", ymPython: "" });
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<LogState | null>(null);
   useEffect(() => {
@@ -19,8 +25,10 @@ export function SettingsWindow() {
       setState(s);
       setLog(s.log);
       const command = s.settings.ymSource === "command" || (!s.settings.ymSource && !!s.settings.ymCommand);
+      // Nothing chosen and nothing found: YmStudio's own is the suggestion, if it carries uv.
+      const own = s.settings.ymSource === "bundled" || (!s.settings.ymSource && !s.candidates.length && !command && !!s.bundledUv);
       setForm({
-        ymSource: command ? "command" : "system",
+        ymSource: own ? "bundled" : command ? "command" : "system",
         ymPath: command ? (s.candidates[0] ?? "") : (s.settings.ymCommand ?? s.candidates[0] ?? ""),
         ymCommand: command ? (s.settings.ymCommand ?? "") : "",
         ymPython: s.settings.ymPython ?? "",
@@ -31,6 +39,12 @@ export function SettingsWindow() {
   const save = async () => {
     setBusy(true);
     try {
+      if (form.ymSource === "bundled") {
+        // Not set up yet: "Set up ymprint" does that, and switches to it when it's done.
+        if (!(await bridge.envStatus()).current) return;
+        setState(await bridge.settingsSet({ ymSource: "bundled", ymPython: undefined }));
+        return;
+      }
       const command = form.ymSource === "command" ? form.ymCommand.trim() : form.ymPath;
       const s = await bridge.settingsSet({
         // Nothing chosen (none found, nothing typed): left unchosen, so one installed later is found.
@@ -51,9 +65,13 @@ export function SettingsWindow() {
     // The app's page doesn't scroll (its panes do), so this window scrolls itself.
     <div className="settings-scroll">
     <div className="settings-window">
-      <h1>Settings</h1>
-      <p className="hint">YmStudio renders with ymprint, installed separately. Choose which one it uses.</p>
-      {state?.missing && (
+      <h1>{firstRun ? "Welcome to YmStudio" : "Settings"}</h1>
+      <p className="hint">
+        {firstRun
+          ? "YmStudio renders documents with ymprint. Choose the one it uses; you can change this later in File → Settings."
+          : "YmStudio renders with ymprint. Choose which one it uses."}
+      </p>
+      {state?.missing && state.settings.ymSource !== "bundled" && (
         <div className="detected bad">
           <div>The ymprint YmStudio was set to use is no longer there: <code>{state.missing}</code>. Choose another below.</div>
         </div>
@@ -71,6 +89,22 @@ export function SettingsWindow() {
         ) : (
           <small>No ymprint was found. Install it with <code>uv tool install "ymprint[hc]"</code>, then Save and check.</small>
         ))}
+        {state?.bundledUv && (
+          <>
+            <label className="check">
+              <input type="radio" name="ym-source" checked={form.ymSource === "bundled"}
+                onChange={() => setForm({ ...form, ymSource: "bundled" })} />
+              <span>YmStudio's own ymprint</span>
+            </label>
+            {form.ymSource === "bundled" && (
+              <OwnYmprint bridge={bridge} onChange={async () => {
+                const s = await bridge.settingsGet();
+                setState(s);
+                if (s.settings.ymSource === "bundled") setForm((f) => ({ ...f, ymSource: "bundled" }));
+              }} />
+            )}
+          </>
+        )}
         <label className="check">
           <input type="radio" name="ym-source" checked={form.ymSource === "command"}
             onChange={() => setForm({ ...form, ymSource: "command" })} />
@@ -84,21 +118,22 @@ export function SettingsWindow() {
           </label>
         )}
       </fieldset>
-      <label>
+      {form.ymSource !== "bundled" && <label>
         <span>ymprint's Python</span>
         <input value={form.ymPython} placeholder="Found from the ym command" spellCheck={false}
           onChange={(e) => setForm({ ...form, ymPython: e.target.value })} />
         <small>Used to read the document's variables. Usually found from the <code>ym</code> command.</small>
-      </label>
+      </label>}
       <div className="settings-actions">
         <button className="primary" onClick={save} disabled={busy}>{busy ? "Checking…" : "Save and check"}</button>
       </div>
-      {d && (
+      {/* Before any ymprint is chosen (the first run) there's nothing to report. */}
+      {d && state?.settings.ymSource && (
         <div className={d.version ? "detected ok" : "detected bad"}>
           <div><b>ym:</b> <code>{d.ym}</code></div>
           <div><b>Python:</b> <code>{d.python}</code></div>
           <div>{d.version ? <>Working: <code>{d.version}</code></> : <>Not working. {d.error}{/not found/.test(d.error ?? "") && <> Install ymprint with <code>uv tool install "ymprint[hc]"</code>.</>}</>}</div>
-          {state?.upgrade && <small>To upgrade it: <code>{state.upgrade}</code></small>}
+          {state?.upgrade && state.settings.ymSource !== "bundled" && <small>To upgrade it: <code>{state.upgrade}</code></small>}
         </div>
       )}
       {d?.version && (
@@ -135,6 +170,68 @@ export function SettingsWindow() {
         </section>
       )}
     </div>
+    </div>
+  );
+}
+
+/** YmStudio's own ymprint: set it up, update it, or rebuild it, with uv's output as it goes. */
+function OwnYmprint({ bridge, onChange }: { bridge: YmBridge; onChange: () => void }) {
+  const [env, setEnv] = useState<EnvStatus | null>(null);
+  const [lines, setLines] = useState<string[]>([]);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pre = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    bridge.envStatus().then(setEnv);
+  }, [bridge]);
+  useEffect(() => {
+    if (pre.current) pre.current.scrollTop = pre.current.scrollHeight;
+  }, [lines]);
+  const build = async (how: "tested" | "latest" | "repair") => {
+    setRunning(true);
+    setError(null);
+    setLines([]);
+    try {
+      const r = await bridge.envBuild(how, (l) => setLines((ls) => [...ls.slice(-400), l]));
+      if ("error" in r) {
+        setError(r.error === "cancelled" ? "Cancelled. Nothing was changed." : r.error);
+        setEnv(r.status);
+      } else setEnv(r);
+      onChange();
+    } finally {
+      setRunning(false);
+    }
+  };
+  if (!env) return null;
+  const c = env.current;
+  const busy = running || env.building;
+  return (
+    <div className="own-ymprint">
+      {c ? (
+        <div className="detected ok">
+          <div><b>ymprint {c.ymprint ?? ""}</b>{c.app ? <>, with <code>{c.app.command}</code></> : null}</div>
+          <small>
+            {c.mode === "tested" ? `The versions tested with YmStudio ${c.builtBy}` : "The latest versions"}, set up {new Date(c.builtAt).toLocaleDateString()}.
+            In <code>{env.home}</code>
+          </small>
+        </div>
+      ) : (
+        <small className="block">
+          YmStudio sets up ymprint, with handcalcs, beamz9000, forallpeople and Jedi, in a folder of its own. It downloads about 200 MB
+          from PyPI, once, and doesn't change any other Python or uv on this computer.
+        </small>
+      )}
+      {env.offerTested && c && <div className="detected off"><div>This YmStudio comes with newer tested versions. Update to them below.</div></div>}
+      {env.busyElsewhere && !running && <div className="detected off"><div>Another YmStudio window is setting up ymprint (process {env.busyElsewhere}).</div></div>}
+      <div className="settings-actions">
+        {!c && <button className="primary" disabled={busy || !!env.busyElsewhere} onClick={() => build("tested")}>{running ? "Setting up…" : "Set up ymprint"}</button>}
+        {c && <button disabled={busy || !!env.busyElsewhere} onClick={() => build("tested")}>Update to the tested versions</button>}
+        {c && <button disabled={busy || !!env.busyElsewhere} onClick={() => build("latest")}>Update to the latest</button>}
+        {c && <button disabled={busy || !!env.busyElsewhere} onClick={() => build("repair")}>Repair</button>}
+        {running && <button onClick={() => bridge.envCancel()}>Cancel</button>}
+      </div>
+      {error && <div className="detected bad"><div>{error}</div></div>}
+      {(running || lines.length > 0) && <pre ref={pre} className="env-log">{lines.join("\n")}</pre>}
     </div>
   );
 }

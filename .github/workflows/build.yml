@@ -58,6 +58,24 @@ jobs:
       - name: Find ym and its Python like the app
         run: npx tsx scripts/check-tools.ts
 
+  # Sets up YmStudio's own ymprint with the bundled uv and the tested lock, as the app does.
+  own-ymprint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: node scripts/fetch-tools.mjs
+      - name: Set up YmStudio's own ymprint and render with it
+        run: npx tsx scripts/check-own-env.ts
+
   package:
     needs: test
     if: github.event_name != 'pull_request'

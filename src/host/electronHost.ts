@@ -34,14 +34,17 @@ export interface YmBridge {
   imageUrl(doc: string, url: string): Promise<{ source: string }>;
   settingsGet(): Promise<SettingsState>;
   settingsSet(s: ToolChoice): Promise<SettingsState>;
+  envStatus(): Promise<EnvStatus>;
+  envBuild(how: "tested" | "latest" | "repair", onLine: (line: string) => void): Promise<EnvStatus | { error: string; status: EnvStatus }>;
+  envCancel(): Promise<boolean>;
   logSet(enabled: boolean): Promise<LogState>;
   logOpen(): Promise<string>;
   onMenu(fn: (action: string) => void): void;
 }
 
-/** Which ymprint to use: one found on this computer (by its path), or a command or app. */
+/** Which ymprint to use: one found on this computer (by its path), a command or app, or YmStudio's own. */
 export interface ToolChoice {
-  ymSource?: "system" | "command";
+  ymSource?: "system" | "command" | "bundled";
   ymCommand?: string;
   ymPython?: string;
 }
@@ -58,6 +61,23 @@ export interface SettingsState {
   upgrade: string | null;
   /** The uv YmStudio carries, for setting up its own ymprint; null when it has none. */
   bundledUv: { path: string; version: string | null } | null;
+}
+
+/** YmStudio's own ymprint: whether it's set up, and what it was built from. */
+export interface EnvStatus {
+  home: string;
+  uv: { path: string; version: string | null } | null;
+  current: {
+    env: string; ym: string | null; ymprint: string | null; mode: "tested" | "latest"; builtBy: string; builtAt: string;
+    previous: string | null; extras: string[]; app: { package: string; command: string } | null; indexUrl: string | null;
+  } | null;
+  building: boolean;
+  /** Another YmStudio's process id, while it sets up ymprint. */
+  busyElsewhere: number | null;
+  /** This YmStudio's tested set differs from the one the environment was built from (and is newer). */
+  offerTested: boolean;
+  extras: string[];
+  indexUrl: string;
 }
 
 /** The log file: on or off, this launch's file ("" when off) and the folder of them. */

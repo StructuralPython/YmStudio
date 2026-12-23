@@ -46,6 +46,15 @@ contextBridge.exposeInMainWorld("ymBridge", {
   imageUrl: (doc: string, url: string) => invoke("image-url", doc, url),
   settingsGet: () => invoke("settings-get"),
   settingsSet: (s: { ymSource?: string; ymCommand?: string; ymPython?: string }) => invoke("settings-set", s),
+  envStatus: () => invoke("env-status"),
+  // Each line of the set-up's output comes as an event tagged with this run's token.
+  envBuild: (how: "tested" | "latest" | "repair", onLine: (line: string) => void) => {
+    const token = `${Date.now()}-${Math.random()}`;
+    const listener = (_e: unknown, t: string, line: string) => t === token && onLine(line);
+    ipcRenderer.on("ym:env-line", listener);
+    return invoke("env-build", how, token).finally(() => ipcRenderer.removeListener("ym:env-line", listener));
+  },
+  envCancel: () => invoke("env-cancel"),
   logSet: (enabled: boolean) => invoke("log-set", enabled),
   logOpen: () => invoke("log-open"),
   onMenu: (fn: (action: string) => void) => ipcRenderer.on("ym:menu", (_e, action) => fn(action)),

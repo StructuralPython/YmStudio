@@ -27,7 +27,8 @@
     "dist": "npm run apps && npm run tools && npm run build && electron-builder --publish never",
     "smoke": "npm run build && electron . --smoke examples/demo/report.yml",
     "apps": "node scripts/fetch-apps.mjs",
-    "tools": "node scripts/fetch-tools.mjs"
+    "tools": "node scripts/fetch-tools.mjs",
+    "lock": "node scripts/lock-env.mjs"
   },
   "devDependencies": {
     "@blocknote/core": "0.57.1",
@@ -110,6 +111,14 @@
           "report.yml",
           "members.json",
           "ym.schema.json"
+        ]
+      },
+      {
+        "from": "ymstudio-env",
+        "to": "ymstudio-env",
+        "filter": [
+          "requirements.in",
+          "requirements.lock"
         ]
       },
       {
