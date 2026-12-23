@@ -42,10 +42,15 @@ export function launcherText(home = envHome(), win = isWin): string {
     return [
       "@echo off",
       `rem ${LAUNCHER_MARK}. Remove it in YmStudio: File > Settings.`,
+      // setlocal: nothing leaks into the terminal. PYTHONUTF8: ymprint's emoji survive output piped or
+      // redirected to a file, where Windows Python would otherwise write cp1252 and stop at the first one.
+      "setlocal",
+      'set "PYTHONUTF8=1"',
       `set "YMSTUDIO_HOME=${home}"`,
       'if not exist "%YMSTUDIO_HOME%\\current-env" (echo YmStudio\'s own ymprint isn\'t set up: set it up in YmStudio, File ^> Settings. 1>&2 & exit /b 1)',
       'set /p YMSTUDIO_ENV=< "%YMSTUDIO_HOME%\\current-env"',
       '"%YMSTUDIO_HOME%\\envs\\%YMSTUDIO_ENV%\\Scripts\\ym.exe" %*',
+      "exit /b %ERRORLEVEL%",
       "",
     ].join("\r\n");
   }
