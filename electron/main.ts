@@ -463,10 +463,11 @@ async function buildOwnEnv(how: "tested" | "latest" | "repair", onLine: (line: s
     ymChanged();
     ymEnv.markInUse(built);
     console.error(`Own ymprint: ${built.env} ready in ${Math.round((Date.now() - started) / 1000)} s`);
-    return envStatus();
   } finally {
     envBuild = null;
   }
+  // Read after the build is over: a status taken inside it says "building" and leaves every button disabled.
+  return envStatus();
 }
 
 ipcMain.handle("ym:env-status", () => envStatus());
