@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld("ymBridge", {
   },
   envCancel: () => invoke("env-cancel"),
   envOptions: (o: { extras: string[]; indexUrl: string }) => invoke("env-options", o),
+  launcherInstall: () => invoke("launcher-install"),
+  launcherRemove: () => invoke("launcher-remove"),
   envUndo: () => invoke("env-undo"),
   envRemove: () => invoke("env-remove"),
   logSet: (enabled: boolean) => invoke("log-set", enabled),

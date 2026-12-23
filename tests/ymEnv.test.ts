@@ -6,7 +6,9 @@ import {
   buildEnv, cleanUp, configureEnvHome, envSize, envYm, envYmprintVersion, markInUse, newerVersion, offerTested, readCurrent, releaseInUse,
   removeEnv, undoUpdate, uvEnv, type EnvSpec,
 } from "../host-node/ymEnv";
-import { configureTools, explainSpawnError, missingYm, pythonCommand, upgradeHint, ymCommand } from "../host-node/tools";
+import { configureTools, explainSpawnError, missingYm, pythonCommand, upgradeHint, ymCandidates, ymCommand } from "../host-node/tools";
+import { configureLauncherDir, installedLauncher, installLauncher, launcherText, removeLauncher } from "../host-node/launcher";
+import { execFileSync } from "node:child_process";
 
 /**
  * A fake uv: `venv DIR` makes DIR/bin/python (which answers the import check)
@@ -47,6 +49,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   releaseInUse();
+  configureLauncherDir(null);
   configureEnvHome(null);
   configureTools({});
 });
@@ -119,7 +122,7 @@ describe.skipIf(process.platform === "win32")("YmStudio's own ymprint", () => {
     expect(readCurrent()?.env).toBe(c.env);
   });
 
-  it("passes extra packages and the app to uv, and the firm's index", async () => {
+  it("passes extra packages to uv", async () => {
     const lines: string[] = [];
     await buildEnv({ ...opts, spec: { mode: "latest", extras: ["pandas", " "], indexUrl: "https://pypi.firm.example/simple" }, onLine: (l) => lines.push(l) });
     const pip = lines.find((l) => l.startsWith("$ uv pip install"))!;
@@ -196,5 +199,54 @@ describe("the environment the bundled uv runs in", () => {
     } finally {
       process.env = saved;
     }
+  });
+});
+
+describe.skipIf(process.platform === "win32")("the ym command for terminals", () => {
+  it("runs the environment in use, follows updates, and never replaces someone else's ym", async () => {
+    const binDir = join(root, "bin");
+    configureLauncherDir(binDir);
+    const a = await buildEnv(opts);
+    const { path } = installLauncher();
+    expect(installedLauncher()).toBe(path);
+    // It runs a's ym: the fake ym "renders" by writing its 4th argument.
+    execFileSync(path, ["convert", "x.yml", "--dest", join(root, "a.pdf")]);
+    expect(readFileSync(join(root, "a.pdf"), "utf8")).toBe("pdf");
+    // After an update it runs the new one (a's folder is still there as previous).
+    const b = await buildEnv(opts);
+    expect(readFileSync(join(root, "home", "current-env"), "utf8").split("\n")[0]).toBe(b.env);
+    // Never listed as a ymprint "installed on this computer".
+    const savedPath = process.env.PATH;
+    process.env.PATH = binDir;
+    try {
+      expect(ymCandidates()).toEqual([]);
+    } finally {
+      process.env.PATH = savedPath;
+    }
+    removeLauncher();
+    expect(existsSync(path)).toBe(false);
+    // Someone else's ym: left alone.
+    mkdirSync(binDir, { recursive: true });
+    writeFileSync(join(binDir, "ym"), "#!/bin/sh\necho theirs\n");
+    expect(() => installLauncher()).toThrow(/already a ym/);
+    removeLauncher();
+    expect(readFileSync(join(binDir, "ym"), "utf8")).toContain("theirs");
+    void a;
+  });
+
+  it("says when YmStudio's own ymprint isn't set up", () => {
+    configureLauncherDir(join(root, "bin"));
+    const { path } = installLauncher();
+    expect(() => execFileSync(path, ["--help"], { stdio: "pipe" })).toThrow(/isn't set up/);
+  });
+});
+
+describe("the Windows launcher", () => {
+  it("reads the environment from current-env, and runs its ym.exe", () => {
+    const text = launcherText("C:\\Users\\me\\AppData\\Local\\YmStudio\\python", true);
+    expect(text).toContain("\r\n");
+    expect(text).toContain('set "YMSTUDIO_HOME=C:\\Users\\me\\AppData\\Local\\YmStudio\\python"');
+    expect(text).toContain('set /p YMSTUDIO_ENV=< "%YMSTUDIO_HOME%\\current-env"');
+    expect(text).toContain('"%YMSTUDIO_HOME%\\envs\\%YMSTUDIO_ENV%\\Scripts\\ym.exe" %*');
   });
 });

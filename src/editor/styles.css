@@ -251,6 +251,7 @@ kbd { font-size: 11px; opacity: .7; }
 .settings-window .own-options summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
 .settings-window .own-options textarea { font: 13px "JetBrains Mono", monospace; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; resize: vertical; }
 .settings-actions button.quiet { background: transparent; color: #8c1d18; border: 1px solid #e3b4b0; }
+.settings-window .own-launcher { display: grid; gap: 6px; }
 .settings-log .log-file { margin: 10px 0 4px; overflow-wrap: anywhere; }
 
 /* --- block UI concepts: code fields, drawer (A), palette (B), inspector (C) --- */

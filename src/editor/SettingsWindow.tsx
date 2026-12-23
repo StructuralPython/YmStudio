@@ -184,6 +184,7 @@ function OwnYmprint({ bridge, onChange }: { bridge: YmBridge; onChange: () => vo
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<{ extras: string; indexUrl: string } | null>(null);
+  const [launcherNote, setLauncherNote] = useState<string | null>(null);
   const pre = useRef<HTMLPreElement>(null);
   useEffect(() => {
     bridge.envStatus().then((e) => {
@@ -230,7 +231,7 @@ function OwnYmprint({ bridge, onChange }: { bridge: YmBridge; onChange: () => vo
     <div className="own-ymprint">
       {c ? (
         <div className="detected ok">
-          <div><b>ymprint {c.ymprint ?? ""}</b>{c.app ? <>, with <code>{c.app.command}</code></> : null}</div>
+          <div><b>ymprint {c.ymprint ?? ""}</b></div>
           <small>
             {c.mode === "tested" ? `The versions tested with YmStudio ${c.builtBy}` : "The latest versions"}, set up {new Date(c.builtAt).toLocaleDateString()}.
             In <code>{env.home}</code>
@@ -271,15 +272,39 @@ function OwnYmprint({ bridge, onChange }: { bridge: YmBridge; onChange: () => vo
           </label>
           <div className="settings-actions">
             <button disabled={busy} onClick={async () => {
-              setEnv(await bridge.envOptions({ extras: options.extras.split(/\r?\n/), indexUrl: options.indexUrl }));
+              try {
+                setEnv(await bridge.envOptions({
+                  extras: options.extras.split(/\r?\n/), indexUrl: options.indexUrl,
+                }));
+              } catch (e: any) {
+                setError(String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+                return;
+              }
               if (c) await build(c.mode === "latest" ? "latest" : "repair");
             }}>{c ? "Save and rebuild" : "Save"}</button>
           </div>
         </details>
       )}
       {c && (
-        <div className="settings-actions">
-          <button className="quiet" disabled={busy} onClick={() => act(() => bridge.envRemove())}>Remove YmStudio's own ymprint…</button>
+        <div className="own-launcher">
+          {env.launcher.installed ? (
+            <small className="block">The <code>ym</code> command runs this ymprint in a terminal: <code>{env.launcher.installed}</code></small>
+          ) : (
+            <small className="block">Install a <code>ym</code> command to use this ymprint in a terminal too (<code>{env.launcher.path}</code>).</small>
+          )}
+          {launcherNote && <small className="block">{launcherNote}</small>}
+          <div className="settings-actions">
+            {env.launcher.installed ? (
+              <button disabled={busy} onClick={() => act(() => bridge.launcherRemove())}>Remove the ym command</button>
+            ) : (
+              <button disabled={busy} onClick={() => act(async () => {
+                const r = await bridge.launcherInstall();
+                setLauncherNote(r.launcherOnPath ? "Open a new terminal to use it." : "Its folder isn't on your PATH: add it, then open a new terminal.");
+                return r;
+              })}>Install the ym command</button>
+            )}
+            <button className="quiet" disabled={busy} onClick={() => act(() => bridge.envRemove())}>Remove YmStudio's own ymprint…</button>
+          </div>
         </div>
       )}
     </div>

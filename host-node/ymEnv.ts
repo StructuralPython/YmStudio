@@ -29,21 +29,12 @@ const isWin = process.platform === "win32";
 /** The Python YmStudio's own environment runs on: 3.14 until a newer one is tested. */
 export const ENV_PYTHON = "3.14";
 
-/** An app built on ymprint, installed into the environment in place of plain `ym` (uv_bundled.md, case c2). */
-export interface EnvApp {
-  /** What to install: a PyPI name, a wheel file or a git+https URL. */
-  package: string;
-  /** The command it adds, run instead of `ym`. */
-  command: string;
-}
-
 /** What an environment was built from. */
 export interface EnvSpec {
   /** "tested": this YmStudio's requirements.lock; "latest": requirements.in, newest of each. */
   mode: "tested" | "latest";
   /** Packages added to every build (`pandas`, `git+https://…`). */
   extras: string[];
-  app?: EnvApp | null;
   /** A firm's own package index (UV_DEFAULT_INDEX); unset for PyPI. */
   indexUrl?: string | null;
 }
@@ -96,12 +87,17 @@ function writeCurrent(c: EnvCurrent) {
   const tmp = `${currentFile()}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(c, null, 2));
   renameSync(tmp, currentFile());
+  // The id alone, for the `ym` launcher (launcher.ts), which can't read JSON.
+  const plain = join(envHome(), "current-env");
+  const eol = isWin ? "\r\n" : "\n"; // cmd's `set /p` reads a line up to CRLF
+  writeFileSync(`${plain}.${process.pid}.tmp`, `${c.env}${eol}`);
+  renameSync(`${plain}.${process.pid}.tmp`, plain);
 }
 
-/** The command the environment in use runs: its app's, or `ym`. Null when not set up. */
+/** The environment's `ym`. Null when not set up. */
 export function envYm(c: EnvCurrent | null = readCurrent()): string | null {
   if (!c) return null;
-  const p = bin(c.env, c.spec.app?.command || "ym");
+  const p = bin(c.env, "ym");
   return existsSync(p) ? p : null;
 }
 
@@ -393,10 +389,10 @@ export async function buildEnv(opts: BuildOptions): Promise<EnvCurrent> {
     await runStep(opts.uv, ["venv", envDir(id), "--python", ENV_PYTHON, "--no-project"], env, "Making the environment", opts);
     const python = bin(id, "python");
     const reqs = opts.spec.mode === "tested" ? ["-r", opts.requirementsLock] : ["-r", opts.requirementsIn];
-    const extra = [...opts.spec.extras.map((e) => e.trim()).filter(Boolean), ...(opts.spec.app?.package ? [opts.spec.app.package] : [])];
+    const extra = opts.spec.extras.map((e) => e.trim()).filter(Boolean);
     await runStep(opts.uv, ["pip", "install", "--python", python, ...reqs, ...extra, "--compile-bytecode"], env, "Installing ymprint", opts);
-    const ym = bin(id, opts.spec.app?.command || "ym");
-    if (!existsSync(ym)) throw new EnvBuildError(`Checking it: there's no ${opts.spec.app?.command || "ym"} command in the environment`, "Checking it");
+    const ym = bin(id, "ym");
+    if (!existsSync(ym)) throw new EnvBuildError("Checking it: there's no ym command in the environment", "Checking it");
     await check(id, ym, env, opts);
     const before = readCurrent();
     const current: EnvCurrent = {
@@ -508,6 +504,7 @@ export function removeEnv() {
     }
     releaseInUse();
     rmSync(currentFile(), { force: true });
+    rmSync(join(envHome(), "current-env"), { force: true });
     rmSync(envsDir(), { recursive: true, force: true });
     rmSync(join(envHome(), "pythons"), { recursive: true, force: true });
   } finally {

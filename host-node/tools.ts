@@ -24,6 +24,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { isLauncher } from "./launcher";
 import { envHome, envPython, envYm } from "./ymEnv";
 
 /** Where ymprint comes from: one found on this computer, a command (an app, a command line), or YmStudio's own. */
@@ -101,9 +102,12 @@ export function which(name: string): string | null {
   return whichAll(name)[0] ?? null;
 }
 
-/** The `ym` commands found on this computer, to offer as "Installed on this computer". */
+/**
+ * The `ym` commands found on this computer, to offer as "Installed on this
+ * computer": not YmStudio's own launcher (launcher.ts), which runs its own ymprint.
+ */
 export function ymCandidates(): string[] {
-  return whichAll("ym");
+  return whichAll("ym").filter((p) => !isLauncher(p));
 }
 
 /** Whether two ym paths are the same file. */
