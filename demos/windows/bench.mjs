@@ -114,11 +114,16 @@ async function ymLive(folder, name) {
   const doc = join(folder, name);
   const pdf = doc.replace(/\.yml$/, ".pdf");
   const before = mtime(pdf);
-  const child = spawn(ym, ["live", name, "--no-viewer"], { cwd: folder, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, PYTHONUTF8: "1" } });
+  const child = spawn(ym, ["live", name, "--no-viewer"], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONUTF8: "1" } });
   let err = "";
-  child.stderr.on("data", (d) => (err += d));
+  child.stdout.on("data", (d) => (err = (err + d).slice(-6000)));
+  child.stderr.on("data", (d) => (err = (err + d).slice(-6000)));
   const t0 = Date.now();
-  if (!(await changed(pdf, before, 180_000))) throw new Error(`ym live never wrote ${pdf}: ${err}`);
+  if (!(await changed(pdf, before, 180_000))) {
+    child.kill();
+    // Rich's live panel: keep the readable text.
+    throw new Error(`ym live never wrote ${pdf}:\n${err.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split("\n").slice(-40).join("\n")}`);
+  }
   const first = Date.now() - t0;
   await sleep(1500);
   const times = [];
@@ -176,8 +181,17 @@ try {
       const folder = join(root, dir);
       say(`## ${docLabel}, on ${whereLabel}`);
       say();
-      const live = await ymLive(folder, name);
-      say(`- **ym live**, save to PDF written (ms): ${fmt(live.times)}. Median **${median(live.times)} ms**. (First render ${live.first} ms, with ymprint starting.)`);
+      let live = null;
+      try {
+        live = await ymLive(folder, name);
+        say(`- **ym live**, save to PDF written (ms): ${fmt(live.times)}. Median **${median(live.times)} ms**. (First render ${live.first} ms, with ymprint starting.)`);
+      } catch (e) {
+        say("- **ym live** failed:");
+        say("");
+        say("```");
+        say(String(e?.message ?? e));
+        say("```");
+      }
       const studio = await ymStudio(folder, name);
       say(`- **YmStudio**, Ctrl Enter to "Rendered in" (ms): ${fmt(studio.times)}. Median **${median(studio.times)} ms**.`);
       say(`  - Its status lines: ${studio.statuses.join(" · ")}`);
