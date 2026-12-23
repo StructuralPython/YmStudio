@@ -262,5 +262,8 @@ describe("the Windows launcher", () => {
     expect(text).toContain('set "YMSTUDIO_HOME=C:\\Users\\me\\AppData\\Local\\YmStudio\\python"');
     expect(text).toContain('set /p YMSTUDIO_ENV=< "%YMSTUDIO_HOME%\\current-env"');
     expect(text).toContain('"%YMSTUDIO_HOME%\\envs\\%YMSTUDIO_ENV%\\Scripts\\ym.exe" %*');
+    // Emoji in ymprint's output survive a pipe, and nothing leaks into the terminal.
+    expect(text).toContain('set "PYTHONUTF8=1"');
+    expect(text.indexOf("setlocal")).toBeLessThan(text.indexOf("YMSTUDIO_HOME="));
   });
 });
