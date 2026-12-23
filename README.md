@@ -109,7 +109,14 @@ Ctrl is Cmd on macOS.
 
 Choose which ymprint YmStudio uses:
 
-- **YmStudio's own ymprint**: set up by YmStudio (see [Install](#1-ymprint-let-ymstudio-set-it-up-or-install-your-own)). Settings shows its version, and updates or repairs it. An update is built beside the one in use and checked by rendering a document before YmStudio switches to it, so a failed or cancelled update changes nothing.
+- **YmStudio's own ymprint**: set up by YmStudio (see [Install](#1-ymprint-let-ymstudio-set-it-up-or-install-your-own)). Settings shows its version and can:
+  - **update** it, to the versions tested with this YmStudio or to the latest. An update is built beside the one in use and checked by rendering a document before YmStudio switches to it, so a failed or cancelled update changes nothing.
+  - **undo** the last update, or **repair** it.
+  - add **extra packages** your documents import (`pandas`, your firm's library), or use your firm's own **package index**.
+  - **install the `ym` command**, so a terminal uses the same ymprint: `~/.local/bin/ym` on macOS and Linux, or `%LOCALAPPDATA%\YmStudio\bin\ym.cmd` on Windows, which is added to your PATH. It never replaces a `ym` that isn't YmStudio's.
+  - **remove** it, showing its size first. Uninstalling YmStudio on Windows also asks whether to remove it.
+
+  When a newer YmStudio comes with newer tested versions, it asks once at start-up whether to update. Running two YmStudios at once (say, an installed one and a portable one) is safe: one sets up ymprint at a time, and neither deletes an environment the other is using.
 - **Installed on this computer**: one of the `ym` commands found on your PATH and in the usual install folders (`~/.local/bin`, Homebrew, uv's tool folder, pipx). YmStudio keeps using the one you chose, by its path. If it's later uninstalled or moved, YmStudio says so and asks you to choose again; it doesn't switch to another one by itself.
 - **Another command or app**: an app built on ymprint (such as `des`), the path to `ym` (for example `C:\Users\you\.venvs\eng\Scripts\ym.exe`), or a command line (for example `uv run --project ~/code/ymprint ym`).
 
