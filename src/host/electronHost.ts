@@ -37,6 +37,9 @@ export interface YmBridge {
   envStatus(): Promise<EnvStatus>;
   envBuild(how: "tested" | "latest" | "repair", onLine: (line: string) => void): Promise<EnvStatus | { error: string; status: EnvStatus }>;
   envCancel(): Promise<boolean>;
+  envOptions(o: { extras: string[]; indexUrl: string }): Promise<EnvStatus>;
+  envUndo(): Promise<EnvStatus>;
+  envRemove(): Promise<EnvStatus>;
   logSet(enabled: boolean): Promise<LogState>;
   logOpen(): Promise<string>;
   onMenu(fn: (action: string) => void): void;

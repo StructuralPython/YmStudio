@@ -55,6 +55,9 @@ contextBridge.exposeInMainWorld("ymBridge", {
     return invoke("env-build", how, token).finally(() => ipcRenderer.removeListener("ym:env-line", listener));
   },
   envCancel: () => invoke("env-cancel"),
+  envOptions: (o: { extras: string[]; indexUrl: string }) => invoke("env-options", o),
+  envUndo: () => invoke("env-undo"),
+  envRemove: () => invoke("env-remove"),
   logSet: (enabled: boolean) => invoke("log-set", enabled),
   logOpen: () => invoke("log-open"),
   onMenu: (fn: (action: string) => void) => ipcRenderer.on("ym:menu", (_e, action) => fn(action)),
