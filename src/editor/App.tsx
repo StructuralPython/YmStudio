@@ -533,6 +533,14 @@ export function App({ host }: { host: Host }) {
     [editor, host], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // Another ymprint is in use (Settings, set up, undo): notes and errors from the old one no longer apply.
+  useEffect(() => window.ymBridge?.onYmChanged?.(() => {
+    setProjectTick((t) => t + 1);
+    setTrace(null);
+    setTraceUnseen(false);
+    setStatus("ymprint changed: render again to use it");
+  }), []);
+
   useEffect(() => {
     window.ymBridge?.onMenu((action) => runCommand(action));
   }, [host, load]); // eslint-disable-line react-hooks/exhaustive-deps

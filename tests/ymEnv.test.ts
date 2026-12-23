@@ -28,7 +28,10 @@ case "$1" in
   pip)
     [ -n "$FAKE_UV_SLOW" ] && sleep 5
     [ -n "$FAKE_UV_FAIL" ] && { echo "error: No solution found" >&2; exit 1; }
-    echo "Installed 120 packages" ;;
+    [ -n "$FAKE_UV_SPLIT" ] && { printf ' + reportlab==5'; sleep 0.3; printf '.2.0\n + rich'; sleep 0.3; printf '==15.0.0\n'; }
+    echo "Installed 120 packages"
+    if [ -n "$FAKE_UV_SPLIT" ]; then printf 'no newline at the end'; fi
+    ;;
 esac
 `);
   chmodSync(uv, 0o755);
@@ -46,6 +49,7 @@ beforeEach(() => {
   opts = { uv: fakeUv(root), requirementsIn: join(root, "requirements.in"), requirementsLock: join(root, "requirements.lock"), spec: SPEC, ymstudioVersion: "0.6.0" };
   delete process.env.FAKE_UV_FAIL;
   delete process.env.FAKE_UV_SLOW;
+  delete process.env.FAKE_UV_SPLIT;
 });
 afterEach(() => {
   releaseInUse();
@@ -65,6 +69,16 @@ describe.skipIf(process.platform === "win32")("YmStudio's own ymprint", () => {
     expect(envYmprintVersion()).toBe("9.9.0");
     expect(lines.some((l) => l.includes("uv pip install") && l.includes("--compile-bytecode") && l.includes("requirements.lock"))).toBe(true);
     expect(lines.at(-1)).toMatch(/^Done: YmStudio now uses/);
+  });
+
+  it("passes on whole lines when output arrives in pieces", async () => {
+    process.env.FAKE_UV_SPLIT = "1";
+    const lines: string[] = [];
+    await buildEnv({ ...opts, onLine: (l) => lines.push(l) });
+    expect(lines).toContain(" + reportlab==5.2.0");
+    expect(lines).toContain(" + rich==15.0.0");
+    expect(lines).toContain("no newline at the end");
+    expect(lines.some((l) => l === " + reportlab==5" || l === ".2.0")).toBe(false);
   });
 
   it("keeps the environment in use when an update fails or is cancelled", async () => {

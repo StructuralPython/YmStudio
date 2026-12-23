@@ -63,4 +63,9 @@ contextBridge.exposeInMainWorld("ymBridge", {
   logSet: (enabled: boolean) => invoke("log-set", enabled),
   logOpen: () => invoke("log-open"),
   onMenu: (fn: (action: string) => void) => ipcRenderer.on("ym:menu", (_e, action) => fn(action)),
+  onYmChanged: (fn: () => void) => {
+    const listener = () => fn();
+    ipcRenderer.on("ym:changed", listener);
+    return () => ipcRenderer.removeListener("ym:changed", listener);
+  },
 });

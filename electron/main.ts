@@ -259,6 +259,14 @@ function runSmoke(win: BrowserWindow) {
 }
 
 /** A File menu command, for the focused window's page to carry out. */
+/**
+ * The ymprint in use changed (Settings, set up, undo, remove): restart the helpers
+ * and tell the editor windows, so they drop notes and errors from the old one.
+ */
+function ymChanged() {
+  fsHost.stopWorkers();
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send("ym:changed");
+}
 const menu = (action: string) => BrowserWindow.getFocusedWindow()?.webContents.send("ym:menu", action);
 
 /** The requests from the window being answered now, for the stall log below. */
@@ -347,7 +355,7 @@ handle("settings-set", async (s: fsHost.ToolSettings) => {
   writeSettings({ ...readSettings(), ymSource: source, ymCommand: s.ymCommand, ymPython: s.ymPython, seenYm });
   if (source === "bundled") ymEnv.markInUse();
   else ymEnv.releaseInUse();
-  fsHost.stopWorkers();
+  ymChanged();
   return settingsState();
 });
 handle("log-set", (enabled: boolean) => {
@@ -452,13 +460,14 @@ async function buildOwnEnv(how: "tested" | "latest" | "repair", onLine: (line: s
     const built = await ymEnv.buildEnv({ uv, ...envFiles(), spec, ymstudioVersion: app.getVersion(), onLine: line, signal: envBuild.signal });
     // Built and checked: YmStudio uses it from now on.
     writeSettings({ ...readSettings(), ymSource: "bundled" });
-    fsHost.stopWorkers();
+    ymChanged();
     ymEnv.markInUse(built);
     console.error(`Own ymprint: ${built.env} ready in ${Math.round((Date.now() - started) / 1000)} s`);
-    return envStatus();
   } finally {
     envBuild = null;
   }
+  // Read after the build is over: a status taken inside it says "building" and leaves every button disabled.
+  return envStatus();
 }
 
 ipcMain.handle("ym:env-status", () => envStatus());
@@ -490,7 +499,7 @@ handle("launcher-remove", () => {
 });
 handle("env-undo", () => {
   const back = ymEnv.undoUpdate();
-  fsHost.stopWorkers();
+  ymChanged();
   if (readSettings().ymSource === "bundled") ymEnv.markInUse(back);
   console.error(`Own ymprint: back to ${back.env}`);
   return envStatus();
@@ -507,7 +516,7 @@ handle("env-remove", async () => {
     cancelId: 0,
   });
   if (response !== 1) return envStatus();
-  fsHost.stopWorkers();
+  ymChanged();
   ymEnv.removeEnv();
   // Nothing chosen now: Settings (open) lets the author choose another, or set it up again.
   if (readSettings().ymSource === "bundled") writeSettings({ ...readSettings(), ymSource: undefined });
@@ -581,7 +590,7 @@ async function offerNewYm(parent: BrowserWindow) {
     });
     if (response === 1) {
       writeSettings({ ...readSettings(), ymSource: "system", ymCommand: path, ymPython: undefined });
-      fsHost.stopWorkers();
+      ymChanged();
       console.error(`Settings: switched to the ymprint found at ${path}`);
       return;
     }
