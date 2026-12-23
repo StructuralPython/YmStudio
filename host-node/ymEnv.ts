@@ -322,14 +322,24 @@ function runStep(cmd: string, args: string[], env: NodeJS.ProcessEnv, step: stri
     const child = spawn(cmd, args, { env, cwd, windowsHide: true });
     let out = "";
     let tail = "";
-    const take = (d: Buffer) => {
+    // Output arrives in chunks that can end mid-line: pass on whole lines only.
+    const partial = { stdout: "", stderr: "" };
+    const take = (from: "stdout" | "stderr") => (d: Buffer) => {
       const text = d.toString();
       out += text;
       tail = (tail + text).slice(-4000);
-      for (const line of text.split(/\r?\n/)) if (line.trim()) opts.onLine?.(line);
+      const lines = (partial[from] + text).split(/\r?\n/);
+      partial[from] = lines.pop() ?? "";
+      for (const line of lines) if (line.trim()) opts.onLine?.(line);
     };
-    child.stdout.on("data", take);
-    child.stderr.on("data", take);
+    const flush = () => {
+      for (const from of ["stdout", "stderr"] as const) {
+        if (partial[from].trim()) opts.onLine?.(partial[from]);
+        partial[from] = "";
+      }
+    };
+    child.stdout.on("data", take("stdout"));
+    child.stderr.on("data", take("stderr"));
     // Cancel gives up at once: a child of uv's may hold the output open a while longer.
     let settled = false;
     const abort = () => {
@@ -348,6 +358,7 @@ function runStep(cmd: string, args: string[], env: NodeJS.ProcessEnv, step: stri
     child.on("close", (code) => {
       opts.signal?.removeEventListener("abort", abort);
       if (settled) return;
+      flush();
       settled = true;
       if (opts.signal?.aborted) return fail(new EnvBuildError("cancelled", step));
       if (code === 0) return done(out);

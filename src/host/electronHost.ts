@@ -45,6 +45,8 @@ export interface YmBridge {
   logSet(enabled: boolean): Promise<LogState>;
   logOpen(): Promise<string>;
   onMenu(fn: (action: string) => void): void;
+  /** The ymprint in use changed; returns a function that stops listening. */
+  onYmChanged?(fn: () => void): () => void;
 }
 
 /** Which ymprint to use: one found on this computer (by its path), a command or app, or YmStudio's own. */
