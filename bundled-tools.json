@@ -1,0 +1,28 @@
+{
+  "$comment": "The programs the installers carry (host-node/bundledTools.ts): scripts/fetch-tools.mjs (npm run tools) puts each platform's in tools/<name>/<os>-<arch>/, which electron-builder copies to resources/<name>/. To update uv: change its version, and each asset's url and sha256 (the release's .sha256 files). See uv_bundled.md (section 2).",
+  "tools": [
+    {
+      "name": "uv",
+      "version": "0.14.0",
+      "files": ["uv"],
+      "platforms": {
+        "win-x64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+        },
+        "mac-arm64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz",
+          "sha256": "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"
+        },
+        "mac-x64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-apple-darwin.tar.gz",
+          "sha256": "07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45"
+        },
+        "linux-x64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+        }
+      }
+    }
+  ]
+}

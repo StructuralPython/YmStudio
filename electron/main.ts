@@ -13,6 +13,7 @@ import { readFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fsHost from "../host-node/fsHost";
+import { bundledUv, bundledUvVersion, configureBundledTools } from "../host-node/bundledTools";
 import { APP_MIME, appFile, HOST_PROTOCOLS, listApps } from "../host-node/apps";
 import { logFile, startLog, stopLog } from "./log";
 
@@ -113,6 +114,7 @@ function applyLogSetting() {
     `YmStudio ${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform} ${process.arch}, ${osRelease()})`,
     `ym: ${fsHost.ymCommand().join(" ")} (source: ${readSettings().ymSource ?? "not chosen"}${fsHost.missingYm() ? ", missing" : ""})`,
     `Python: ${fsHost.pythonCommand().join(" ")}`,
+    `Bundled uv: ${bundledUv() ? `${bundledUvVersion()} (${bundledUv()})` : "none"}`,
     `Settings: ${settingsFile()}`,
   ]);
 }
@@ -225,6 +227,10 @@ function runSmoke(win: BrowserWindow) {
       // What the Settings window would say about ym and its Python.
       const tools = JSON.stringify(await detect());
       console.error(`Smoke tools: ${tools}`);
+      // The bundled uv: there, and it runs.
+      const uvPath = bundledUv();
+      const uvRun = uvPath ? await run([uvPath], ["--version"]) : null;
+      console.error(`Smoke uv: ${JSON.stringify({ path: uvPath, version: bundledUvVersion(), runs: uvRun?.ok ? uvRun.out : null, error: uvRun?.error ?? null })}`);
       console.log(`SMOKE TOOLS: ${tools}`);
       // Each bundled app, as the page loads it: its ymapp.json and its entry page.
       const apps = JSON.stringify(await win.webContents.executeJavaScript(
@@ -320,6 +326,7 @@ const settingsState = async () => {
     candidates: fsHost.ymCandidates(),
     missing: fsHost.missingYm(),
     upgrade: detected.version ? fsHost.upgradeHint() : null,
+    bundledUv: bundledUv() ? { path: bundledUv()!, version: bundledUvVersion() } : null,
   };
 };
 handle("settings-get", settingsState);
@@ -434,6 +441,7 @@ async function offerNewYm(parent: BrowserWindow) {
 }
 
 app.whenReady().then(() => {
+  configureBundledTools(app.isPackaged ? { resourcesDir: process.resourcesPath } : { checkoutDir: app.getAppPath() });
   fsHost.configureTools(migrateSettings());
   fsHost.configureUntitled(join(app.getPath("userData"), "Untitled"));
   applyLogSetting();

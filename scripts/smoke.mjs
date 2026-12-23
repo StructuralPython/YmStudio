@@ -19,6 +19,10 @@ const expectTools = process.env.YM_EXPECT_TOOLS === "1";
 const expectApps = process.env.YM_EXPECT_APPS === "bundled"
   ? JSON.parse(readFileSync(new URL("../bundled-apps.json", import.meta.url), "utf8")).apps.map((a) => a.name)
   : (process.env.YM_EXPECT_APPS ?? "").split(/[\s,]+/).filter(Boolean);
+// YM_EXPECT_UV=1: the app carries the uv bundled-tools.json pins, and it runs.
+const expectUv = process.env.YM_EXPECT_UV === "1"
+  ? JSON.parse(readFileSync(new URL("../bundled-tools.json", import.meta.url), "utf8")).tools.find((t) => t.name === "uv").version
+  : null;
 const candidates = {
   linux: [join(release, "linux-unpacked", "ymstudio")],
   win32: [join(release, "win-unpacked", "YmStudio.exe")],
@@ -78,6 +82,10 @@ function checkLog(logPath) {
     if (!a) problems.push(`bundled app ${name} isn't in the app`);
     else if (!a.served) problems.push(`bundled app ${name} ${a.version} isn't served`);
   }
+  const uv = JSON.parse(/Smoke uv: (\{.*\})/.exec(log)?.[1] ?? "null");
+  if (uv) console.log("Bundled uv:", JSON.stringify(uv));
+  if (expectUv && !uv?.runs) problems.push(`the bundled uv didn't run: ${JSON.stringify(uv)}`);
+  else if (expectUv && !uv.runs.includes(expectUv)) problems.push(`the bundled uv is ${uv.runs}, not ${expectUv}`);
   if (problems.length) console.log(`Log ${logPath}: ${problems.join("; ")}\n${log}`);
   else console.log(`Log file OK: ${logPath}`);
   return !problems.length;

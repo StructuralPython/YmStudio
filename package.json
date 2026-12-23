@@ -24,9 +24,10 @@
     "electron": "npm run build && electron .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "dist": "npm run apps && npm run build && electron-builder --publish never",
+    "dist": "npm run apps && npm run tools && npm run build && electron-builder --publish never",
     "smoke": "npm run build && electron . --smoke examples/demo/report.yml",
-    "apps": "node scripts/fetch-apps.mjs"
+    "apps": "node scripts/fetch-apps.mjs",
+    "tools": "node scripts/fetch-tools.mjs"
   },
   "devDependencies": {
     "@blocknote/core": "0.57.1",
@@ -109,6 +110,15 @@
           "report.yml",
           "members.json",
           "ym.schema.json"
+        ]
+      },
+      {
+        "from": "tools/uv/${os}-${arch}",
+        "to": "uv",
+        "filter": [
+          "uv",
+          "uv.exe",
+          "VERSION"
         ]
       },
       {
