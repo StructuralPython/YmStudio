@@ -239,6 +239,10 @@ kbd { font-size: 11px; opacity: .7; }
 .settings-log h2 { font: 600 16px Inter, sans-serif; margin: 0 0 4px; }
 .settings-window label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; }
 .settings-window label.check span { font-weight: 500; }
+.settings-window .ym-source { border: 0; padding: 0; margin: 14px 0; }
+.settings-window .ym-source > label:not(.check), .settings-window .ym-source > select, .settings-window .ym-source > small { margin: 4px 0 10px 26px; }
+.settings-window .ym-source select { font: 13px "JetBrains Mono", monospace; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; max-width: calc(100% - 26px); }
+.settings-window .ym-source > small { display: block; }
 .settings-log .log-file { margin: 10px 0 4px; overflow-wrap: anywhere; }
 
 /* --- block UI concepts: code fields, drawer (A), palette (B), inspector (C) --- */

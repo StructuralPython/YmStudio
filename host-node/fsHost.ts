@@ -16,8 +16,11 @@ import { parse as parseYaml } from "yaml";
 
 const run = promisify(execFile);
 
-export { configureTools, pythonCommand, toolEnv, which, ymCommand, type ToolSettings } from "./tools";
-import { explainSpawnError, INSTALL_HINT, pythonCommand, toolEnv, ymCommand } from "./tools";
+export {
+  configureTools, migrateToolSettings, missingYm, newYmCandidates, pythonCommand, toolEnv, upgradeHint, which, ymCandidates,
+  ymCommand, ymInstall, type ToolSettings, type YmSource,
+} from "./tools";
+import { explainSpawnError, INSTALL_HINT, needsYmprint, pythonCommand, toolEnv, upgradeHint, ymCommand } from "./tools";
 import { LineWorker, PAGES_SCRIPT, SLOW_REQUEST_MS, pythonChangedSince } from "./workers";
 
 const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
@@ -88,7 +91,7 @@ export async function projectConfigAbove(dir: string): Promise<string | null> {
 }
 
 const NEEDS_024 = (what: string) =>
-  `${what} a file in a project needs ymprint 0.24 or later, so the project config is updated too: uv tool upgrade ymprint`;
+  `${what} a file in a project needs ymprint 0.24 or later, so the project config is updated too: ${upgradeHint()}`;
 
 /** What a rename or delete changed in the project config, and what to know. */
 export interface FileChange { changes: string[]; notes: string[] }
@@ -466,7 +469,7 @@ export async function saveDrawing(docPath: string, svg: string, source?: string)
 
 // ---- A PDF page under a drawing (ymprint 0.36+: the daemon's "underlay") ----
 
-const NEEDS_UNDERLAY = "Drawing over a PDF needs ymprint 0.36 or later: uv tool upgrade ymprint";
+const NEEDS_UNDERLAY = () => needsYmprint("Drawing over a PDF", "0.36");
 const MAX_PDFS = 500;
 
 /** The folder a drawing's own paths are relative to: its file's, or _drawings/ for a drawing not saved yet. */
@@ -527,7 +530,7 @@ export async function listPdfs(docPath: string, source: string | null): Promise<
 /** The daemon, when it reads PDFs for drawings. */
 async function underlayDaemon(docPath: string): Promise<LineWorker> {
   const worker = await ymDaemon(dirname(resolve(docPath)), true);
-  if (!worker || !daemon?.features.has("underlay")) throw new Error(NEEDS_UNDERLAY);
+  if (!worker || !daemon?.features.has("underlay")) throw new Error(NEEDS_UNDERLAY());
   return worker;
 }
 
@@ -851,7 +854,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
     await mkdir(dirname(dest), { recursive: true });
     r = (await renderWithDaemon(docPath, dest, opts.text)) ?? {
       ok: false, unsupported: true,
-      log: "Previewing unsaved changes needs ymprint 0.22 or later (uv tool upgrade ymprint). Save to render.",
+      log: `Previewing unsaved changes needs ymprint 0.22 or later (${upgradeHint()}). Save to render.`,
     };
   } else {
     const dest = join(dirname(resolve(docPath)), basename(docPath, extname(docPath)) + ".pdf");
@@ -883,13 +886,13 @@ export type ProjectInfo =
   | { root: string; config: string; name: string; problem: string | null; steps: ProjectStep[]; sources: { name: string; origin: string; produced: boolean; exists: boolean }[] }
   | { root: null; unsupported?: string };
 
-const NEEDS_022 = "Projects need ymprint 0.22 or later: uv tool upgrade ymprint";
-const NEEDS_PARTIAL = "Adding a partial needs ymprint 0.34 or later: uv tool upgrade ymprint";
+const NEEDS_022 = () => needsYmprint("Projects", "0.22");
+const NEEDS_PARTIAL = () => needsYmprint("Adding a partial", "0.34");
 
 async function projectDaemon(path: string, feature: string): Promise<LineWorker> {
   const dir = (await stat(path).then((s) => s.isDirectory(), () => false)) ? path : dirname(resolve(path));
   const worker = await ymDaemon(dir, true);
-  if (!worker || !daemon?.features.has(feature)) throw new Error(NEEDS_022);
+  if (!worker || !daemon?.features.has(feature)) throw new Error(NEEDS_022());
   return worker;
 }
 
@@ -925,7 +928,7 @@ export async function addToProject(
   path: string, opts: { partial?: boolean } = {},
 ): Promise<{ path: string; registered: string[]; notes: string[]; existing: boolean }> {
   const worker = await projectDaemon(dirname(resolve(path)), "add");
-  if (opts.partial && !daemon?.features.has("add_partial")) throw new Error(NEEDS_PARTIAL);
+  if (opts.partial && !daemon?.features.has("add_partial")) throw new Error(NEEDS_PARTIAL());
   const request = { cmd: "add", path: resolve(path), ...(opts.partial ? { partial: true } : {}) };
   return answer(await worker.request(request, 60_000, undefined, { keepOnTimeout: true }));
 }
