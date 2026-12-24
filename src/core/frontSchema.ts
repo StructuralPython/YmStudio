@@ -1,7 +1,7 @@
 /**
  * Schemas for configuration: a document's front matter (`_doc`, `_style`,
  * `_tablestyle`, `_vars`, `_data`, `_export`) and a project config file
- * (`*.ymprint.yml`, which adds `_build`, `_add` and `_render`).
+ * (`*.ymprint.yml`, which adds `_build`, `_add`, `_render` and `_hooks`).
  *
  * `_doc`, `_style` and `_tablestyle` come from ymprint's own document schema
  * (`ym schema`, made from its pydantic models), so they follow the installed
@@ -91,6 +91,25 @@ const ADD: Json = {
   additionalProperties: false,
 };
 
+const hook = (when: string): Json => ({
+  anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
+  description: `${when} A hook's name, or a list of them, from installed packages.`,
+});
+
+const HOOKS: Json = {
+  type: "object",
+  description: "Functions of installed packages that run when this project's documents are rendered or added.",
+  properties: {
+    before_render: hook("Before a document is read."),
+    on_context: hook("Before a document's content is rendered."),
+    after_render: hook("After the PDF is written."),
+    before_add: hook("Before a new document is made: it may name it and set its variables."),
+    add_template: hook("Gives a new document's text."),
+    after_add: hook("After a new document is made."),
+  },
+  additionalProperties: false,
+};
+
 const RENDER: Json = {
   type: "object",
   description: "Renders of documents, by document path relative to this file: where each PDF goes, and one per parameter set.",
@@ -161,6 +180,7 @@ export function projectConfigSchema(doc: Json): ConfigSchema {
         _build: BUILD,
         _add: ADD,
         _render: RENDER,
+        _hooks: HOOKS,
       },
       additionalProperties: false,
     },

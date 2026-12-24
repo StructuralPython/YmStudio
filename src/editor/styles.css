@@ -422,6 +422,7 @@ kbd { font-size: 11px; opacity: .7; }
 
 /* Traceback tab: errors kept out of the PDF preview */
 .pdf-note { margin: 0 0 8px; padding: 4px 2px; color: var(--mute); font-size: 12.5px; }
+.stale-badge { display: inline-block; margin-right: 7px; padding: 1px 7px; border-radius: 9px; background: #fdf0d5; color: #7a4b00; font-size: 11.5px; font-weight: 600; }
 .pdf-note .link { all: unset; cursor: pointer; color: inherit; text-decoration: underline; }
 .pdf-note .link:focus-visible { outline: 2px solid #9ad; border-radius: 3px; }
 .tab-badge { display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #c0392b; color: white; font-size: 11px; line-height: 16px; text-align: center; }

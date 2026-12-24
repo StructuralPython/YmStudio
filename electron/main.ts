@@ -13,6 +13,7 @@ import { readFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fsHost from "../host-node/fsHost";
+import { configureRenderRecords } from "../host-node/lastRender";
 import { bundledUv, bundledUvVersion, configureBundledTools } from "../host-node/bundledTools";
 import * as ymEnv from "../host-node/ymEnv";
 import { installedLauncher, installLauncher, launcherPath, removeLauncher } from "../host-node/launcher";
@@ -372,6 +373,13 @@ handle("render", async (doc: string, text?: string) => {
   const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}&v=${Date.now()}`;
   return { ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, nestedFrames: r.nestedFrames, slides: r.slides, page: r.page, report: r.report, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
 });
+handle("last-render", async (doc: string) => {
+  const r = await fsHost.lastRender(doc, fsHost.freshPagesDir(join(app.getPath("temp"), "ymstudio-pages")));
+  if (!r) return null;
+  const { pdf, pages, renderedAt, stale, ...extras } = r;
+  const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}&v=${Date.now()}`;
+  return { ok: true, log: "", ms: 0, ...extras, pdfUrl: url(pdf), pageUrls: pages.map(url), earlier: { renderedAt, stale } };
+});
 handle("pick-folder", async (purpose?: string) => {
   const r = purpose === "new-project"
     ? await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory", "promptToCreate"], title: "Choose or make a folder for the new project", buttonLabel: "Start project here" })
@@ -605,6 +613,7 @@ app.whenReady().then(() => {
   if (readSettings().ymSource === "bundled") ymEnv.markInUse();
   ymEnv.cleanUp();
   fsHost.configureUntitled(join(app.getPath("userData"), "Untitled"));
+  configureRenderRecords(join(app.getPath("userData"), "Renders"));
   applyLogSetting();
   protocol.handle("ymasset", (req) => {
     const u = new URL(req.url);

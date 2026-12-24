@@ -2,6 +2,8 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
+**Next: opening a document doesn't run it.** It shows the PDF from the last render, with when that was, and a **Stale** badge if the document has changed since. Its variables and Python outputs come back too, when YmStudio made that PDF. Only **Ctrl Enter** renders. The project config editor also knows ymprint's `_hooks`.
+
 **New in this version: YmStudio can set up ymprint for you.** Nothing needs installing first.
 - At the first start, Settings opens as a welcome screen. **YmStudio's own ymprint** sets up ymprint with handcalcs, beamz9000, forallpeople and Jedi, in a folder of its own, with the uv YmStudio now carries. It's about 200 MB from PyPI, once, and it doesn't touch any other Python or uv on your computer. On a fresh Windows machine it took about 35 seconds.
 - The versions are the ones tested with this YmStudio. **Update to the tested versions**, **Update to the latest**, **Repair** and **Undo the last update** are in Settings. Each new environment renders a test document before YmStudio switches to it, so a failed update leaves the one you had.

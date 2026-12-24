@@ -521,13 +521,12 @@ export function App({ host }: { host: Host }) {
       setLastGood(null);
       setTrace(null);
       setTraceUnseen(false);
-      // Opening runs the document once: the PDF, then its variables. After that it runs
-      // only on Ctrl Enter. A new, empty document has nothing to run yet.
+      // Opening doesn't run the document: only Ctrl Enter does. The PDF its last render
+      // left is shown, marked if the document has changed since.
       setRenderedYaml(null);
-      openedYaml.current = normalized;
       if (text.trim()) {
         setPanel("pdf");
-        runRenderRef.current("file");
+        void showLastRenderRef.current(abs, normalized);
       }
     },
     [editor, host], // eslint-disable-line react-hooks/exhaustive-deps
@@ -867,14 +866,15 @@ export function App({ host }: { host: Host }) {
   // --- rendering and live preview -----------------------------------------------------
   //
   // The document runs only when asked: "save" saves, then renders the file (Render PDF,
-  // Ctrl Enter); "file" renders the file as it is (on opening). Each render is followed by
-  // an inspection, for the variables, completions and hover values. "text" renders unsaved text
+  // Ctrl Enter). Opening shows the PDF of an earlier render instead (showLastRender). Each
+  // render also gives the variables, completions and hover values. "text" renders unsaved text
   // to a preview copy (ymprint 0.22+); autosave made it unused here, but the host keeps it.
-  type RenderMode = "save" | "file" | "text";
+  type RenderMode = "save" | "text";
   /** The YAML the PDF was last rendered from: the status bar says when the document differs. */
   const [renderedYaml, setRenderedYaml] = useState<string | null>(null);
-  /** The YAML as opened: what a "file" render (on opening) renders, before the editor has it. */
-  const openedYaml = useRef<string | null>(null);
+  /** Counts the renders started and the documents opened: an earlier PDF that arrives after either is dropped. */
+  const renderCount = useRef(0);
+  const [findingLast, setFindingLast] = useState(false);
   const canText = useRef(false);
   const renderBusy = useRef(false);
   const renderQueued = useRef<RenderMode | null>(null);
@@ -900,6 +900,8 @@ export function App({ host }: { host: Host }) {
       return;
     }
     renderBusy.current = true;
+    renderCount.current++;
+    setFindingLast(false);
     setRendering(true);
     setEnv({ running: true });
     try {
@@ -922,7 +924,7 @@ export function App({ host }: { host: Host }) {
         setLastGood(r);
       }
       setRender(r);
-      setRenderedYaml(mode === "file" ? openedYaml.current : ran);
+      setRenderedYaml(ran);
       if (r.report) {
         // ymprint 0.35+: the render reported its variables and outputs itself.
         inspectSeq.current++;
@@ -954,8 +956,31 @@ export function App({ host }: { host: Host }) {
       if (next) runRender(next);
     }
   }, [host, save, markFailedBlock, snapshotValues]);
-  const runRenderRef = useRef(runRender);
-  runRenderRef.current = runRender;
+
+  /** Shows the PDF an earlier render left, and what it said of the variables, for the document just opened as 'opened'. */
+  const showLastRender = useCallback(async (path: string, opened: string) => {
+    const count = ++renderCount.current;
+    const current = () => count === renderCount.current && getEnv().docPath === path;
+    setFindingLast(true);
+    try {
+      const r = await host.lastRender(path);
+      if (!r || !current()) return;
+      setRender(r);
+      setLastGood(r);
+      setRenderedYaml(r.earlier?.stale ? null : opened);
+      if (r.report) {
+        // With the document changed since, there's no telling which blocks: each output is marked as older.
+        const values = snapshotValues();
+        applyReportRef.current(r.report, r.earlier?.stale ? new Map([...values.keys()].map((k) => [k, ""])) : values);
+      }
+    } catch (e: any) {
+      if (current()) setStatus(`The last PDF can't be shown: ${String(e?.message ?? e)}`);
+    } finally {
+      if (count === renderCount.current) setFindingLast(false);
+    }
+  }, [host, snapshotValues]);
+  const showLastRenderRef = useRef(showLastRender);
+  showLastRenderRef.current = showLastRender;
 
   const renderPdf = useCallback(async () => {
     setPanel("pdf");
@@ -1714,7 +1739,7 @@ export function App({ host }: { host: Host }) {
           {configText !== null && (
             <div className="config-page">
               <h2>Project config</h2>
-              <p className="hint">Its <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> are the house style of every document under this folder; <code>_data</code>, <code>_build</code>, <code>_add</code> and <code>_render</code> say what the project holds and how <code>ym build</code> makes it.</p>
+              <p className="hint">Its <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> are the house style of every document under this folder; <code>_data</code>, <code>_build</code>, <code>_add</code>, <code>_render</code> and <code>_hooks</code> say what the project holds and how <code>ym build</code> makes it.</p>
               <ConfigEditor key={docPath ?? ""} value={configText} schema={configSchema} label="Project config"
                 onChange={(t) => { configRef.current = t; setConfigText(t); setYaml(t); scheduleSave(); }} />
             </div>
@@ -1756,7 +1781,8 @@ export function App({ host }: { host: Host }) {
               <pre className="yaml-text" data-testid="yaml" aria-hidden>{yaml}</pre>
             </div>
           )}
-          {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} onTraceback={() => setPanel("traceback")}
+          {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} finding={findingLast}
+            stale={yaml !== renderedYaml} onRender={() => renderPdf()} onTraceback={() => setPanel("traceback")}
             cursor={deck && here && pageOf[here.slide.index] ? { slide: slideMap!.pages.indexOf(pageOf[here.slide.index]!), frame: here.frame } : null}
             onGoTo={(rendered, frame) => { const i = pageOf.indexOf(slideMap?.pages[rendered]); if (i >= 0) goToFrame(i, frame); }} />}
           {panel === "traceback" && (
@@ -1803,9 +1829,10 @@ export function App({ host }: { host: Host }) {
             ⚠ Error <span>Traceback</span>
           </button>
         )}
-        {docPath && !rendering && yaml !== renderedYaml && (
-          <button className="sb-stale" onClick={() => renderPdf()} title="The PDF, variables and outputs are from an earlier version: render now">
-            Edited since the last render · <kbd>Ctrl Enter</kbd>
+        {docPath && configText === null && !rendering && !findingLast && yaml !== renderedYaml && (
+          <button className="sb-stale" onClick={() => renderPdf()}
+            title={render ? "The PDF, variables and outputs are from an earlier version: render now" : "Render the PDF, and see its variables and outputs"}>
+            {render ? "Edited since the last render" : "Not rendered yet"} · <kbd>Ctrl Enter</kbd>
           </button>
         )}
       </footer>
@@ -1871,8 +1898,11 @@ export function App({ host }: { host: Host }) {
   );
 }
 
+const renderedWhen = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 /**
- * The PDF tab. After a failed render it keeps the last good pages (dimmed), with a
+ * The PDF tab. Opening a document shows the PDF its last render left; a Stale badge
+ * says when the document has changed since the pages were made. After a failed render it keeps the last good pages (dimmed), with a
  * quiet note: the error is on its block, and its traceback in the Traceback tab,
  * so a half-typed block doesn't blank the preview.
  *
@@ -1881,10 +1911,15 @@ export function App({ host }: { host: Host }) {
  * With the pages focused (Ctrl 0) the arrow keys go from frame to frame, and Enter
  * (or a click) puts the cursor at that frame's first block.
  */
-function PdfPanel({ render, lastGood, rendering, onTraceback, cursor, onGoTo }: {
+function PdfPanel({ render, lastGood, rendering, finding, stale, onRender, onTraceback, cursor, onGoTo }: {
   render: RenderResult | null;
   lastGood: RenderResult | null;
   rendering: boolean;
+  /** Looking for the PDF of an earlier render (on opening) */
+  finding: boolean;
+  /** The document has changed since these pages were rendered */
+  stale: boolean;
+  onRender: () => void;
   onTraceback: () => void;
   /** The slide (0-based) and frame the cursor is in */
   cursor?: { slide: number; frame: string | null } | null;
@@ -1902,7 +1937,7 @@ function PdfPanel({ render, lastGood, rendering, onTraceback, cursor, onGoTo }: 
     if (!el || cursorPage == null || el.contains(document.activeElement)) return;
     el.querySelector(`[data-page="${cursorPage}"]`)?.scrollIntoView({ block: "nearest" });
   }, [cursorPage]);
-  if (!render) return <p className="hint">{rendering ? "Rendering…" : "Render the PDF to preview it here."}</p>;
+  if (!render) return <p className="hint">{rendering ? "Rendering…" : finding ? "Opening the last PDF…" : "Not rendered yet. Ctrl Enter renders the PDF."}</p>;
   const onKey = (e: React.KeyboardEvent) => {
     if (!outlines.length) return;
     const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
@@ -1920,8 +1955,17 @@ function PdfPanel({ render, lastGood, rendering, onTraceback, cursor, onGoTo }: 
   return (
     <div className="pdf-panel">
       {/* An error is the block's to show; here, only a quiet note that these pages are older. */}
+      {render.ok && shown && !rendering && (stale || shown.earlier) && (
+        <p className="pdf-note" role="status">
+          {stale && <span className="stale-badge">Stale</span>}
+          {shown.earlier ? `Rendered ${renderedWhen(shown.earlier.renderedAt)}. ` : ""}
+          {stale ? "The document has changed since." : "Data and partials it uses may have changed since."}{" "}
+          <button className="link" onClick={onRender}>Render now</button>
+        </p>
+      )}
       {!render.ok && (
         <p className="pdf-note" role="status">
+          {shown && <span className="stale-badge">Stale</span>}
           {shown ? "Showing the last good render: the latest stopped at an error." : "Nothing to show yet: the render stopped at an error."}{" "}
           <button className="link" onClick={onTraceback}>Traceback</button>
         </p>

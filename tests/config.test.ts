@@ -25,6 +25,9 @@ describe("front matter schema", () => {
     expect(labels("", project)).not.toContain("_vars");
     expect(labels("_add:\n  documents:\n    ", project)).toEqual(["name", "data", "template", "notes"]);
     expect(labels("_render:\n  calc.yml:\n    ", project)).toEqual(["for_each", "as", "output", "key"]);
+    expect(labels("_hooks:\n  ", project)).toEqual(["before_render", "on_context", "after_render", "before_add", "add_template", "after_add"]);
+    expect(checkYaml("_hooks:\n  before_add: a.b\n  before_render: [a.c, a.d]\n", project)).toEqual([]);
+    expect(checkYaml("_hooks:\n  before_rendr: a.b\n", project)[0].message).toContain("`before_render`");
     expect(isProjectConfig("/a/bridge.ymprint.yml")).toBe(true);
     expect(isProjectConfig("/a/calc.yml")).toBe(false);
   });
