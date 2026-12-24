@@ -6,15 +6,18 @@
  * variables, the slide map, the page size) isn't in it, so each render keeps that
  * in a record of YmStudio's own, named by the document's path, with a hash of the
  * text it rendered. A PDF made some other way (`ym build`, a colleague's on a shared
- * drive) has no record, or one that isn't for it: its pages are still shown, and the
- * files' times say whether the document is newer.
+ * drive) has no record, or one that isn't for it: its pages are still shown, but
+ * nothing proves they are of the document as it is, so they are marked stale.
+ *
+ * A record names its PDF by size and a hash of its bytes, not by its time: synced
+ * and network drives (Egnyte, SMB) can change a file's time without changing it.
  */
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 
-const VERSION = 1;
+const VERSION = 2;
 const KEEP = 200;
 
 let recordsDir = join(tmpdir(), "ymstudio-renders");
@@ -35,8 +38,10 @@ export interface LastPdf {
   pdf: string;
   /** When the PDF was written, in ms since 1970 */
   renderedAt: number;
-  /** The document has changed since */
+  /** The document has changed since, or nothing shows it hasn't */
   stale: boolean;
+  /** Whether 'stale' is known: false for a PDF with no record of the render that made it, unless the document is plainly newer */
+  sure: boolean;
   extras: RenderExtras;
 }
 
@@ -55,11 +60,16 @@ export const sourceHash = (docPath: string) => readFile(docPath).then(sha1, () =
 /** Keeps what a render of the document (whose text hashed to 'source') gave. A failure to is no reason to fail the render. */
 export async function keepRender(docPath: string, source: string | null, extras: RenderExtras): Promise<void> {
   try {
-    const s = await stat(pdfOf(docPath));
+    const bytes = await readFile(pdfOf(docPath));
     await mkdir(recordsDir, { recursive: true });
-    await writeFile(recordFile(docPath), JSON.stringify({ version: VERSION, source, pdf: { mtimeMs: s.mtimeMs, size: s.size }, extras }), "utf8");
+    await writeFile(recordFile(docPath), JSON.stringify({ version: VERSION, source, pdf: { size: bytes.length, sha1: sha1(bytes) }, extras }), "utf8");
     await prune();
   } catch { /* opening it next time goes by the files' times */ }
+}
+
+/** Drops the record of the document's last render: its PDF beside it is no longer that render's. */
+export async function forgetRender(docPath: string): Promise<void> {
+  await rm(recordFile(docPath), { force: true }).catch(() => {});
 }
 
 async function prune() {
@@ -76,9 +86,12 @@ export async function lastPdf(docPath: string): Promise<LastPdf | null> {
   const s = await stat(pdf).catch(() => null);
   if (!s?.isFile() || !s.size) return null;
   const record = await readFile(recordFile(docPath), "utf8").then(JSON.parse, () => null).catch(() => null);
-  if (record?.version === VERSION && record.pdf?.mtimeMs === s.mtimeMs && record.pdf?.size === s.size && record.source) {
-    return { pdf, renderedAt: s.mtimeMs, stale: record.source !== (await sourceHash(docPath)), extras: record.extras ?? {} };
+  // The size first: the hash means reading the PDF, and only a PDF of the same size can match.
+  if (record?.version === VERSION && record.source && record.pdf?.size === s.size
+      && record.pdf.sha1 === (await readFile(pdf).then(sha1, () => null))) {
+    return { pdf, renderedAt: s.mtimeMs, stale: record.source !== (await sourceHash(docPath)), sure: true, extras: record.extras ?? {} };
   }
+  // No record of it: an older time on the document proves nothing (a checkout or a sync sets it).
   const doc = await stat(docPath).catch(() => null);
-  return { pdf, renderedAt: s.mtimeMs, stale: !doc || doc.mtimeMs > s.mtimeMs, extras: {} };
+  return { pdf, renderedAt: s.mtimeMs, stale: true, sure: !doc || doc.mtimeMs > s.mtimeMs, extras: {} };
 }

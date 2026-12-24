@@ -20,6 +20,8 @@ const MIME: Record<string, string> = {
   ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
 };
 const pagesRoot = join(tmpdir(), "ymprint-editor-pages");
+/** The pages of a PDF shown on opening: apart, since freshPagesDir clears older folders a render may be writing. */
+const lastPagesRoot = join(tmpdir(), "ymprint-editor-pages-last");
 
 async function body(req: import("node:http").IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -93,11 +95,11 @@ createServer(async (req, res) => {
       }
       case "/api/last-render": {
         const { doc } = JSON.parse((await body(req)).toString());
-        const r = await fsHost.lastRender(doc, fsHost.freshPagesDir(pagesRoot));
+        const r = await fsHost.lastRender(doc, fsHost.freshPagesDir(lastPagesRoot));
         if (!r) return json(200, null);
-        const { pdf, pages, renderedAt, stale, ...extras } = r;
+        const { pdf, pages, renderedAt, stale, sure, ...extras } = r;
         return json(200, {
-          ok: true, log: "", ms: 0, ...extras, earlier: { renderedAt, stale },
+          ok: true, log: "", ms: 0, ...extras, earlier: { renderedAt, stale, sure },
           pdfUrl: `/api/file?${new URLSearchParams({ path: pdf, v: String(Date.now()) })}`,
           pageUrls: pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
         });

@@ -948,6 +948,8 @@ export function App({ host }: { host: Host }) {
     } catch (e: any) {
       setStatus(String(e?.message ?? e));
     } finally {
+      // A PDF of an earlier render still on its way (showLastRender) is older than this one.
+      if (getEnv().docPath === d) renderCount.current++;
       renderBusy.current = false;
       setRendering(false);
       setEnv({ running: false });
@@ -961,16 +963,20 @@ export function App({ host }: { host: Host }) {
   const showLastRender = useCallback(async (path: string, opened: string) => {
     const count = ++renderCount.current;
     const current = () => count === renderCount.current && getEnv().docPath === path;
+    // The blocks as opened, before any edit made while the pages load.
+    const values = snapshotValues();
     setFindingLast(true);
     try {
       const r = await host.lastRender(path);
-      if (!r || !current()) return;
+      if (!current()) return;
+      // Opening runs no Python: without a report kept from a render, the variables wait for one.
+      if (!r?.report) setStatus("Variables, completions and outputs appear after a render · Ctrl Enter");
+      if (!r) return;
       setRender(r);
       setLastGood(r);
       setRenderedYaml(r.earlier?.stale ? null : opened);
       if (r.report) {
         // With the document changed since, there's no telling which blocks: each output is marked as older.
-        const values = snapshotValues();
         applyReportRef.current(r.report, r.earlier?.stale ? new Map([...values.keys()].map((k) => [k, ""])) : values);
       }
     } catch (e: any) {
@@ -1799,7 +1805,7 @@ export function App({ host }: { host: Host }) {
             <div className="vars-panel">
               <div className="vp-status">
                 <span className={varsBusy ? "busy" : ""}>
-                  {varsBusy ? "Running the document…" : vars ? `${vars.vars.filter((v) => v.type !== "module").length} variables` : "Not inspected yet"}
+                  {varsBusy ? "Running the document…" : vars ? `${vars.vars.filter((v) => v.type !== "module").length} variables` : "Not run yet: Ctrl Enter renders it, or Refresh runs it"}
                 </span>
                 <button onClick={() => inspect()} disabled={varsBusy}>Refresh</button>
               </div>
@@ -1832,7 +1838,7 @@ export function App({ host }: { host: Host }) {
         {docPath && configText === null && !rendering && !findingLast && yaml !== renderedYaml && (
           <button className="sb-stale" onClick={() => renderPdf()}
             title={render ? "The PDF, variables and outputs are from an earlier version: render now" : "Render the PDF, and see its variables and outputs"}>
-            {render ? "Edited since the last render" : "Not rendered yet"} · <kbd>Ctrl Enter</kbd>
+            {!render ? "Not rendered yet" : render.earlier?.sure === false ? "The PDF may be out of date" : "Edited since the last render"} · <kbd>Ctrl Enter</kbd>
           </button>
         )}
       </footer>
@@ -1952,14 +1958,17 @@ function PdfPanel({ render, lastGood, rendering, finding, stale, onRender, onTra
       onGoTo?.(outlines[focus].slide, outlines[focus].frame);
     } else if (e.key === "Escape") setFocus(null);
   };
+  // A PDF with no record of the render that made it (ym build, a colleague's): it may or may not match.
+  const unsure = stale && shown?.earlier?.sure === false;
   return (
     <div className="pdf-panel">
       {/* An error is the block's to show; here, only a quiet note that these pages are older. */}
       {render.ok && shown && !rendering && (stale || shown.earlier) && (
         <p className="pdf-note" role="status">
-          {stale && <span className="stale-badge">Stale</span>}
+          {stale && <span className="stale-badge">{unsure ? "May be stale" : "Stale"}</span>}
           {shown.earlier ? `Rendered ${renderedWhen(shown.earlier.renderedAt)}. ` : ""}
-          {stale ? "The document has changed since." : "Data and partials it uses may have changed since."}{" "}
+          {unsure ? "Nothing says which version of the document it was made from."
+            : stale ? "The document has changed since." : "Data and partials it uses may have changed since."}{" "}
           <button className="link" onClick={onRender}>Render now</button>
         </p>
       )}
