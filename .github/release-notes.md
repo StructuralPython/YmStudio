@@ -2,15 +2,15 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**Next: opening a document doesn't run it.** It shows the PDF from the last render, with when that was, and a **Stale** badge if the document has changed since. Its variables and Python outputs come back too, when YmStudio made that PDF. Only **Ctrl Enter** renders. The project config editor also knows ymprint's `_hooks`.
+**New in this version: opening a document doesn't run it.** It shows the PDF from the last render, dated, and only **Ctrl Enter** renders. No Python runs when you open a document.
+- When YmStudio made that PDF, the variables and Python outputs come back too.
+- A **Stale** badge means the document has changed since that render.
+- **May be stale** marks a PDF YmStudio has no record of (one from `ym build`, or a colleague's on a shared drive): nothing says which version of the document it came from.
+- Until a render, the status bar says that variables, completions and outputs appear after one.
+- A network or synced drive (Egnyte, say) changing the PDF's time doesn't lose its record. A render that goes to a copy because the PDF is open in another program doesn't count as the PDF beside the document.
+- The project config editor knows ymprint's `_hooks`. They need the next ymprint release; YmStudio's own ymprint is still 0.39.1.
 
-**New in this version: YmStudio can set up ymprint for you.** Nothing needs installing first.
-- At the first start, Settings opens as a welcome screen. **YmStudio's own ymprint** sets up ymprint with handcalcs, beamz9000, forallpeople and Jedi, in a folder of its own, with the uv YmStudio now carries. It's about 200 MB from PyPI, once, and it doesn't touch any other Python or uv on your computer. On a fresh Windows machine it took about 35 seconds.
-- The versions are the ones tested with this YmStudio. **Update to the tested versions**, **Update to the latest**, **Repair** and **Undo the last update** are in Settings. Each new environment renders a test document before YmStudio switches to it, so a failed update leaves the one you had.
-- Settings also has **Extra packages** (pandas, say, for your Python blocks) and a **Package index URL** for a firm's own index.
-- **Install the ym command** lets you use the same ymprint in a terminal.
-- **Remove YmStudio's own ymprint…** shows its folder and size first. On Windows, uninstalling YmStudio asks whether to remove it too.
-- **Already have ymprint?** Choose **Installed on this computer**: YmStudio keeps using the one you pick. A ymprint you install later is offered once and never swapped in by itself. If the one you chose is uninstalled, Settings says so instead of picking another.
+**In 0.6.0: YmStudio can set up ymprint for you.** At the first start, **YmStudio's own ymprint** sets up ymprint with handcalcs, beamz9000, forallpeople and Jedi in a folder of its own, with the uv YmStudio carries, without touching any other Python. Settings has updates to the tested or latest versions, **Repair**, **Undo the last update**, **Extra packages**, a **Package index URL**, **Install the ym command**, and **Remove**. A ymprint you installed yourself is kept if you choose it.
 
 **In 0.5.1:** steadier with documents on a network drive (Egnyte, say), **New Project** and partials through your own ymprint app, and timings in the log. These need ymprint 0.39.
 
