@@ -51,6 +51,7 @@ export const httpHost: Host = {
     call("partial", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, ref }) }),
   renderPdf: (docPath, opts) =>
     call("render", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, text: opts?.text }) }),
+  lastRender: (docPath) => post("last-render", { doc: docPath }),
   async pickFolder(purpose) {
     return prompt(purpose === "new-project" ? "Folder for the new project (made if needed):" : "Path of the project folder to open:");
   },

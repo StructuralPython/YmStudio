@@ -27,6 +27,8 @@ export interface RenderResult {
   page?: PageBox;
   /** What an inspection reports, from this same render (ymprint 0.35+; also on a failed render). */
   report?: VarReport;
+  /** Set when this is the PDF an earlier render left, shown on opening: when it was made, and whether the document has changed since. */
+  earlier?: { renderedAt: number; stale: boolean };
 }
 
 /** A bundled app (the drawing editor, ymdraw): where it's served and the messages it speaks. */
@@ -90,6 +92,8 @@ export interface Host {
   drawingRequest(docPath: string, source: string | null, what: string, args: Record<string, unknown>): Promise<unknown>;
   /** Renders the saved document, or with 'text' the unsaved text (to a preview copy). */
   renderPdf(docPath: string, opts?: { text?: string }): Promise<RenderResult>;
+  /** The PDF an earlier render left beside the document, or null. Runs nothing. */
+  lastRender(docPath: string): Promise<RenderResult | null>;
   /** Asks for a folder: one to open, or ("new-project") one to start a project in, which may be made in the dialog. */
   pickFolder(purpose?: "open" | "new-project"): Promise<string | null>;
   /** The project around a document or folder; root null outside one. */

@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
   saveDrawing: (doc: string, svg: string, source?: string) => invoke("save-drawing", doc, svg, source),
   drawingRequest: (doc: string, source: string | null, what: string, args: Record<string, unknown>) => invoke("drawing-request", doc, source, what, args),
   render: (doc: string, text?: string) => invoke("render", doc, text),
+  lastRender: (doc: string) => invoke("last-render", doc),
   pickFolder: (purpose?: string) => invoke("pick-folder", purpose),
   newDoc: (at?: string) => invoke("new", at),
   pickSaveAs: (from: string, folder?: string | null) => invoke("pick-save-as", from, folder),

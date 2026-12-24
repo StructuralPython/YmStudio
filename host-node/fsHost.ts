@@ -21,6 +21,7 @@ export {
   ymCommand, ymInstall, type ToolSettings, type YmSource,
 } from "./tools";
 import { explainSpawnError, INSTALL_HINT, needsYmprint, pythonCommand, toolEnv, upgradeHint, ymCommand } from "./tools";
+import { keepRender, lastPdf, pdfOf, sourceHash } from "./lastRender";
 import { LineWorker, PAGES_SCRIPT, SLOW_REQUEST_MS, pythonChangedSince } from "./workers";
 
 const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
@@ -847,6 +848,8 @@ async function pageImages(pdf: string, pagesDir: string): Promise<string[]> {
 export async function renderPdf(docPath: string, pagesDir?: string, opts: { text?: string } = {}) {
   const started = Date.now();
   let r: Rendered;
+  // Read before rendering: an edit saved meanwhile then makes the PDF stale, as it should.
+  const source = opts.text == null ? await sourceHash(docPath) : null;
   if (opts.text != null) {
     // Unsaved text: only the daemon can render it (ymprint 0.22+), to a preview
     // copy, so the document's own PDF always matches the saved file.
@@ -857,7 +860,7 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
       log: `Previewing unsaved changes needs ymprint 0.22 or later (${upgradeHint()}). Save to render.`,
     };
   } else {
-    const dest = join(dirname(resolve(docPath)), basename(docPath, extname(docPath)) + ".pdf");
+    const dest = pdfOf(docPath);
     r = (await renderWithDaemon(docPath, dest)) ?? (await renderWithConvert(docPath, dest));
   }
   const rendered = Date.now() - started;
@@ -869,7 +872,20 @@ export async function renderPdf(docPath: string, pagesDir?: string, opts: { text
   const canRenderText = r.via === "daemon" && !!daemon?.features.has("text");
   // Whether `_frame` works anywhere in a slide (ymprint 0.28+): the editor then has no frame rules of its own.
   const nestedFrames = r.via === "daemon" && !!daemon?.features.has("nested_frame");
+  if (opts.text == null) await keepRender(docPath, source, { slides: r.slides, page: r.page, nestedFrames, report: r.report });
   return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, nestedFrames, size: (await stat(r.pdf)).size, slides: r.slides, page: r.page, report: r.report };
+}
+
+/**
+ * The PDF an earlier render left beside the document, with images of its pages and
+ * what else that render gave, or null when there is none. The document isn't run.
+ */
+export async function lastRender(docPath: string, pagesDir?: string) {
+  const last = await lastPdf(docPath);
+  if (!last) return null;
+  const pages = pagesDir ? await pageImages(last.pdf, pagesDir) : [];
+  const { slides, page, nestedFrames, report } = last.extras as { slides?: SlideMap; page?: PageBox; nestedFrames?: boolean; report?: unknown };
+  return { pdf: last.pdf, pages, renderedAt: last.renderedAt, stale: last.stale, slides, page, nestedFrames, report };
 }
 
 // ---- Projects (through the daemon, ymprint 0.22+) ----------------------------

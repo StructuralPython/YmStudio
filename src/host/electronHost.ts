@@ -14,6 +14,7 @@ export interface YmBridge {
   saveDrawing(doc: string, svg: string, source?: string): Promise<{ source: string }>;
   drawingRequest(doc: string, source: string | null, what: string, args: Record<string, unknown>): Promise<unknown>;
   render(doc: string, text?: string): Promise<any>;
+  lastRender(doc: string): Promise<any>;
   pickFolder(purpose?: string): Promise<string | null>;
   newDoc(at?: string): Promise<string>;
   pickSaveAs(from: string, folder?: string | null): Promise<string | null>;
@@ -116,6 +117,7 @@ export function electronHost(b: YmBridge): Host {
     assetUrl: (d, source) => `ymasset://file/?${new URLSearchParams({ doc: d, source })}`,
     apps: () => b.apps(),
     renderPdf: (d, o) => b.render(d, o?.text),
+    lastRender: (d) => b.lastRender(d),
     pickFolder: (purpose) => b.pickFolder(purpose),
     newDocument: (at) => b.newDoc(at),
     pickSaveAs: (from, folder) => b.pickSaveAs(from, folder),

@@ -91,6 +91,17 @@ createServer(async (req, res) => {
           pageUrls: r.pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
         });
       }
+      case "/api/last-render": {
+        const { doc } = JSON.parse((await body(req)).toString());
+        const r = await fsHost.lastRender(doc, fsHost.freshPagesDir(pagesRoot));
+        if (!r) return json(200, null);
+        const { pdf, pages, renderedAt, stale, ...extras } = r;
+        return json(200, {
+          ok: true, log: "", ms: 0, ...extras, earlier: { renderedAt, stale },
+          pdfUrl: `/api/file?${new URLSearchParams({ path: pdf, v: String(Date.now()) })}`,
+          pageUrls: pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
+        });
+      }
       case "/api/new": {
         const { at } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.newDocument(at || undefined));
