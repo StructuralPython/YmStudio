@@ -969,8 +969,6 @@ export function App({ host }: { host: Host }) {
     try {
       const r = await host.lastRender(path);
       if (!current()) return;
-      // Opening runs no Python: without a report kept from a render, the variables wait for one.
-      if (!r?.report) setStatus("Variables, completions and outputs appear after a render · Ctrl Enter");
       if (!r) return;
       setRender(r);
       setLastGood(r);
@@ -1943,7 +1941,7 @@ function PdfPanel({ render, lastGood, rendering, finding, stale, onRender, onTra
     if (!el || cursorPage == null || el.contains(document.activeElement)) return;
     el.querySelector(`[data-page="${cursorPage}"]`)?.scrollIntoView({ block: "nearest" });
   }, [cursorPage]);
-  if (!render) return <p className="hint">{rendering ? "Rendering…" : finding ? "Opening the last PDF…" : "Not rendered yet. Ctrl Enter renders the PDF."}</p>;
+  if (!render) return <p className="hint">{rendering ? "Rendering…" : finding ? "Opening the last PDF…" : "Not rendered yet. Ctrl Enter renders the PDF, with the variables, completions and outputs."}</p>;
   const onKey = (e: React.KeyboardEvent) => {
     if (!outlines.length) return;
     const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
@@ -1969,6 +1967,8 @@ function PdfPanel({ render, lastGood, rendering, finding, stale, onRender, onTra
           {shown.earlier ? `Rendered ${renderedWhen(shown.earlier.renderedAt)}. ` : ""}
           {unsure ? "Nothing says which version of the document it was made from."
             : stale ? "The document has changed since." : "Data and partials it uses may have changed since."}{" "}
+          {/* Opening runs no Python: without a report kept from that render, the variables wait for one. */}
+          {shown.earlier && !shown.report && "Variables, completions and outputs appear after a render. "}
           <button className="link" onClick={onRender}>Render now</button>
         </p>
       )}
