@@ -374,11 +374,12 @@ handle("render", async (doc: string, text?: string) => {
   return { ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, nestedFrames: r.nestedFrames, slides: r.slides, page: r.page, report: r.report, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
 });
 handle("last-render", async (doc: string) => {
-  const r = await fsHost.lastRender(doc, fsHost.freshPagesDir(join(app.getPath("temp"), "ymstudio-pages")));
+  // Pages of its own: freshPagesDir clears older folders, and a render may be writing one under ymstudio-pages.
+  const r = await fsHost.lastRender(doc, fsHost.freshPagesDir(join(app.getPath("temp"), "ymstudio-pages-last")));
   if (!r) return null;
-  const { pdf, pages, renderedAt, stale, ...extras } = r;
+  const { pdf, pages, renderedAt, stale, sure, ...extras } = r;
   const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}&v=${Date.now()}`;
-  return { ok: true, log: "", ms: 0, ...extras, pdfUrl: url(pdf), pageUrls: pages.map(url), earlier: { renderedAt, stale } };
+  return { ok: true, log: "", ms: 0, ...extras, pdfUrl: url(pdf), pageUrls: pages.map(url), earlier: { renderedAt, stale, sure } };
 });
 handle("pick-folder", async (purpose?: string) => {
   const r = purpose === "new-project"

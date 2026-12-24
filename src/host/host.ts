@@ -27,8 +27,11 @@ export interface RenderResult {
   page?: PageBox;
   /** What an inspection reports, from this same render (ymprint 0.35+; also on a failed render). */
   report?: VarReport;
-  /** Set when this is the PDF an earlier render left, shown on opening: when it was made, and whether the document has changed since. */
-  earlier?: { renderedAt: number; stale: boolean };
+  /**
+   * Set when this is the PDF an earlier render left, shown on opening: when it was made, and whether the
+   * document has changed since. 'sure' is false when no record of that render says what it was made from.
+   */
+  earlier?: { renderedAt: number; stale: boolean; sure: boolean };
 }
 
 /** A bundled app (the drawing editor, ymdraw): where it's served and the messages it speaks. */

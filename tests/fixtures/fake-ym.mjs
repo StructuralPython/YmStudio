@@ -49,7 +49,9 @@ if (cmd === "daemon") {
     if (r.source.endsWith("bad.yml")) {
       return send({ event: "rendered", id: r.id, ok: false, error: { kind: "authoring", type: "BlockError", message: "m", text: "Block '_p' is wrong", block: "_p", occurrence: 2 } });
     }
-    pdf(r.dest);
-    send({ event: "rendered", id: r.id, ok: true, source: r.source, pdf: r.dest, destination: r.dest, ms: 5, locked: false, inputs: [], warnings: [] });
+    // FAKE_YM_LOCKED: the PDF is open in another program, so the render goes to a copy beside it.
+    const out = process.env.FAKE_YM_LOCKED ? r.dest.replace(/\.pdf$/, " (copy).pdf") : r.dest;
+    pdf(out);
+    send({ event: "rendered", id: r.id, ok: true, source: r.source, pdf: out, destination: r.dest, ms: 5, locked: !!process.env.FAKE_YM_LOCKED, inputs: [], warnings: [] });
   });
 }

@@ -2,7 +2,7 @@
 // the document has changed. Needs `npm run dev` on a copy of a document that has no PDF:
 //   YM_DOC=/tmp/demo/report.yml node demos/check-open.mjs [screenshots folder]
 import { chromium } from "@playwright/test";
-import { existsSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, statSync, utimesSync } from "node:fs";
 const out = process.argv[2] ?? "/tmp";
 const pdf = process.env.YM_DOC.replace(/\.ya?ml$/, ".pdf");
 const ok = (good, what) => { console.log(good ? "ok  " : "FAIL", what); if (!good) process.exitCode = 1; };
@@ -47,4 +47,13 @@ await open();
 ok((await badge()) === 1 && (await p.locator(".pages img").count()) > 0, `reopened after the edit: "${await note()}"`);
 ok(renders.length === 0 && statSync(pdf).mtimeMs === made, "still nothing ran, and the PDF is untouched");
 await p.screenshot({ path: `${out}/open-stale.png` });
+
+// A PDF YmStudio has no record of (ym build, a colleague's), beside an older-dated document: it may or may not match.
+appendFileSync(pdf, "\n");
+utimesSync(process.env.YM_DOC, 1_000_000, 1_000_000);
+await open();
+ok((await p.locator(".stale-badge").textContent()) === "May be stale", `no record of the PDF: "${await note()}"`);
+ok((await p.textContent("footer")).includes("appear after a render"), "no report kept: the status bar says when variables come");
+ok(renders.length === 0, "still nothing ran");
+await p.screenshot({ path: `${out}/open-unsure.png` });
 await b.close();
