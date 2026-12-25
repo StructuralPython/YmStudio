@@ -4,7 +4,7 @@
  */
 import { useKeptText } from "./useKeptText";
 import { createReactBlockSpec } from "@blocknote/react";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { parse, stringify } from "yaml";
 import type { BlockSpec, FieldSpec } from "../core/schema";
 import { TABLE_KEY } from "../core/yamlDoc";
@@ -156,7 +156,46 @@ function Row({ label, hint, wide, group, children }: { label: string; hint?: str
   );
 }
 
-export function Field({ field, value, onChange, available, onEscape, blockId }: {
+/**
+ * A field whose editor changes with its value: a code field becomes a variable input when
+ * `$` is typed in it (and back when the `$var` is deleted). The old editor goes, and the
+ * keyboard focus with it: the new one takes it, the caret at its end, so typing goes on.
+ */
+/** The field typed in last, and when: a field whose editor changes as you type is remounted, and takes the focus back. */
+let typedIn = { key: "", at: 0 };
+
+export function Field(props: Parameters<typeof FieldEditor>[0]) {
+  const { field, value, blockId } = props;
+  const mode = field.code && (value == null || typeof value === "string" || field.code === "yaml") && !(typeof value === "string" && value.startsWith("$"))
+    ? "code" : "other";
+  const key = `${blockId ?? ""}:${field.name}`;
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (lost && typedIn.key === key && Date.now() - typedIn.at < 1000) {
+      const el = box.current?.querySelector<HTMLElement>("input, textarea, .cm-content");
+      if (el) {
+        el.focus();
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.setSelectionRange(el.value.length, el.value.length);
+      }
+    }
+  }, [mode, key]);
+  const typed = () => (typedIn = { key, at: Date.now() });
+  // Text that arrives without a key press (paste, IME, dictation) counts too: CodeMirror
+  // cancels its beforeinput, so no input event follows.
+  useLayoutEffect(() => {
+    const el = box.current;
+    el?.addEventListener("beforeinput", typed, true);
+    return () => el?.removeEventListener("beforeinput", typed, true);
+  });
+  return (
+    <div ref={box} className="ym-field-box" style={{ display: "contents" }} onKeyDownCapture={typed} onInputCapture={typed}>
+      <FieldEditor {...props} />
+    </div>
+  );
+}
+
+function FieldEditor({ field, value, onChange, available, onEscape, blockId }: {
   field: FieldSpec;
   value: unknown;
   onChange: (v: unknown) => void;
