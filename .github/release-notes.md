@@ -2,13 +2,15 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**New in this version: opening a document doesn't run it.** It shows the PDF from the last render, dated, and only **Ctrl Enter** renders. No Python runs when you open a document.
+**New in 0.7.1: project hooks.** YmStudio's own ymprint is now 0.40.0, so a project config's `_hooks` run: hooks from installed packages that act when the project's documents are rendered or added. **Update to the tested versions** in Settings gets it. With your own ymprint, it needs 0.40.0.
+
+**In 0.7.0: opening a document doesn't run it.** It shows the PDF from the last render, dated, and only **Ctrl Enter** renders. No Python runs when you open a document.
 - When YmStudio made that PDF, the variables and Python outputs come back too.
 - A **Stale** badge means the document has changed since that render.
 - **May be stale** marks a PDF YmStudio has no record of (one from `ym build`, or a colleague's on a shared drive): nothing says which version of the document it came from.
 - Until a render, the status bar says that variables, completions and outputs appear after one.
 - A network or synced drive (Egnyte, say) changing the PDF's time doesn't lose its record. A render that goes to a copy because the PDF is open in another program doesn't count as the PDF beside the document.
-- The project config editor knows ymprint's `_hooks`. They need the next ymprint release; YmStudio's own ymprint is still 0.39.1.
+- The project config editor knows ymprint's `_hooks`.
 
 **In 0.6.0: YmStudio can set up ymprint for you.** At the first start, **YmStudio's own ymprint** sets up ymprint with handcalcs, beamz9000, forallpeople and Jedi in a folder of its own, with the uv YmStudio carries, without touching any other Python. Settings has updates to the tested or latest versions, **Repair**, **Undo the last update**, **Extra packages**, a **Package index URL**, **Install the ym command**, and **Remove**. A ymprint you installed yourself is kept if you choose it.
 
