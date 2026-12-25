@@ -1777,7 +1777,7 @@ export function App({ host }: { host: Host }) {
           <div ref={modes.sink} className="ym-cmd-sink" tabIndex={-1} aria-label="Command mode: arrows move between blocks, Enter edits" />
           {modes.command && (
             <div className="ym-cmd-hint" role="status">
-              <b>Command mode</b> <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> edit · <kbd>a</kbd>/<kbd>b</kbd> add above/below · <kbd>d</kbd><kbd>d</kbd> delete · <kbd>x</kbd> <kbd>c</kbd> <kbd>v</kbd> cut copy paste · <kbd>z</kbd> undelete
+              <b>Command mode</b> <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Shift</kbd> <kbd>↑</kbd><kbd>↓</kbd> select more · <kbd>Enter</kbd> edit · <kbd>a</kbd>/<kbd>b</kbd> add above/below · <kbd>d</kbd><kbd>d</kbd> delete · <kbd>x</kbd> <kbd>c</kbd> <kbd>v</kbd> cut copy paste · <kbd>z</kbd> undelete
             </div>
           )}
           <BlockNoteView editor={editor} slashMenu={false} theme="light" className={configText !== null ? "hidden-editor" : undefined}

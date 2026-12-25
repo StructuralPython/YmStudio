@@ -48,3 +48,21 @@ export function withoutIds<T extends { id?: string; children?: T[] }>(block: T):
   const { id: _id, ...rest } = block;
   return { ...rest, ...(block.children ? { children: block.children.map((c) => withoutIds(c) as T) } : {}) };
 }
+
+/**
+ * The blocks from 'anchor' to 'id', both included, when they are siblings: a
+ * command-mode range (Shift ↑ ↓). Otherwise 'id' alone.
+ */
+export function rangeOf(siblings: readonly OrderBlock[], anchor: string | null, id: string): string[] {
+  const j = siblings.findIndex((b) => b.id === id);
+  const i = anchor ? siblings.findIndex((b) => b.id === anchor) : -1;
+  if (i < 0 || j < 0) return [id];
+  return siblings.slice(Math.min(i, j), Math.max(i, j) + 1).map((b) => b.id);
+}
+
+/** The sibling 'by' places from 'id' (clamped to the ends). */
+export function siblingFrom(siblings: readonly OrderBlock[], id: string, by: number): string {
+  const i = siblings.findIndex((b) => b.id === id);
+  if (i < 0) return id;
+  return siblings[Math.max(0, Math.min(siblings.length - 1, i + by))].id;
+}
