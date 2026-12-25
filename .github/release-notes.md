@@ -6,7 +6,7 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - **+ New → Data** in the project pane writes the file and declares it in the project's `_data`, so every document can read it by name: `{{ loads.floor.D }}` in text, `loads["floor"]["D"]` in Python.
 - A data file opens in a YAML editor, as the project config does, and is saved as you type.
 - After **+ New**, the cursor is in the new file, ready to type.
-- YmStudio's own ymprint is now 0.41.0: **Update to the tested versions** in Settings gets it. With your own ymprint, **+ New → Data** needs 0.41.0.
+- YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
 **In 0.7.1: project hooks.** YmStudio's own ymprint is now 0.40.0, so a project config's `_hooks` run: hooks from installed packages that act when the project's documents are rendered or added. **Update to the tested versions** in Settings gets it. With your own ymprint, it needs 0.40.0.
 
