@@ -26,7 +26,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   docPath: string | null;
   /** A project folder opened without a document */
   folder: string | null;
-  onOpen: (path: string) => void;
+  /** 'data': open it as a data file; 'created': it was just made, so the editor takes the focus */
+  onOpen: (path: string, opts?: { data?: boolean; created?: boolean; maybeData?: boolean }) => void;
   /** Bumped after a save, so statuses are read again */
   refreshKey: number;
   /** Bumped to focus the first document once the pane has loaded */
@@ -45,7 +46,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState("");
   // What + New makes in a project: a document (the project's `_add` rules apply) or a partial.
-  const [newKind, setNewKind] = useState<"document" | "partial">("document");
+  const [newKind, setNewKind] = useState<"document" | "partial" | "data">("document");
+  const newPathInput = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<string | null>(null);
   /** "Not in the build" folded away (kept between sessions). */
   const [othersFolded, setOthersFolded] = useState(() => {
@@ -129,22 +131,23 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const add = async () => {
     if (!project || !newPath.trim()) return;
     let rel = newPath.trim().replace(/\\/g, "/");
-    const partial = newKind === "partial";
-    if (!/\.(ya?ml|py)$/i.test(rel)) rel += ".yml";
+    const partial = newKind === "partial", data = newKind === "data";
+    if (!/\.(ya?ml|py)$/i.test(rel) && !(data && DATA_EXT.test(rel))) rel += ".yml";
     if (partial && !/\.ya?ml$/i.test(rel)) { setNote("A partial is a document: name it .yml."); return; }
     try {
-      const r = await host.addToProject(joinPath(project.root, rel), { partial });
+      const r = await host.addToProject(joinPath(project.root, rel), { partial, data });
       setAdding(false);
       setNewPath("");
-      const told = partial
+      const told = partial || data
         ? [...r.registered.map((l) => `Project config: ${l.replace(/`/g, "")}.`), `Include it with _include: ${partialName(r.path)}.`]
+        .filter((l) => partial || !l.startsWith("Include"))
         : [];
       const message = [...told, ...r.notes].join(" ") || null;
       keptNote.current = message;
       await refresh();
       if (/\.ya?ml$/i.test(r.path)) {
         keptNote.current = message;
-        onOpen(r.path);
+        onOpen(r.path, data ? { data: true, created: true } : { created: true });
       }
     } catch (e: any) {
       setNote(String(e?.message ?? e));
@@ -185,13 +188,13 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
     document.querySelector<HTMLElement>(`#project-pane .pj-file[data-path="${CSS.escape(path)}"]`)?.focus());
 
   /** A document in the pane: opens on click; F2 renames, Delete deletes, right click for both. */
-  const fileEntry = (abs: string, label: string, title: string, extra?: React.ReactNode, disabled = false) => {
+  const fileEntry = (abs: string, label: string, title: string, extra?: React.ReactNode, disabled = false, data = false, maybeData = false) => {
     if (renaming === abs) {
       return <RenameField path={abs} onDone={(stem) => (stem === null ? (setRenaming(null), focusFile(abs)) : doRename(abs, stem))} />;
     }
     return (
       <>
-        <button className="pj-file" data-path={abs} disabled={disabled} onClick={() => onOpen(abs)} title={title}
+        <button className="pj-file" data-path={abs} disabled={disabled} onClick={() => onOpen(abs, data ? { data: true } : maybeData ? { maybeData: true } : undefined)} title={title}
           onContextMenu={(e) => { e.preventDefault(); setDeleting(null); setMenu({ path: abs, x: e.clientX, y: e.clientY }); }}
           onKeyDown={(e) => {
             if (e.key === "F2") { setRenaming(abs); e.preventDefault(); e.stopPropagation(); }
@@ -254,7 +257,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
         setAdding(false);
         setNewPath("");
         await refresh();
-        onOpen(path);
+        onOpen(path, { created: true });
       } catch (e: any) {
         setNote(String(e?.message ?? e));
       }
@@ -359,20 +362,24 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
       {adding && (
         <form className="pj-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <div className="pj-kind" role="radiogroup" aria-label="What to make">
-            {(["document", "partial"] as const).map((k) => (
+            {(["document", "partial", "data"] as const).map((k) => (
               <label key={k} title={k === "partial"
                 ? "Content that documents include with _include: declared in _data by its file, not built"
+                : k === "data" ? "Values documents read by name (YAML, CSV...): declared in _data by its file"
                 : "A document ym build makes"}>
-                <input type="radio" name="pj-kind" checked={newKind === k} onChange={() => setNewKind(k)} />
-                {k === "document" ? "Document" : "Partial"}
+                <input type="radio" name="pj-kind" checked={newKind === k}
+                  onChange={() => { setNewKind(k); newPathInput.current?.focus(); }} />
+                {k === "document" ? "Document" : k === "partial" ? "Partial" : "Data"}
               </label>
             ))}
           </div>
-          <input autoFocus placeholder={newKind === "partial" ? "lib/name.yml" : "folder/name.yml"} value={newPath}
+          <input autoFocus ref={newPathInput} placeholder={newKind === "partial" ? "lib/name.yml" : newKind === "data" ? "data/name.yml" : "folder/name.yml"} value={newPath}
             onChange={(e) => setNewPath(e.target.value)} aria-label="New file"
             onKeyDown={(e) => e.key === "Escape" && setAdding(false)} />
           <small>{newKind === "partial"
             ? <>In {project.root}. Documents include it by its file's name: <code>_include: {partialName(newPath)}</code>.</>
+            : newKind === "data"
+            ? <>In {project.root}. Documents read it by its file's name: <code>{"{{ "}{partialName(newPath)}{" }}"}</code>.</>
             : <>In {project.root}. The project's naming rules apply.</>}</small>
         </form>
       )}
@@ -391,7 +398,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
                 return (
                   <li key={s.id} className={["pj-item", current && current(s.path) ? "on" : "", s.kind].join(" ")}>
                     {fileEntry(s.path, s.id.split("/").pop()!, [s.id, s.reasons.join("; ")].filter(Boolean).join("\n"),
-                      <span className={`pj-status s-${status.replace(/\s+/g, "-")}`}>{STATUS_LABEL[status] ?? status}</span>, s.kind !== "document")}
+                      <span className={`pj-status s-${status.replace(/\s+/g, "-")}`}>{STATUS_LABEL[status] ?? status}</span>,
+                      s.kind !== "document" && !(s.kind === "data" && TEXT_DATA.test(s.path)), s.kind === "data")}
                     {failed && step && (
                       <button className="pj-why" onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? "hide" : "why"}</button>
                     )}
@@ -426,7 +434,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
                     const abs = joinPath(project.root, f);
                     return (
                       <li key={f} className={["pj-item", current && current(abs) ? "on" : "", "document"].join(" ")}>
-                        {fileEntry(abs, f.split("/").pop()!, f)}
+                        {fileEntry(abs, f.split("/").pop()!, f, undefined, false, false, true)}
                       </li>
                     );
                   })}
@@ -441,6 +449,9 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   );
 }
 
+/** Data files YmStudio edits as text. */
+const TEXT_DATA = /\.(ya?ml|json|csv|toml|txt)$/i;
+const DATA_EXT = /\.(ya?ml|json|csv|toml|txt|xlsx)$/i;
 const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const OTHERS_FOLDED = "ym.othersFolded";
 const extOf = (p: string) => { const b = baseOf(p); const i = b.lastIndexOf("."); return i > 0 ? b.slice(i) : ""; };
@@ -532,7 +543,7 @@ function samePath(a: string) {
 
 /** The name a partial at 'path' gets, as ymprint makes it from the file's name: `lib/mr-calc.yml` is `mr_calc`. */
 export function partialName(path: string): string {
-  const stem = (path.trim().split(/[\\/]/).pop() ?? "").replace(/\.ya?ml$/i, "");
+  const stem = (path.trim().split(/[\\/]/).pop() ?? "").replace(/\.[^.]*$/, "");
   const name = stem.replace(/[^\p{L}\p{N}_]/gu, "_");
   return !name ? "name" : /^\d/.test(name) ? `_${name}` : name;
 }

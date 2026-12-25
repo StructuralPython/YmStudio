@@ -413,7 +413,7 @@ handle("delete-file", (path: string) => fsHost.deleteFile(path, (p) => shell.tra
 handle("init-project", (folder: string) => fsHost.initProject(folder));
 handle("recent", () => recent().filter((p) => existsSync(p)));
 handle("project", (path: string) => fsHost.projectInfo(path));
-handle("project-add", (path: string, partial?: boolean) => fsHost.addToProject(path, { partial: !!partial }));
+handle("project-add", (path: string, partial?: boolean, data?: boolean) => fsHost.addToProject(path, { partial: !!partial, data: !!data }));
 ipcMain.handle("ym:project-build", (e, path: string, all: boolean, token: string) =>
   fsHost.buildProject(path, (step) => !e.sender.isDestroyed() && e.sender.send("ym:build-step", token, step), all),
 );

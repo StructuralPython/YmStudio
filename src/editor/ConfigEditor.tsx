@@ -136,7 +136,7 @@ export function ConfigEditor({ value, schema, onChange, label, cursorAt }: {
           ))}
         </ul>
       ) : (
-        <p className="cfg-ok">Ctrl Space lists what fits where the cursor is. Top-level keys: {keys.map((k) => <code key={k}>{k}</code>).reduce<React.ReactNode[]>((a, c, i) => (i ? [...a, " ", c] : [c]), [])}.</p>
+        keys.length > 0 && <p className="cfg-ok">Ctrl Space lists what fits where the cursor is. Top-level keys: {keys.map((k) => <code key={k}>{k}</code>).reduce<React.ReactNode[]>((a, c, i) => (i ? [...a, " ", c] : [c]), [])}.</p>
       )}
     </div>
   );

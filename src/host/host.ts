@@ -105,7 +105,7 @@ export interface Host {
    * Creates and registers a document in its project, as `ymproj add`; returns its path.
    * With 'partial', a partial (`ymproj add --partial`), declared in `_data` under its file's name.
    */
-  addToProject(path: string, opts?: { partial?: boolean }): Promise<{ path: string; registered: string[]; notes: string[] }>;
+  addToProject(path: string, opts?: { partial?: boolean; data?: boolean }): Promise<{ path: string; registered: string[]; notes: string[] }>;
   /** Runs `ym build` on the project around 'path'; 'onStep' hears each finished step. */
   buildProject(path: string, onStep: (s: BuildStep) => void, all?: boolean): Promise<BuildResult>;
   /** Downloads an image URL into _graphics/ (done by the host: no CORS, and the bytes never pass the page). */

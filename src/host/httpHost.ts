@@ -74,7 +74,7 @@ export const httpHost: Host = {
   recentDocuments: async () => recent(),
   project: (path) => call(`project?${q({ path })}`),
   addToProject: (path, opts) =>
-    call("project-add", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, partial: !!opts?.partial }) }),
+    call("project-add", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, partial: !!opts?.partial, data: !!opts?.data }) }),
   async buildProject(path, onStep, all) {
     const r = await call<any>("project-build", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, all }) });
     for (const s of r.steps ?? []) onStep(s);

@@ -142,8 +142,8 @@ createServer(async (req, res) => {
       case "/api/project":
         return json(200, await fsHost.projectInfo(p.get("path")!));
       case "/api/project-add": {
-        const { path, partial } = JSON.parse((await body(req)).toString());
-        return json(200, await fsHost.addToProject(path, { partial: !!partial }));
+        const { path, partial, data } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.addToProject(path, { partial: !!partial, data: !!data }));
       }
       case "/api/project-build": {
         // The dev host answers at the end; the desktop app streams each step.

@@ -945,14 +945,16 @@ export async function projectInfo(docPath: string): Promise<ProjectInfo> {
 
 /**
  * Creates and registers a document in the project, as `ymproj add` does; returns its path.
- * With 'partial', a partial, as `ymproj add --partial NAME`, NAME from the file's name.
+ * With 'partial', a partial, as `ymproj add --partial NAME`; with 'data', a data file, as
+ * `ymproj add --data NAME`; NAME from the file's name.
  */
 export async function addToProject(
-  path: string, opts: { partial?: boolean } = {},
+  path: string, opts: { partial?: boolean; data?: boolean } = {},
 ): Promise<{ path: string; registered: string[]; notes: string[]; existing: boolean }> {
   const worker = await projectDaemon(dirname(resolve(path)), "add");
   if (opts.partial && !daemon?.features.has("add_partial")) throw new Error(NEEDS_PARTIAL());
-  const request = { cmd: "add", path: resolve(path), ...(opts.partial ? { partial: true } : {}) };
+  if (opts.data && !daemon?.features.has("add_data")) throw new Error(`Adding a data file needs ymprint 0.41 or later (${upgradeHint()}).`);
+  const request = { cmd: "add", path: resolve(path), ...(opts.partial ? { partial: true } : {}), ...(opts.data ? { data: true } : {}) };
   return answer(await worker.request(request, 60_000, undefined, { keepOnTimeout: true }));
 }
 
