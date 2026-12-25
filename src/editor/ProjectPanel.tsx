@@ -368,7 +368,9 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
                 : k === "data" ? "Values documents read by name (YAML, CSV...): declared in _data by its file"
                 : "A document ym build makes"}>
                 <input type="radio" name="pj-kind" checked={newKind === k}
-                  onChange={() => { setNewKind(k); newPathInput.current?.focus(); }} />
+                  onChange={() => setNewKind(k)}
+                  // On click, not change: choosing the kind already chosen keeps the name box's focus too.
+                  onClick={() => newPathInput.current?.focus()} />
                 {k === "document" ? "Document" : k === "partial" ? "Partial" : "Data"}
               </label>
             ))}
