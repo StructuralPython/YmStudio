@@ -172,7 +172,7 @@ wenmode==0.15.3
     #   ymprint
 ym-handcalcs==0.9.1
     # via ymprint
-ymprint==0.40.0
+ymprint==0.41.0
     # via
     #   -r ymstudio-env/requirements.in
     #   beamz9000
