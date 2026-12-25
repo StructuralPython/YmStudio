@@ -8,6 +8,8 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**In 0.8.2:** YmStudio's own ymprint is now 0.41.3. A Python block that imports a pydantic model class (papermodels' joist models, say) no longer stops the variables and completions with an error. **Update to the tested versions** in Settings gets it.
+
 **In 0.8.1: moving blocks, and fixes.**
 - In command mode (**Esc**), **Shift ↑ ↓** selects a run of blocks, and **x**, **c** and **d d** act on all of them. What you cut or copy pastes with **v** in another document too, so blocks move into a new partial in a few keys.
 - Typing `$name` in a card's field no longer loses the keyboard after the `$`.
