@@ -13,7 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { imgAsDrawing, readSchema, starterValue, type SchemaInfo } from "../core/schema";
-import { ProjectPanel } from "./ProjectPanel";
+import { ProjectPanel, partialName } from "./ProjectPanel";
+import { looksLikeData } from "../core/dataFile";
 import { DEFAULT_LINE_WIDTH, locateBlock, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
 import { availableAt, complete } from "../core/vars";
 import { baseName, dirName, joinPath } from "../core/paths";
@@ -74,6 +75,8 @@ export function briefError(log: string): string {
 }
 
 /** The YAML tab's line widths, in turn. */
+/** A data file has no schema: any YAML is fine. */
+const ANY_YAML = { root: {}, defs: {} };
 const WIDTHS = [60, 80, 100, 120];
 const nextWidth = (n: number) => WIDTHS.find((w) => w > n) ?? WIDTHS[0];
 /** The ways a block's other fields show (Ctrl .), in turn. */
@@ -299,6 +302,10 @@ export function App({ host }: { host: Host }) {
   const configSchema = useMemo(() => projectConfigSchema(styledSchema), [styledSchema]);
   /** The text of an open project config (`*.ymprint.yml`), edited as YAML; null for a document. */
   const [configText, setConfigText] = useState<string | null>(null);
+  /** When the text page is a data file, not the project config: its name in `_data` (from the file's). */
+  const [dataFile, setDataFile] = useState<string | null>(null);
+  /** Where the text page's caret goes (a new file: its end), as ConfigEditor's cursorAt */
+  const [pageCursor, setPageCursor] = useState<{ pos: number; n: number } | undefined>(undefined);
   const configRef = useRef<string | null>(null);
   const [doc, setDoc] = useState<Omit<EditorDoc, "blocks"> | null>(null);
   const [yaml, setYaml] = useState("");
@@ -459,7 +466,7 @@ export function App({ host }: { host: Host }) {
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flushSaveRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(
-    async (path: string) => {
+    async (path: string, opts: { data?: boolean; created?: boolean; maybeData?: boolean } = {}) => {
       // Leaving a document saves what's been typed in it first: nothing to discard. An
       // untitled document left empty is removed instead, as an editor drops an empty tab.
       const leaving = getEnv().docPath;
@@ -474,10 +481,14 @@ export function App({ host }: { host: Host }) {
       setRawSchema(sch.schema);
       // Listing this computer's fonts can take seconds the first time: they join the suggestions when ready.
       host.listFonts(abs).then((list) => { if (getEnv().docPath === abs || !getEnv().docPath) setFonts(list); }).catch(() => {});
-      if (isProjectConfig(abs)) {
+      // A file from the project pane that reads as values, not blocks, is a data file.
+      if (opts.maybeData && looksLikeData(text)) opts = { ...opts, data: true };
+      if (isProjectConfig(abs) || opts.data) {
         // A project config is configuration, not a document: edited as YAML against its schema.
+        // A data file is edited as text the same way, without a schema.
         configRef.current = text;
         setConfigText(text);
+        setDataFile(opts.data ? partialName(abs) : null);
         setSchemaFrom(sch.from);
         setDocPath(abs);
         setEnv({ host, docPath: abs, vars: null, blockError: null });
@@ -486,11 +497,13 @@ export function App({ host }: { host: Host }) {
         setYaml(text);
         setRender(null);
         setLastGood(null);
-        setStatus("Project config: keys and values are offered as you type");
+        setStatus(opts.data ? `Data file: documents read it as ${partialName(abs)}` : "Project config: keys and values are offered as you type");
+        if (opts.created) setPageCursor((c) => ({ pos: text.length, n: (c?.n ?? 0) + 1 }));
         return;
       }
       configRef.current = null;
       setConfigText(null);
+      setDataFile(null);
       const si = readSchema(sch.schema);
       const parsed = parseYmDocument(text, si);
       setInfo(si);
@@ -528,6 +541,15 @@ export function App({ host }: { host: Host }) {
         setPanel("pdf");
         void showLastRenderRef.current(abs, normalized);
       }
+      // Just made (+ New): the caret goes in it, at the end, to start typing.
+      // (After the page has drawn: coming from the config page, the editor was hidden.)
+      if (opts.created) setTimeout(() => {
+        let last: any = editor.document[editor.document.length - 1];
+        // A template that ends in a card: a paragraph after it to type in.
+        if (last && last.type !== "paragraph") last = editor.insertBlocks([{ type: "paragraph" }], last, "after")[0];
+        try { if (last) editor.setTextCursorPosition(last, "end"); } catch { /* a block with no text */ }
+        editor.focus();
+      }, 120);
     },
     [editor, host], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -1714,7 +1736,7 @@ export function App({ host }: { host: Host }) {
       </header>
       <main className={`${showProject ? "split with-project" : "split"}${configText !== null ? " config-mode" : ""}${showSide && docPath ? "" : " no-side"}`}>
         {showProject && (
-          <ProjectPanel host={host} docPath={docPath} folder={projectFolder} onOpen={(p) => load(p)}
+          <ProjectPanel host={host} docPath={docPath} folder={projectFolder} onOpen={(p, o) => load(p, o)}
             refreshKey={projectTick} focusRequest={focusPane} onClose={() => toggleProject(false)}
             beforeFileChange={async (p) => { if (p === getEnv().docPath) await flushSaveRef.current(); }}
             onRenamed={(from, to) => { if (from === getEnv().docPath) { forgetDoc(); load(to).catch(fail); } }}
@@ -1742,9 +1764,11 @@ export function App({ host }: { host: Host }) {
           <VarHover container={wrap} namesAt={namesAt} />
           {configText !== null && (
             <div className="config-page">
-              <h2>Project config</h2>
-              <p className="hint">Its <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> are the house style of every document under this folder; <code>_data</code>, <code>_build</code>, <code>_add</code>, <code>_render</code> and <code>_hooks</code> say what the project holds and how <code>ym build</code> makes it.</p>
-              <ConfigEditor key={docPath ?? ""} value={configText} schema={configSchema} label="Project config"
+              <h2>{dataFile ? `Data: ${dataFile}` : "Project config"}</h2>
+              {dataFile ? (
+                <p className="hint">Values the project's documents read by this name: <code>{`{{ ${dataFile}.key }}`}</code> in text, <code>{`${dataFile}["key"]`}</code> in Python. Saved as you type.</p>
+              ) : <p className="hint">Its <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> are the house style of every document under this folder; <code>_data</code>, <code>_build</code>, <code>_add</code>, <code>_render</code> and <code>_hooks</code> say what the project holds and how <code>ym build</code> makes it.</p>}
+              <ConfigEditor key={docPath ?? ""} value={configText} schema={dataFile ? ANY_YAML : configSchema} cursorAt={pageCursor} label={dataFile ? `Data file ${dataFile}` : "Project config"}
                 onChange={(t) => { configRef.current = t; setConfigText(t); setYaml(t); scheduleSave(); }} />
             </div>
           )}

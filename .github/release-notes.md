@@ -2,7 +2,13 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 
 **Drawings.** Type `/drawing` to draw to scale in the built-in drawing editor: object snaps, typed sizes, dimensions, leaders, AEC linetypes and lineweights, and one-key commands like AutoCAD's. The drawing sits on your document's page and never prints past its content box, and it prints at its true scale. **Edit drawing** on its card opens it again. With `namespace:` on the card, the drawing's geometry becomes variables your calculations can use.
 
-**New in 0.7.1: project hooks.** YmStudio's own ymprint is now 0.40.0, so a project config's `_hooks` run: hooks from installed packages that act when the project's documents are rendered or added. **Update to the tested versions** in Settings gets it. With your own ymprint, it needs 0.40.0.
+**New in 0.8.0: data files.** A project's loads, sizes and other values are data files, and YmStudio now makes and edits them.
+- **+ New → Data** in the project pane writes the file and declares it in the project's `_data`, so every document can read it by name: `{{ loads.floor.D }}` in text, `loads["floor"]["D"]` in Python.
+- A data file opens in a YAML editor, as the project config does, and is saved as you type.
+- After **+ New**, the cursor is in the new file, ready to type.
+- YmStudio's own ymprint is now 0.41.0: **Update to the tested versions** in Settings gets it. With your own ymprint, **+ New → Data** needs 0.41.0.
+
+**In 0.7.1: project hooks.** YmStudio's own ymprint is now 0.40.0, so a project config's `_hooks` run: hooks from installed packages that act when the project's documents are rendered or added. **Update to the tested versions** in Settings gets it. With your own ymprint, it needs 0.40.0.
 
 **In 0.7.0: opening a document doesn't run it.** It shows the PDF from the last render, dated, and only **Ctrl Enter** renders. No Python runs when you open a document.
 - When YmStudio made that PDF, the variables and Python outputs come back too.
