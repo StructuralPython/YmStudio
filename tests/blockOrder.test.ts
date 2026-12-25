@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockOrder, placeOf, stepFrom, withoutIds } from "../src/core/blockOrder";
+import { blockOrder, placeOf, rangeOf, siblingFrom, stepFrom, withoutIds } from "../src/core/blockOrder";
 
 const doc = [
   { id: "h", children: [] },
@@ -32,5 +32,22 @@ describe("command mode: blocks in reading order", () => {
     expect(c.id).toBeUndefined();
     expect(c.children[0].id).toBeUndefined();
     expect(c.type).toBe("p");
+  });
+});
+
+describe("rangeOf / siblingFrom", () => {
+  const sibs = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  it("is the blocks between anchor and id, either way round", () => {
+    expect(rangeOf(sibs, "b", "d")).toEqual(["b", "c", "d"]);
+    expect(rangeOf(sibs, "c", "a")).toEqual(["a", "b", "c"]);
+  });
+  it("is the block alone with no anchor or an anchor elsewhere", () => {
+    expect(rangeOf(sibs, null, "c")).toEqual(["c"]);
+    expect(rangeOf(sibs, "z", "c")).toEqual(["c"]);
+  });
+  it("steps among siblings, clamped", () => {
+    expect(siblingFrom(sibs, "b", 1)).toBe("c");
+    expect(siblingFrom(sibs, "d", 1)).toBe("d");
+    expect(siblingFrom(sibs, "a", -1)).toBe("a");
   });
 });

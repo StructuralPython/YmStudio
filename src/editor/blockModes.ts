@@ -7,12 +7,15 @@
  *                Shift Enter    → the next block, in edit mode (a new empty
  *                                 paragraph at the end of the document)
  *   Command mode ↑ ↓ (k j)      → the block above, below
+ *                Shift ↑ ↓      → a range: the blocks from the one highlighted
+ *                                 first, among its siblings (x c d d act on all)
  *                Home End       → the first, the last block
  *                Enter          → edit mode, the caret at the end of the block's
  *                                 first field
  *                a  b           → a new paragraph above, below, in edit mode
  *                d d            → delete the block
- *                x  c  v (V)    → cut, copy, paste below (above)
+ *                x  c  v (V)    → cut, copy, paste below (above); what is cut or
+ *                                 copied stays to paste in another document
  *                z              → put back the block deleted (or cut) last
  *                Ctrl Z, Ctrl Y → undo, redo
  *   A click in a block is edit mode.
@@ -22,7 +25,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EditorView } from "@codemirror/view";
-import { blockOrder, placeOf, stepFrom, withoutIds, type OrderBlock, type Place } from "../core/blockOrder";
+import { blockOrder, placeOf, rangeOf, siblingFrom, stepFrom, withoutIds, type OrderBlock, type Place } from "../core/blockOrder";
 import { blockElement, focusMain } from "./blockui/focus";
 
 type Ed = {
@@ -75,15 +78,21 @@ function blockOfFocus(ed: Ed): string | null {
 /** A menu or popover of BlockNote's is open (its own Esc closes it). */
 const menuOpen = () => Boolean(document.querySelector(".bn-suggestion-menu, .bn-grid-suggestion-menu, [data-floating-ui-portal] .bn-toolbar"));
 
+/** Blocks cut or copied in command mode: module-wide, so they paste in the next document opened too. */
+let clipboard: any[] | null = null;
+
 export function useBlockModes(editor: Ed, enabled: boolean) {
   const [command, setCommand] = useState<string | null>(null);
   const commandRef = useRef<string | null>(null);
   const sink = useRef<HTMLDivElement>(null);
-  const clipboard = useRef<any[] | null>(null);
+  // The other end of a Shift ↑ ↓ range (null: the highlighted block alone).
+  const anchor = useRef<string | null>(null);
+  const [range, setRange] = useState<string[]>([]);
   const deleted = useRef<{ block: any; place: Place }[]>([]);
   const lastD = useRef(0);
 
-  const toCommand = useCallback((id: string | null) => {
+  const toCommand = useCallback((id: string | null, keepAnchor = false) => {
+    if (!keepAnchor) anchor.current = null;
     commandRef.current = id;
     setCommand(id);
     if (id === null) return;
@@ -116,15 +125,22 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
     [editor],
   );
 
+  // The range: the highlighted block and, after Shift ↑ ↓, its siblings back to the anchor.
+  useEffect(() => {
+    if (!command) return setRange([]);
+    const parent = editor.getParentBlock(command);
+    const siblings = (parent ? parent.children : editor.document) as OrderBlock[];
+    setRange(rangeOf(siblings, anchor.current, command));
+  }, [command, editor]);
+
   // The highlight, kept in view.
   useEffect(() => {
     if (!command) return;
-    const el = blockElement(command);
-    if (!el) return;
-    el.classList.add("ym-cmd");
-    el.scrollIntoView({ block: "nearest" });
-    return () => el.classList.remove("ym-cmd");
-  }, [command]);
+    const els = (range.length ? range : [command]).map(blockElement).filter((e): e is HTMLElement => Boolean(e));
+    for (const el of els) el.classList.add("ym-cmd");
+    blockElement(command)?.scrollIntoView({ block: "nearest" });
+    return () => els.forEach((el) => el.classList.remove("ym-cmd"));
+  }, [command, range]);
 
   // Leaving command mode: anything else takes the focus (a click, a dialog).
   useEffect(() => {
@@ -163,6 +179,26 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
       const first = editor.document[0];
       return first ? editor.insertBlocks([block], first.id, "before")[0]?.id ?? null : null;
     };
+    const selected = (cmd: string): string[] => {
+      const { siblings } = siblingsOf(cmd);
+      return rangeOf(siblings, anchor.current, cmd);
+    };
+    const removeAll = (ids: string[], keep: boolean) => {
+      if (ids.length === 1) return remove(ids[0], keep);
+      const o = order();
+      const { siblings, parent } = siblingsOf(ids[0]);
+      const gone = new Set(ids.flatMap((id) => blockOrder([editor.getBlock(id)])));
+      // Kept last first, so z puts them back in order.
+      if (keep) for (const id of [...ids].reverse()) deleted.current.push({ block: withoutIds(editor.getBlock(id)), place: placeOf(id, siblings, parent) });
+      const last = o.indexOf(ids[ids.length - 1]);
+      const next = o.slice(last + 1).find((x) => !gone.has(x)) ?? o.slice(0, o.indexOf(ids[0])).reverse().find((x) => !gone.has(x)) ?? null;
+      if (!next) {
+        const r = editor.replaceBlocks(ids, [{ type: "paragraph" }]);
+        return toCommand(r.insertedBlocks[0]?.id ?? null);
+      }
+      editor.removeBlocks(ids);
+      toCommand(next);
+    };
     const remove = (id: string, keep: boolean) => {
       const o = order();
       const block = editor.getBlock(id);
@@ -196,7 +232,10 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
           editor.redo();
           if (!editor.getBlock(cmd)) toCommand(stepFrom(order(), null, 1));
         } else if (mod || e.altKey) handled = false; // the app's shortcuts (Ctrl S, Ctrl Enter, ...)
-        else if (k === "ArrowDown" || k === "j") toCommand(stepFrom(order(), cmd, 1));
+        else if ((k === "ArrowDown" || k === "ArrowUp") && e.shiftKey) {
+          anchor.current ??= cmd;
+          toCommand(siblingFrom(siblingsOf(cmd).siblings, cmd, k === "ArrowDown" ? 1 : -1), true);
+        } else if (k === "ArrowDown" || k === "j") toCommand(stepFrom(order(), cmd, 1));
         else if (k === "ArrowUp" || k === "k") toCommand(stepFrom(order(), cmd, -1));
         else if (k === "Home") toCommand(order()[0] ?? null);
         else if (k === "End") toCommand(order().at(-1) ?? null);
@@ -208,15 +247,16 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
           const now = Date.now();
           if (now - lastD.current < 800) {
             lastD.current = 0;
-            remove(cmd, true);
+            removeAll(selected(cmd), true);
           } else lastD.current = now;
         } else if (k === "x") {
-          clipboard.current = [withoutIds(editor.getBlock(cmd))];
-          remove(cmd, true);
-        } else if (k === "c") clipboard.current = [withoutIds(editor.getBlock(cmd))];
+          const ids = selected(cmd);
+          clipboard = ids.map((id) => withoutIds(editor.getBlock(id)));
+          removeAll(ids, true);
+        } else if (k === "c") clipboard = selected(cmd).map((id) => withoutIds(editor.getBlock(id)));
         else if (k === "v" || k === "V") {
-          if (clipboard.current) {
-            const ids = editor.insertBlocks(structuredClone(clipboard.current), cmd, k === "V" ? "before" : "after");
+          if (clipboard) {
+            const ids = editor.insertBlocks(structuredClone(clipboard), cmd, k === "V" ? "before" : "after");
             if (ids[0]) toCommand(ids[0].id);
           }
         } else if (k === "z") {
