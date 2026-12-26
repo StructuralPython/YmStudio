@@ -8,6 +8,8 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**In 0.8.3:** A plugin block field that its schema marks as a file path (`"format": "path"`) is now a text field on the card, even when it is named `source`. Before, a `source` field always opened as Python code.
+
 **In 0.8.2:** YmStudio's own ymprint is now 0.41.3. A Python block that imports a pydantic model class (papermodels' joist models, say) no longer stops the variables and completions with an error. **Update to the tested versions** in Settings gets it.
 
 **In 0.8.1: moving blocks, and fixes.**
