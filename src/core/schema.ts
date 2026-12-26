@@ -111,7 +111,10 @@ function fieldKind(name: string, s: Json): Pick<FieldSpec, "kind" | "options"> {
   return { kind: "yaml" };
 }
 
-/** The fields a block is about. `source` is code by convention, `_img`'s and `_drawing`'s excepted (a file). */
+/**
+ * The fields a block is about. `source` is code by convention, except `_img`'s and
+ * `_drawing`'s, and any block's whose schema says it's a file (`"format": "path"`).
+ */
 const MAIN_FIELDS = new Set(["source", "src", "data", "fig", "beam", "content", "text", "quote"]);
 const LAYOUT_FIELD = /width|height|ratio|size|scale|theme|color|font|layout|background|line_numbers|legend|align|margin|padding|style|fractions|headings|format/;
 
@@ -120,9 +123,10 @@ export function fieldRole(code: string, name: string, required: boolean): FieldR
   return LAYOUT_FIELD.test(name) ? "layout" : "details";
 }
 
-export function codeLanguage(code: string, name: string): CodeLanguage | undefined {
+export function codeLanguage(code: string, name: string, schema?: Json): CodeLanguage | undefined {
   if (code === "_beam" && name === "beam") return "yaml"; // proposed: renamed to source
   if (name !== "source" || code === "_img" || code === "_drawing") return undefined;
+  if (schema?.format === "path") return undefined; // a plugin block's file, e.g. _papermodels' drawing
   return "python";
 }
 
@@ -221,8 +225,8 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
         default: sub.default ?? u.default,
         ...fieldKind(name, u),
         role: fieldRole(code, name, req),
-        code: codeLanguage(code, name),
-        ...(codeLanguage(code, name) === "yaml" ? { codeSchema: { root: sub, defs } } : {}),
+        code: codeLanguage(code, name, u),
+        ...(codeLanguage(code, name, u) === "yaml" ? { codeSchema: { root: sub, defs } } : {}),
       });
     }
   } else if (t.includes("string")) valueKind = "text";

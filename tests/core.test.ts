@@ -388,6 +388,9 @@ describe("blocks written as a mapping or a string", () => {
     const drawing = { ...img, code: "_drawing", fields: [img.fields.find((f) => f.name === "source")!, ns] };
     expect(mainFields(drawing, { source: "plans/a.svg" }).map((f) => f.name)).toEqual(["source", "namespace"]);
     expect(codeLanguage("_drawing", "source")).toBeUndefined(); // a file, not code
+    expect(codeLanguage("_py", "source")).toBe("python");
+    expect(codeLanguage("_papermodels", "source", { type: "string", format: "path" })).toBeUndefined(); // a file
+    expect(codeLanguage("_papermodels", "source", { type: "string" })).toBe("python");
     expect(imgAsDrawing({ src: "_drawings/a.svg", caption: "Plan", scale_ratio: 0.5, namespace: "plan" }))
       .toEqual({ source: "_drawings/a.svg", caption: "Plan", width_ratio: 0.5, namespace: "plan" });
     expect(imgAsDrawing({ source: "_drawings/a.svg", link: "https://example.com" })).toBeNull();
