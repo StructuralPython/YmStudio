@@ -721,7 +721,16 @@ export function App({ host }: { host: Host }) {
 
   const insertVar = (path: string) => {
     editor.focus();
-    editor.insertInlineContent(`{{ ${path} }}`);
+    const text = `{{ ${path} }}`;
+    const at = editor.getTextCursorPosition().block;
+    // A card (or any block without inline text) would be replaced by the inserted text:
+    // the reference goes in a new paragraph after it instead.
+    if (!Array.isArray((at as any).content)) {
+      const [added] = editor.insertBlocks([{ type: "paragraph", content: text }] as any, at, "after");
+      if (added) editor.setTextCursorPosition(added, "end");
+      return;
+    }
+    editor.insertInlineContent(text);
   };
 
   /** /export: `_export` is front matter, so add it there (or find it) and put the cursor in it. */
