@@ -8,6 +8,12 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**New in 0.8.9: a tidier project pane, and `_vars` kept as you wrote it.**
+- **Icons and roles in the tree.** In the **Folders** tab each row has an icon for what it is: a folder, a document the build makes, a data source, a Python file. A data file shows the name documents use for it (`data: loads`), and a folder shows how many config entries it holds (`2 in config`).
+- **Buttons with icons.** The project pane's buttons have icons and shorter names: **Config** and refresh are icons, and **Make it a project** is **Project**. Hover a button for what it does.
+- **A status bar that stays put.** Messages, build results and project problems share one bar above the list, always the same height, so the list no longer jumps. A long message is shortened, and hovering shows all of it.
+- **Fix: `_vars` kept as written.** The Variables pane showed `6.0` as `6`, and editing one variable rewrote all of `_vars`, turning `6.0` into `6` and dropping comments. Now values show as typed, and an edit changes only that variable, keeping its comment.
+
 **New in 0.8.8: folders in the project pane, included parameters, and more room.**
 - **Folders.** The project pane has a **Folders** tab: the project's real folders as a tree. **+ Folder** (or **F**) makes a folder, **F2** renames a file or folder, and dragging moves one: onto a folder, or onto a file to put it beside that file. By keyboard, **Ctrl Shift D**, then **↑ ↓** to pick the folder (**→** opens one) and **Enter**. In a project, the project config follows: rename or move a folder and every entry under it points at the new path, globs too. The document you have open follows its file. A folder that isn't a project shows the tree on its own. The **Project** tab is the build view, as before.
 - **Included parameters into `_vars`.** In the Variables pane, each parameter of an included partial has a checkbox. Ticked, it's added to the document's own `_vars`, with the partial's default and its comment, so the document can become a partial that takes it in turn. Unticked, it's taken out again. The box above the list ticks or unticks them all. **↑ ↓** move between the checkboxes and **Space** ticks.
