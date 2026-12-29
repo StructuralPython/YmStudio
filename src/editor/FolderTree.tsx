@@ -14,16 +14,52 @@ import {
 import { useTree } from "@headless-tree/react";
 import type { Host } from "../host/host";
 import { joinPath } from "../core/paths";
+import { FolderPlusIcon } from "./paneIcons";
 
 const ROOT = "\u0000root";
 const EXPANDED = "ym.treeOpen.";
 
+export type FileKind = "document" | "data" | "python" | "yaml" | "other";
+
 export interface TreeFile {
   /** What a click does: open it (as data, or a document), or null when YmStudio can't open it */
   open: (() => void) | null;
+  /** Its icon: a document the build makes, a data source, Python, other YAML */
+  kind?: FileKind;
   /** A build status pill, a role, or nothing */
   badge?: ReactNode;
   title?: string;
+}
+
+const GLYPH: Record<FileKind, string> = { document: "▤", data: "◫", python: "Py", yaml: "▤", other: "·" };
+
+function Icon({ kind, open }: { kind: FileKind | "folder"; open?: boolean }) {
+  if (kind === "folder") {
+    return (
+      <svg className="pj-ic folder" viewBox="0 0 16 16" aria-hidden="true">
+        {open
+          ? <path d="M1.5 4.5v8a1 1 0 0 0 1 1h10.2a1 1 0 0 0 .95-.7l1.6-5a.7.7 0 0 0-.66-.9H4.3a1 1 0 0 0-.95.7L1.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+          : <path d="M1.5 3.5a1 1 0 0 1 1-1h3.3l1.5 1.6h6.2a1 1 0 0 1 1 1v7.4a1 1 0 0 1-1 1H2.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />}
+      </svg>
+    );
+  }
+  return <span className={`pj-ic k-${kind}`} aria-hidden="true">{GLYPH[kind]}</span>;
+}
+
+const kindByName = (rel: string): FileKind => (/\.py$/i.test(rel) ? "python" : /\.ya?ml$/i.test(rel) ? "yaml" : "other");
+
+/** Between a status message's short form and its full text (see statusText). */
+export const DETAIL = "\u241E";
+
+/**
+ * A status message: short enough for the pane's two-line status bar ("Renamed notes to calcs.
+ * Config: 3 entries updated."), with the full text after DETAIL, shown on hover.
+ */
+export function statusText(first: string, changes: string[] = [], notes: string[] = []): string {
+  const n = changes.length;
+  const short = [first, n ? `Config: ${n} ${n === 1 ? "entry" : "entries"} updated.` : "", notes.length ? "More on hover." : ""].filter(Boolean).join(" ");
+  const full = [first, ...changes.map((c) => `Project config: ${c}.`), ...notes].join("\n");
+  return full === first ? first : short + DETAIL + full;
 }
 
 const baseOf = (p: string) => p.split("/").pop() ?? p;
@@ -31,7 +67,7 @@ const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) :
 const extOf = (p: string) => { const b = baseOf(p); const i = b.lastIndexOf("."); return i > 0 ? b.slice(i) : ""; };
 const byName = (a: string, b: string) => baseOf(a).localeCompare(baseOf(b), undefined, { numeric: true, sensitivity: "base" });
 
-export function FolderTree({ host, root, files, dirs, fileInfo, isCurrent, docPath, inProject, toolbar, children, onNote, onChanged, beforeChange, onMoved, onDelete }: {
+export function FolderTree({ host, root, files, dirs, fileInfo, folderNote, isCurrent, docPath, inProject, toolbar, children, onNote, onChanged, beforeChange, onMoved, onDelete }: {
   host: Host;
   /** The folder the tree shows, absolute */
   root: string;
@@ -39,6 +75,8 @@ export function FolderTree({ host, root, files, dirs, fileInfo, isCurrent, docPa
   files: string[];
   dirs: string[];
   fileInfo: (rel: string) => TreeFile;
+  /** What a folder holds of the project config ("4 in config"), shown on its row */
+  folderNote?: (rel: string) => string;
   isCurrent: (abs: string) => boolean;
   docPath: string | null;
   inProject: boolean;
@@ -109,7 +147,7 @@ export function FolderTree({ host, root, files, dirs, fileInfo, isCurrent, docPa
     tree.applySubStateUpdate("expandedItems", (st.expandedItems ?? []).map(follow));
     if (st.focusedItem) tree.applySubStateUpdate("focusedItem", follow(st.focusedItem));
     const what = dirOf(rel) === dirOf(toRel) ? `Renamed ${baseOf(rel)} to ${baseOf(toRel)}.` : `Moved ${baseOf(rel)} to ${dirOf(toRel) || "the top folder"}.`;
-    return [what, ...r.changes.map((c) => `Project config: ${c}.`), ...r.notes].join(" ");
+    return { what, changes: r.changes, notes: r.notes };
   };
 
   /** Where a drop on this row goes: into a folder, or beside a file (in its folder). */
@@ -137,7 +175,7 @@ export function FolderTree({ host, root, files, dirs, fileInfo, isCurrent, docPa
       const rel = item.getId(), name = value.trim();
       if (!name || name === baseOf(rel)) return;
       if (/[\\/]/.test(name)) { onNote("A name can't hold / or \\: drag it to move it into another folder."); return; }
-      act(() => move(rel, joinRel(dirOf(rel), name)));
+      act(async () => { const r = await move(rel, joinRel(dirOf(rel), name)); return r && statusText(r.what, r.changes, r.notes); });
     },
     canDrop: (items, target) => allowed(items, dropDir(target.item)),
     // Headless Tree looks for the first target below the row: from the last row there is none, so look above.
@@ -156,10 +194,12 @@ export function FolderTree({ host, root, files, dirs, fileInfo, isCurrent, docPa
     onDrop: (items: ItemInstance<string>[], target: DragTarget<string>) => {
       const dir = dropDir(target.item);
       act(async () => {
-        const notes: string[] = [];
-        for (const i of items) notes.push((await move(i.getId(), joinRel(dir, baseOf(i.getId()))))!);
+        const done = [];
+        for (const i of items) { const r = await move(i.getId(), joinRel(dir, baseOf(i.getId()))); if (r) done.push(r); }
         if (dir) tree.getItemInstance(dir)?.expand();
-        return notes.join(" ");
+        if (!done.length) return null;
+        const what = done.length === 1 ? done[0].what : `Moved ${done.length} items to ${dir || "the top folder"}.`;
+        return statusText(what, done.flatMap((r) => r.changes), done.flatMap((r) => r.notes));
       });
     },
     hotkeys: {
@@ -236,7 +276,7 @@ export function FolderTree({ host, root, files, dirs, fileInfo, isCurrent, docPa
     <div className="pj-tree-wrap">
       <div className="pj-actions">
         {toolbar}
-        <button onClick={() => newFolder()} title="A new folder in the selected folder (F)">+ <u>F</u>older</button>
+        <button onClick={() => newFolder()} title="A new folder in the selected folder (F)"><FolderPlusIcon /><u>F</u>older</button>
       </div>
       {children}
       <div className={targetDir === "" ? "pj-tree drop" : "pj-tree"} {...tree.getContainerProps(inProject ? "Project folders" : "Folder")}
@@ -257,23 +297,25 @@ export function FolderTree({ host, root, files, dirs, fileInfo, isCurrent, docPa
           const info = folder ? null : fileInfo(rel);
           const level = item.getItemMeta().level;
           return (
-            <div key={rel} className={["pj-node", !folder && isCurrent(abs(rel)) ? "on" : ""].join(" ")} style={{ paddingLeft: level * 14 }}>
+            <div key={rel} className={["pj-node", !folder && isCurrent(abs(rel)) ? "on" : ""].join(" ")} style={{ ["--level" as any]: level }}>
               {item.isRenaming() ? (
                 <div className="pj-row editing">
                   <span className="pj-twisty" />
+                  <Icon kind={folder ? "folder" : info?.kind ?? kindByName(rel)} open={item.isExpanded()} />
                   <input className="pj-rename-input" {...item.getRenameInputProps()} autoFocus aria-label={`New name for ${baseOf(rel)}`}
                     onFocus={(e) => { const v = e.currentTarget.value, d = v.lastIndexOf("."); e.currentTarget.setSelectionRange(0, d > 0 && !folder ? d : v.length); }} />
                 </div>
               ) : (
                 <button {...item.getProps()}
-                  className={["pj-row", folder ? "folder" : extOf(rel) === ".py" ? "python" : "document", item.isSelected() && "sel", folder && targetDir === rel && "drop", info && !info.open && "inert"].filter(Boolean).join(" ")}
+                  className={["pj-row", folder ? "folder" : extOf(rel) === ".py" ? "python" : "document", item.isFocused() && "foc", item.isSelected() && "sel", folder && targetDir === rel && "drop", info && !info.open && "inert"].filter(Boolean).join(" ")}
                   title={info?.title ?? (folder ? rel : undefined)}
                   // Focus from elsewhere (the pane's own focusing, a script) is the tree's focus too.
                   onFocus={() => { if (!item.isFocused()) item.setFocused(); }}
                   onContextMenu={(e) => { e.preventDefault(); item.setFocused(); setMenu({ rel, x: e.clientX, y: e.clientY }); }}>
-                  <span className="pj-twisty" aria-hidden="true">{folder ? (item.isExpanded() ? "▾" : "▸") : ""}</span>
+                  <span className="pj-twisty" aria-hidden="true">{folder && kids.current.get(rel)?.length ? (item.isExpanded() ? "▾" : "▸") : ""}</span>
+                  <Icon kind={folder ? "folder" : info?.kind ?? kindByName(rel)} open={item.isExpanded()} />
                   <span className="pj-name">{baseOf(rel)}</span>
-                  {info?.badge}
+                  {folder ? (folderNote?.(rel) ? <span className="pj-role">{folderNote(rel)}</span> : null) : info?.badge}
                 </button>
               )}
               {confirm === rel && (

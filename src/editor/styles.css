@@ -332,8 +332,17 @@ kbd { font-size: 11px; opacity: .7; }
 .project header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .project header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project .x { border: 0; background: none; font-size: 16px; color: var(--mute); cursor: pointer; padding: 0 4px; }
-.pj-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
-.pj-actions button { padding: 3px 8px; font-size: 12.5px; }
+.pj-actions { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin: 0 -10px 8px; padding: 7px 10px; background: #fafbf9; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.pj-actions button { display: inline-flex; align-items: center; gap: 0; padding: 3px 8px; font: inherit; font-size: 12.5px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
+.pj-actions button:hover:not(:disabled) { border-color: #b9c0c9; }
+.pj-actions button:disabled { opacity: .5; cursor: default; }
+.pj-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pj-actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pj-actions button.primary:hover:not(:disabled) { border-color: var(--accent-ink); background: var(--accent-ink); }
+.pj-actions button.icon-only { padding: 3px 5px; }
+.pj-actions u { text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.pj-btn-ic { width: 14px; height: 14px; flex: 0 0 14px; margin-right: 4px; }
+.pj-actions button.icon-only .pj-btn-ic { margin-right: 0; }
 .pj-add { display: grid; gap: 3px; margin-bottom: 8px; }
 .pj-add input { font: 13px Inter, sans-serif; padding: 4px 6px; border: 1px solid var(--accent); border-radius: 5px; }
 .pj-add small, .pj-note { color: var(--mute); font-size: 12px; }
@@ -742,26 +751,41 @@ kbd { font-size: 11px; opacity: .7; }
 .inspector .insp-params input { margin: 0; accent-color: var(--accent); }
 .inspector .insp-params .count { color: var(--mute); font-size: 12px; }
 
+
+
 /* The project pane's Project / Folders tabs and the folder tree (FolderTree.tsx) */
-.pj-tabs { display: flex; gap: 2px; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
+.pj-tabs { display: flex; gap: 2px; margin: 0; }
 .pj-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 3px 8px 4px; margin-bottom: -1px; font: inherit; font-size: 12.5px; color: var(--mute); cursor: pointer; border-radius: 0; }
 .pj-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
 .pj-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pj-tree { position: relative; outline: none; }
-.pj-node { border-radius: 5px; }
+.pj-tree { position: relative; outline: none; margin: 4px -6px 0; font-size: 13px; }
+.pj-tree.drop { background: #f3fbf6; box-shadow: inset 0 0 0 1px var(--accent); border-radius: 5px; }
+.pj-node { --level: 0; }
+.pj-row { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0 8px 0 calc(4px + var(--level) * 14px); border: 0; border-radius: 0; background: none; font: inherit; font-size: 13px; text-align: left; white-space: nowrap; color: var(--ink); cursor: pointer; }
+.pj-row:hover { background: #f2f4f6; }
 .pj-node.on > .pj-row { background: #eef8f2; }
-.pj-row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 4px; width: 100%; border: 0; background: none; border-radius: 5px; padding: 3px 4px 3px 2px; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
-.pj-row:hover .pj-name { text-decoration: underline; }
-.pj-row.folder .pj-name { color: var(--mute); }
-.pj-row.folder:hover .pj-name { text-decoration: none; color: var(--ink); }
-.pj-row.python .pj-name { font-family: var(--mono, ui-monospace, monospace); font-size: 0.92em; }
-.pj-row.inert { cursor: default; } .pj-row.inert .pj-name { color: var(--mute); text-decoration: none; }
-.pj-row.sel { background: #e6f2ec; }
-.pj-row.drop { background: #d9f1e4; box-shadow: inset 0 0 0 1px var(--accent); }
-.pj-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pj-twisty { font-size: 10px; color: var(--mute); text-align: center; }
-.pj-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-row.sel { background: #e3f0e9; }
+.pj-row.foc:focus-visible, .pj-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.pj-row.drop { background: #e3f4ea; outline: 1px dashed var(--accent); outline-offset: -1px; }
+.pj-row.inert { cursor: default; } .pj-row.inert .pj-name { color: var(--mute); }
 .pj-row.editing { cursor: default; }
-.pj-rename-input { min-width: 0; font: inherit; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 4px; }
-.pj-dragline { height: 2px; background: var(--accent); margin-top: -1px; }
-.pj-tree.drop { box-shadow: inset 0 0 0 1px var(--accent); border-radius: 5px; background: #f3fbf6; }
+.pj-twisty { flex: 0 0 12px; width: 12px; font-size: 10px; color: var(--mute); text-align: center; }
+.pj-name { flex: 0 0 auto; max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; }
+.pj-row.python .pj-name { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; }
+.pj-row .pj-role { flex: 0 100 auto; min-width: 0; margin-left: auto; padding-left: 8px; font-size: 11.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pj-row .pj-status { margin-left: auto; line-height: 16px; }
+.pj-ic { flex: 0 0 16px; width: 16px; text-align: center; font-size: 11px; font-weight: 600; color: var(--mute); line-height: 1; }
+.pj-ic.folder { height: 16px; color: #b07d1a; }
+.pj-ic.k-document { color: var(--accent); }
+.pj-ic.k-data { color: #2f74c0; }
+.pj-ic.k-python { color: #3a6ea5; font: 600 9.5px var(--mono, ui-monospace, monospace); }
+.pj-ic.k-yaml { color: #8a919b; }
+.pj-rename-input { flex: 1; min-width: 0; height: 21px; font: inherit; font-size: 13px; padding: 0 4px; border: 1px solid var(--accent); border-radius: 3px; outline: none; }
+.pj-dragline { height: 2px; background: var(--accent); position: absolute; }
+
+/* The project pane's status bar: two lines, always, so the list below never moves. */
+.pj-status-bar { height: 32px; margin: 0 0 6px; font-size: 12px; line-height: 16px; color: var(--mute); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.pj-status-bar.t-warn { color: #8a5a00; }
+.pj-status-bar.t-ok { color: #1e6b3a; }
+.pj-status-bar.t-bad { color: #8a1c14; }
+.pj-status-bar.t-note { color: var(--ink); }
