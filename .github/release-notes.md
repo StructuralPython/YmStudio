@@ -8,6 +8,8 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**In 0.8.7: a fix for lost edits.** When you opened a document again after opening something else (the project config, a data file, a Python file, or the same document from the project pane), edits typed into its cards weren't saved, and **Ctrl Enter** rendered the file as it was. They are saved again. Edits to text between cards were never affected.
+
 **New in 0.8.6: Python files, several cursors, and selecting cards.**
 - **Python files.** The project pane lists the project's `.py` files, build scripts included. One click opens a Python editor with completions, saved as you type. A document's `_py` can `import` a module kept at the project's root. YmStudio picks up your edits at the next render, without a restart.
 - **Several cursors.** **Ctrl click** (**Cmd click** on macOS) adds a cursor in any code field or editor: `_py` cards, the YAML pane, the project config, data files and Python files. **Alt drag** selects a rectangle. **Esc** goes back to one cursor.

@@ -608,6 +608,14 @@ export function App({ host }: { host: Host }) {
       // Opening a document is not an edit: it stays out of undo, and the last
       // document's undo history goes (Ctrl Z would otherwise empty the page, or
       // replay another document's edits here).
+      // Emptied first, in a step of its own: a card whose key and value match one already
+      // shown (the same document opened again, after the project config, say) would
+      // otherwise keep its old view, holding the old block's id, and its edits would
+      // go nowhere ("Block … not found"), never saved.
+      editor.transact((tr) => {
+        tr.setMeta("addToHistory", false);
+        editor.replaceBlocks(editor.document, [{ type: "paragraph", content: [] }] as any);
+      });
       editor.transact((tr) => {
         tr.setMeta("addToHistory", false);
         editor.replaceBlocks(editor.document, toEditor(parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] }]) as any);
