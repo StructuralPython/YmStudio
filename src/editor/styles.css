@@ -52,7 +52,7 @@ kbd { font-size: 11px; opacity: .7; }
 .front textarea { width: calc(100% - 36px); margin: 0 18px; font-size: 13px; }
 
 /* ymprint blocks */
-.ym-card { width: 100%; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px; padding: 10px 12px 12px; margin: 4px 0; background: #fbfcfc; font-size: 14px; }
+.ym-card { width: 100%; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px; padding: 10px 12px 12px; margin: var(--card-gap, 14px) 0; background: #fbfcfc; font-size: 14px; }
 .ym-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
 .ym-key { background: var(--mist); color: var(--accent-ink); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
 .ym-title { font-weight: 600; }
@@ -729,3 +729,7 @@ kbd { font-size: 11px; opacity: .7; }
 .py-page .py-file .cm-editor.cm-focused { outline: none; }
 .py-page .py-file .cm-gutters { background: #f6f7f9; border-right: 1px solid #e3e6ea; color: #8a919b; }
 .pj-item.python .pj-file { font-family: var(--mono, ui-monospace, monospace); font-size: 0.92em; }
+
+/* Room between cards, so a run of them reads as separate blocks (--card-gap above and below).
+   Inside a conditional's clause the cards sit a little closer, under their clause line. */
+.bn-block-group .bn-block-group .ym-card { --card-gap: 10px; }
