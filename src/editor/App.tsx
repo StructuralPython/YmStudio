@@ -30,6 +30,8 @@ import { normalJson, PY_KEY } from "./OutputArea";
 import { Inspector } from "./vars/Inspector";
 import { VarHover } from "./vars/VarHover";
 import { VarsEditor } from "./vars/VarsEditor";
+import { includeRefs, useIncludeParams, type IncludeParam } from "./vars/includeParams";
+import { addVar, readVars, removeVar } from "../core/frontVars";
 import { ConfigEditor } from "./ConfigEditor";
 import { TracebackPanel, nextTrace, errorPlace, type TraceEntry } from "./TracebackPanel";
 import { type FontChoice, frontMatterSchema, isProjectConfig, projectConfigSchema, withFonts } from "../core/frontSchema";
@@ -1366,6 +1368,24 @@ export function App({ host }: { host: Host }) {
   // heading is a slide. Everything here reads the slides from the editor's blocks
   // and writes back what an author would: `_slide` and `_frame` lines.
   const [docTick, setDocTick] = useState(0);
+  // The included partials' parameters, which the Variables pane offers to copy into `_vars`.
+  const incRefs = useMemo(() => (doc ? includeRefs(editor.document as any[]) : []), [docTick, doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const incParams = useIncludeParams(host, docPath, incRefs, vars);
+  const varNames = useMemo(() => {
+    try { return new Set(readVars(doc?.front ?? "").map((r) => r.name)); } catch { return new Set<string>(); }
+  }, [doc?.front]);
+  const toggleParams = (ps: IncludeParam[], on: boolean) => {
+    if (!doc || !ps.length) return;
+    let front = doc.front;
+    try {
+      for (const p of ps) front = on ? addVar(front, p.name, p.default, p.note, p.text) : removeVar(front, p.name);
+    } catch (e: any) {
+      setStatus(`Couldn't change _vars: ${e?.message ?? e}`);
+      return;
+    }
+    applyFront(front);
+    setStatus(on ? `Added to _vars: ${ps.map((p) => p.name).join(", ")}` : `Taken out of _vars: ${ps.map((p) => p.name).join(", ")}`);
+  };
   const [topCursor, setTopCursor] = useState<string | null>(null);
   const shownRender = render?.ok ? render : lastGood;
   const slideMap = shownRender?.slides ?? null;
@@ -2021,7 +2041,7 @@ export function App({ host }: { host: Host }) {
               {varsError && <p className="ym-error vp-error">Stopped at an error, so later variables may be missing: {varsError}</p>}
               <VarsEditor front={doc.front} vars={vars} onChange={applyFront} onPopOut={popOut} />
               <h3 className="vp-h">All variables</h3>
-              <Inspector atCursor={atCursor} onInsert={insertVar} />
+              <Inspector atCursor={atCursor} onInsert={insertVar} params={incParams} inVars={varNames} onToggle={toggleParams} />
             </div>
           )}
           {panel === "settings" && doc && (

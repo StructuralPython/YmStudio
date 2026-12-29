@@ -733,3 +733,11 @@ kbd { font-size: 11px; opacity: .7; }
 /* Room between cards, so a run of them reads as separate blocks (--card-gap above and below).
    Inside a conditional's clause the cards sit a little closer, under their clause line. */
 .bn-block-group .bn-block-group .ym-card { --card-gap: 10px; }
+
+/* Included parameters into _vars (Inspector.tsx) */
+.tree.with-picks .row { grid-template-columns: 16px 16px auto minmax(0, 1fr) auto; }
+.tree .pick { margin: 0; align-self: center; accent-color: var(--accent); }
+.tree li.later > .row:has(.pick:focus-visible) { opacity: 1; }
+.inspector .insp-params { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; font-size: 13px; color: var(--ink); }
+.inspector .insp-params input { margin: 0; accent-color: var(--accent); }
+.inspector .insp-params .count { color: var(--mute); font-size: 12px; }

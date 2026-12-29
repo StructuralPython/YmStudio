@@ -47,3 +47,39 @@ export function writeVars(front: string, rows: VarRow[]): string {
   const out = doc.toString({ lineWidth: 80 });
   return out.trim() === "{}" ? "" : out;
 }
+
+/**
+ * The front matter with one `_vars` entry added (or its value replaced), the rest of
+ * the file as it was, comments included. 'note' becomes the entry's comment, as a
+ * partial's parameter has it: `span: 6.0  # m, the clear span`. 'text' is the value as
+ * the partial writes it, which wins over 'value' (JSON turns 6.0 into 6).
+ */
+export function addVar(front: string, name: string, value: unknown, note?: string | null, text?: string): string {
+  const doc = parseDocument(front.trim() ? front : "{}");
+  if (!isMap(doc.contents)) throw new Error("The front matter isn't a mapping.");
+  if (!front.trim()) (doc.contents as any).flow = false; // a new front matter: block style, not `{}`
+  let vars = doc.get("_vars", true);
+  if (!isMap(vars)) {
+    vars = doc.createNode({});
+    (vars as any).flow = false; // block style: an empty map is made as `{}`
+    doc.set("_vars", vars);
+  }
+  // 'text', the value as YAML, when there is one: it keeps `6.0` a float and a string's quotes.
+  const parsed = text !== undefined ? parseDocument(text) : null;
+  const node = parsed && !parsed.errors.length && parsed.contents ? parsed.contents : doc.createNode(value);
+  if (note) (node as any).comment = ` ${note}`;
+  (vars as any).set(name, node);
+  return doc.toString({ lineWidth: 80 });
+}
+
+/** The front matter without `_vars` entry 'name' (and without `_vars`, if that was its last). */
+export function removeVar(front: string, name: string): string {
+  if (!front.trim()) return front;
+  const doc = parseDocument(front);
+  const vars = doc.get("_vars", true);
+  if (!isMap(vars) || !vars.has(name)) return front;
+  vars.delete(name);
+  if (!vars.items.length) doc.delete("_vars");
+  const out = doc.toString({ lineWidth: 80 });
+  return out.trim() === "{}" ? "" : out;
+}

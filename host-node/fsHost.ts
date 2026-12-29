@@ -12,7 +12,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { promisify } from "node:util";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parse as parseYaml } from "yaml";
+import { Document, isMap, parseAllDocuments, parse as parseYaml } from "yaml";
 
 const run = promisify(execFile);
 
@@ -1062,7 +1062,8 @@ function inspectWithScript(docPath: string, text: string): Promise<unknown> {
 export interface PartialInfo {
   path?: string;
   about?: string | null;
-  params?: { name: string; default: unknown; note: string | null }[];
+  /** 'text': the default as the partial writes it (`6.0`, not the 6 that JSON makes of it) */
+  params?: { name: string; default: unknown; note: string | null; text?: string }[];
   needs?: { name: string; where: string }[];
   creates?: { name: string; where: string }[];
   headings?: string[];
@@ -1125,10 +1126,32 @@ async function askCompleter(request: Record<string, unknown>) {
 export async function partialInfo(docPath: string, ref: string): Promise<PartialInfo> {
   // Through the ym command's own daemon (ymprint 0.39+), which reads partials as it renders them.
   const worker = await ymDaemon(dirname(resolve(docPath)), true);
-  if (worker && daemon?.worker === worker && daemon.features.has("partial")) {
-    return answer(await worker.request({ cmd: "partial", doc: resolve(docPath), name: ref }, 30_000, undefined, { keepOnTimeout: true })) as PartialInfo;
-  }
-  return partialInfoWithScript(docPath, ref);
+  const info = worker && daemon?.worker === worker && daemon.features.has("partial")
+    ? answer(await worker.request({ cmd: "partial", doc: resolve(docPath), name: ref }, 30_000, undefined, { keepOnTimeout: true })) as PartialInfo
+    : await partialInfoWithScript(docPath, ref);
+  return withDefaultTexts(info);
+}
+
+/** Each parameter's default as the partial's `_vars` writes it, so a copy of it keeps `6.0` a float. */
+async function withDefaultTexts(info: PartialInfo): Promise<PartialInfo> {
+  if (!info.path || !info.params?.length) return info;
+  try {
+    for (const d of parseAllDocuments(await readFile(info.path, "utf8"))) {
+      if (!("contents" in d) || !isMap(d.contents)) continue;
+      const vars = d.contents.get("_vars", true);
+      if (!isMap(vars)) continue;
+      for (const pair of vars.items) {
+        const p = info.params.find((x) => x.name === String((pair.key as any)?.value ?? pair.key));
+        const v = pair.value as any;
+        if (!p || !v) continue;
+        const bare = v.clone();
+        bare.comment = bare.commentBefore = undefined; // the note travels on its own
+        p.text = new Document(bare).toString({ lineWidth: 0 }).trimEnd();
+      }
+      break;
+    }
+  } catch { /* the defaults as JSON have them */ }
+  return info;
 }
 
 /** An older ymprint: YmStudio's own reader, run on its Python (it uses ymprint.partials when there is one). */
