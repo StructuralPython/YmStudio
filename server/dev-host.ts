@@ -5,6 +5,9 @@
  *   YM_DOC=examples/demo/report.yml YM_CMD="uv run --project ../ymprint ym" npm run dev
  */
 import { createServer } from "node:http";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -52,6 +55,13 @@ createServer(async (req, res) => {
     switch (url.pathname) {
       case "/api/apps":
         return json(200, listApps(appsDir, (m) => `/api/apps/${m.name}/${m.entry}`, HOST_PROTOCOLS));
+      case "/api/about": {
+        const v = await fsHost.toolVersions();
+        // package.json's version is set from the tag only when a release is built: say which commit this is.
+        const git = await promisify(execFile)("git", ["describe", "--tags", "--always", "--dirty"], { cwd: fileURLToPath(new URL("..", import.meta.url)) }).then((r) => r.stdout.trim(), () => "?");
+        return json(200, { ymstudio: `development build, ${git}`, ymprint: v.ymprint, error: v.error,
+          details: [`Python ${v.python ?? "?"}`, `Node ${process.versions.node}`, `${process.platform} ${process.arch}`] });
+      }
       case "/api/initial":
         return json(200, { path: process.env.YM_DOC ? resolve(process.env.YM_DOC) : null });
       case "/api/open":

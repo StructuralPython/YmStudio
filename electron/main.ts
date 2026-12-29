@@ -412,6 +412,21 @@ handle("rename-file", (path: string, stem: string) => fsHost.renameFile(path, st
 handle("delete-file", (path: string) => fsHost.deleteFile(path, (p) => shell.trashItem(p)));
 handle("init-project", (folder: string) => fsHost.initProject(folder));
 handle("recent", () => recent().filter((p) => existsSync(p)));
+handle("about", async () => {
+  const v = await fsHost.toolVersions();
+  const source = readSettings().ymSource;
+  return {
+    ymstudio: app.getVersion(),
+    ymprint: v.ymprint,
+    error: v.error,
+    details: [
+      `Python ${v.python ?? "?"}`,
+      `Electron ${process.versions.electron}`,
+      `${process.platform} ${process.arch} ${osRelease()}`,
+      `ymprint from: ${process.env.YM_CMD ? "YM_CMD" : source === "bundled" ? "YmStudio's own" : source ?? "not chosen"}`,
+    ],
+  };
+});
 handle("project", (path: string) => fsHost.projectInfo(path));
 handle("project-add", (path: string, partial?: boolean, data?: boolean) => fsHost.addToProject(path, { partial: !!partial, data: !!data }));
 ipcMain.handle("ym:project-build", (e, path: string, all: boolean, token: string) =>
@@ -679,6 +694,8 @@ app.whenReady().then(() => {
           { type: "separator" },
           { label: "YmStudio on GitHub", click: () => shell.openExternal("https://github.com/StructuralPython/YmStudio") },
           { label: "ymprint documentation", click: () => shell.openExternal("https://github.com/StructuralPython/ymprint") },
+          { type: "separator" },
+          { label: "About YmStudio", click: () => menu("about") },
         ],
       },
     ]),

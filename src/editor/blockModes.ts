@@ -18,7 +18,10 @@
  *                                 copied stays to paste in another document
  *                z              → put back the block deleted (or cut) last
  *                Ctrl Z, Ctrl Y → undo, redo
- *   A click in a block is edit mode.
+ *   A click in a field (or in text) is edit mode; a click elsewhere on a card
+ *   (its head, a label, its padding) is command mode on it, to copy, cut or
+ *   delete it. Focus leaving a card's field for nowhere is command mode too,
+ *   so a card is always in one state or the other.
  *
  * In command mode the keyboard focus is on a sink outside the editor, so
  * nothing has a caret and no key types.
@@ -75,6 +78,32 @@ function blockOfFocus(ed: Ed): string | null {
   }
 }
 
+/** What on a card takes a press itself (to type in, or a popup's): anything else selects the card. */
+const CONTROLS = "input, textarea, select, .cm-editor, .cm-tooltip, [contenteditable='true'], [role='slider'], [role='separator'], [role='dialog'], [role='listbox'], [role='option'], iframe, canvas, video";
+/** A card's buttons: they act on the click, and the press selects the card (no focus of their own to strand). */
+const BUTTONS = "button, summary, a[href], [role='button']";
+/** Text worth selecting on a card (an error, an output): a click there still selects the card, after the mouse is up. */
+const SELECTABLE = "pre, .ym-output, .out-area, .ym-error, .ym-render-error";
+
+// A card, or BlockNote's frame around it (its padding, its edge).
+const CARD = ".bn-editor .ym-card, .bn-editor .ym-clause, .bn-editor .bn-block-content[data-content-type='ym'], .bn-editor .bn-block-content[data-content-type='ymClause']";
+
+/** The block a card (or a conditional's clause) belongs to, for an element in it. */
+export function cardBlockOf(el: Element | null): string | null {
+  return el?.closest?.(CARD)?.closest<HTMLElement>(".bn-block[data-id]")?.dataset.id ?? null;
+}
+
+/** 'el' is in one of a card's own controls, or text to select (not the editor around the card, which is contenteditable). */
+function inCard(el: HTMLElement, selector: string): boolean {
+  const hit = el.closest(selector);
+  return Boolean(hit && el.closest(CARD)?.contains(hit));
+}
+
+// When the mouse last went down in the document: ProseMirror's selected block
+// from a click is command mode, from the keyboard edit mode (App's settleNodeSelection).
+let pointerAt = 0;
+export const fromPointer = () => Date.now() - pointerAt < 600;
+
 /** A menu or popover of BlockNote's is open (its own Esc closes it). */
 const menuOpen = () => Boolean(document.querySelector(".bn-suggestion-menu, .bn-grid-suggestion-menu, [data-floating-ui-portal] .bn-toolbar"));
 
@@ -91,6 +120,14 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
   const deleted = useRef<{ block: any; place: Place }[]>([]);
   const lastD = useRef(0);
 
+  // Command mode from a click: the card is where the pointer is, and scrolling it into view
+  // would move it from under the mouse before the click lands (a button on a tall card).
+  const noScroll = useRef(false);
+  const quietly = (fn: () => void) => {
+    noScroll.current = true;
+    fn();
+    setTimeout(() => (noScroll.current = false), 150); // past the highlight's effect, whether or not the block changed
+  };
   const toCommand = useCallback((id: string | null, keepAnchor = false) => {
     if (!keepAnchor) anchor.current = null;
     commandRef.current = id;
@@ -147,7 +184,7 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
     if (!command) return;
     const els = (range.length ? range : [command]).map(blockElement).filter((e): e is HTMLElement => Boolean(e));
     for (const el of els) el.classList.add("ym-cmd");
-    blockElement(command)?.scrollIntoView({ block: "nearest" });
+    if (!noScroll.current) blockElement(command)?.scrollIntoView({ block: "nearest" });
     return () => els.forEach((el) => el.classList.remove("ym-cmd"));
   }, [command, range]);
 
@@ -162,6 +199,72 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
     document.addEventListener("focusin", onFocus);
     return () => document.removeEventListener("focusin", onFocus);
   }, []);
+
+  // On a card: a click outside its controls selects it (command mode); Esc that no
+  // field used, and focus leaving its fields for nowhere, are command mode too.
+  useEffect(() => {
+    if (!enabled) return;
+    let selecting: string | null = null;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t?.closest?.(".bn-editor")) return;
+      pointerAt = Date.now();
+      if (e.button !== 0) return;
+      const id = cardBlockOf(t);
+      if (!id || inCard(t, CONTROLS)) return;
+      if (inCard(t, SELECTABLE) && !inCard(t, BUTTONS)) {
+        selecting = id; // after the mouse is up, unless text was selected
+        return;
+      }
+      // No caret, no label sending focus to its field, and not to ProseMirror, which
+      // would select the block and take the focus back when the mouse comes up.
+      e.preventDefault();
+      e.stopPropagation();
+      quietly(() => toCommand(id));
+    };
+    const onUp = () => {
+      const id = selecting;
+      selecting = null;
+      if (id && (window.getSelection()?.isCollapsed ?? true)) quietly(() => toCommand(id));
+    };
+    // A label passes its click to its field: not when the press selected the card.
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && cardBlockOf(t) && !inCard(t, CONTROLS) && !inCard(t, BUTTONS) && inCard(t, "label")) e.preventDefault();
+    };
+    const onKeyFirst = () => (pointerAt = 0); // what follows a key is the keyboard's
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      const id = cardBlockOf(e.target as Element);
+      if (!id || menuOpen()) return;
+      e.preventDefault();
+      toCommand(id);
+    };
+    const onOut = (e: FocusEvent) => {
+      const id = cardBlockOf(e.target as Element);
+      if (!id) return;
+      requestAnimationFrame(() => {
+        const now = document.activeElement;
+        // The window losing focus keeps its active element; a field re-made as you type takes it back at once.
+        if (commandRef.current || (now && now !== document.body)) return;
+        if (editor.getBlock(id)) toCommand(id);
+      });
+    };
+    document.addEventListener("mousedown", onDown, true);
+    document.addEventListener("mouseup", onUp, true);
+    document.addEventListener("click", onClick, true);
+    window.addEventListener("keydown", onKeyFirst, true);
+    window.addEventListener("keydown", onEsc); // bubbling: after the field had its chance
+    document.addEventListener("focusout", onOut);
+    return () => {
+      document.removeEventListener("mousedown", onDown, true);
+      document.removeEventListener("mouseup", onUp, true);
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("keydown", onKeyFirst, true);
+      window.removeEventListener("keydown", onEsc);
+      document.removeEventListener("focusout", onOut);
+    };
+  }, [editor, enabled, toCommand]);
 
   // A card's Esc (its main field) asks for command mode on its block.
   useEffect(() => {

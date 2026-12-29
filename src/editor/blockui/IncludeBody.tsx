@@ -3,9 +3,11 @@
  * (partial_info.py, which reads the partial without running it):
  *
  * - Partial: the document's data names that are partials, offered as you type.
- * - Parameters: the partial's `_vars`, with their defaults as placeholders and
- *   their comments as notes; then the names it uses but doesn't declare, marked
- *   as given here, found in the document before this block, or missing.
+ * - Vars: a mapping to take parameters from, usually a `$var` (ymprint 0.42+).
+ * - Parameters, folded away until opened: the partial's `_vars`, with their
+ *   defaults as placeholders and their comments as notes; then the names it uses
+ *   but doesn't declare, marked as given here, given by Vars, found in the
+ *   document before this block, or missing.
  * - Namespace, and what the include leaves behind: `b1.M_f`… with one, the
  *   names it sets in the document without.
  */
@@ -14,10 +16,12 @@ import { parse } from "yaml";
 import { useEnv } from "../store";
 import { keptText } from "../../core/keptText";
 import { useKeptText } from "../useKeptText";
+import { resolvePath } from "../../core/vars";
+import { VarInput } from "../vars/VarInput";
 import type { PartialInfo } from "../../host/host";
 
 type Json = Record<string, any>;
-interface IncludeValue { path?: string; with?: Json; namespace?: string }
+interface IncludeValue { path?: string; vars?: unknown; with?: Json; namespace?: string }
 
 const stop = {
   onKeyDown: (e: React.KeyboardEvent) => { if (!e.ctrlKey && !e.metaKey && e.key !== "Escape") e.stopPropagation(); },
@@ -33,8 +37,19 @@ export function asInclude(value: unknown): IncludeValue {
 export function fromInclude(v: IncludeValue): unknown {
   const withs = v.with && Object.keys(v.with).length ? v.with : undefined;
   const ns = v.namespace?.trim() || undefined;
-  if (!withs && !ns) return v.path ?? "";
-  return { path: v.path ?? "", ...(withs ? { with: withs } : {}), ...(ns ? { namespace: ns } : {}) };
+  const vars = v.vars === "" || v.vars == null ? undefined : v.vars;
+  if (!withs && !ns && vars === undefined) return v.path ?? "";
+  return { path: v.path ?? "", ...(vars !== undefined ? { vars } : {}), ...(withs ? { with: withs } : {}), ...(ns ? { namespace: ns } : {}) };
+}
+
+/** The names a Vars value gives: an inline mapping's keys, or a `$var`'s from the last run (null: not known). */
+export function varsNames(vars: unknown, known?: { name: string; children?: { name: string }[] }[]): Set<string> | null {
+  if (vars && typeof vars === "object" && !Array.isArray(vars)) return new Set(Object.keys(vars));
+  if (typeof vars === "string" && vars.trim().startsWith("$") && known) {
+    const hit = resolvePath(known as any, vars.trim());
+    return hit?.children ? new Set(hit.children.map((c) => c.name)) : null;
+  }
+  return null;
 }
 
 /** A typed value as YAML reads it (6 is a number, true a yes/no); `$name` and text stay text. */
@@ -56,6 +71,17 @@ export function fieldText(typed: string, value: unknown): string {
   return keptText(typed, value, readValue);
 }
 
+/** Vars: a `$var` (with completion), or a mapping typed inline as YAML (`{span: 7.5}`). */
+function VarsInput({ value, onChange, available }: { value: unknown; onChange: (v: unknown) => void; available?: Set<string> }) {
+  const [text, setText] = useKeptText(value, readValue);
+  return (
+    <div {...stop}>
+      <VarInput value={text} available={available} offerChildren={false} placeholder="$name of a mapping, e.g. $b01, or {span: 7.5}"
+        onChange={(t) => { setText(t); onChange(readValue(t)); }} />
+    </div>
+  );
+}
+
 /** A parameter's field: its text kept as typed (keptText), passing on what it reads as. */
 function ParamInput({ value, onText, placeholder }: { value: unknown; onText: (text: string) => void; placeholder?: string }) {
   const [text, setText] = useKeptText(value, readValue);
@@ -70,7 +96,8 @@ export function IncludeBody({ value, onChange, available, raw }: {
   /** The plain YAML editor, for what the form doesn't cover */
   raw: ReactNode;
 }) {
-  const { host, docPath } = useEnv();
+  const { host, docPath, vars: inspected } = useEnv();
+  const [open, setOpen] = useState(false);
   const v = asInclude(value);
   const [info, setInfo] = useState<PartialInfo | null>(null);
   const [partials, setPartials] = useState<string[]>([]);
@@ -101,6 +128,18 @@ export function IncludeBody({ value, onChange, available, raw }: {
   const needs = (info?.needs ?? []).filter((n) => !params.some((p) => p.name === n.name));
   const extra = Object.keys(withs).filter((k) => !params.some((p) => p.name === k) && !needs.some((n) => n.name === k));
   const ns = v.namespace?.trim();
+  const fromVars = varsNames(v.vars, inspected?.vars);
+  const names = [...params.map((p) => p.name), ...needs.map((n) => n.name)];
+  const givenHere = names.filter((n) => n in withs).length + extra.length;
+  const byVarsCount = names.filter((n) => !(n in withs) && fromVars?.has(n)).length;
+  const missing = !!available && needs.some((n) => !(n.name in withs) && !fromVars?.has(n.name) && !available.has(n.name));
+  const total = params.length + needs.length + extra.length;
+  const summary = [
+    `${total} in all`,
+    givenHere && `${givenHere === total ? "all" : givenHere} given here`,
+    byVarsCount && `${byVarsCount === total ? "all" : byVarsCount} from Vars`,
+    missing && "some missing",
+  ].filter(Boolean).join(" · ");
   const gives = useMemo(() => {
     const names = (info?.creates ?? []).map((c) => c.name);
     // With a namespace, its parameters go under it too.
@@ -118,36 +157,46 @@ export function IncludeBody({ value, onChange, available, raw }: {
       </label>
       {info?.error && <p className="ym-error">{info.error}</p>}
       {info?.about && <p className="inc-about">{info.about}</p>}
+      <label className="ym-row inc-vars">
+        <span>Vars</span>
+        <VarsInput value={v.vars} available={available} onChange={(vars) => onChange(fromInclude({ ...v, vars }))} />
+      </label>
       {info && !info.error && (
         <>
-          {(params.length > 0 || needs.length > 0 || extra.length > 0) && <h4 className="inc-h">With</h4>}
-          {params.map((p) => {
+          {total > 0 && (
+            <button type="button" className={`inc-fold${missing ? " inc-fold-missing" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+              <span aria-hidden>{open ? "▾" : "▸"}</span> Parameters
+              <small>{summary}</small>
+            </button>
+          )}
+          {open && params.map((p) => {
+            const byVars = !(p.name in withs) && !!fromVars?.has(p.name);
             // Without a namespace, a default only fills a name the document hasn't set (ymprint's _shared_scope).
-            const fromDoc = !ns && !(p.name in withs) && !!available?.has(p.name);
+            const fromDoc = !ns && !(p.name in withs) && !byVars && !!available?.has(p.name);
             return (
               <label key={p.name} className="ym-row inc-param" title={p.note ?? undefined}>
                 <span>{p.name}</span>
-                <ParamInput value={withs[p.name]} placeholder={fromDoc ? "the document's" : `${show(p.default) || "\"\""} (default)`} onText={(t) => setWith(p.name, t)} />
+                <ParamInput value={withs[p.name]} placeholder={byVars ? "from Vars" : fromDoc ? "the document's" : `${show(p.default) || "\"\""} (default)`} onText={(t) => setWith(p.name, t)} />
                 {(p.note || fromDoc) && <small className="inc-note">{[p.note, fromDoc && "the document has it, so the default isn't used"].filter(Boolean).join(" · ")}</small>}
               </label>
             );
           })}
-          {needs.map((n) => {
-            const given = n.name in withs;
+          {open && needs.map((n) => {
+            const given = n.name in withs || !!fromVars?.has(n.name);
             const fromDoc = !given && available?.has(n.name);
             // Before the first run, whether the document sets it isn't known yet.
             const unknown = !given && !available;
             return (
               <label key={n.name} className={`ym-row inc-param ${given || fromDoc || unknown ? "" : "inc-missing"}`}>
                 <span>{n.name}</span>
-                <ParamInput value={withs[n.name]} placeholder={fromDoc ? "the document's" : unknown ? "" : "needed"} onText={(t) => setWith(n.name, t)} />
+                <ParamInput value={withs[n.name]} placeholder={!(n.name in withs) && given ? "from Vars" : fromDoc ? "the document's" : unknown ? "" : "needed"} onText={(t) => setWith(n.name, t)} />
                 <small className="inc-note">
                   {given ? `used in ${n.where}` : unknown ? `used in ${n.where}: give it here, or the document may set it` : fromDoc ? `from the document (used in ${n.where})` : `not set: give it here, or set it before this block (used in ${n.where})`}
                 </small>
               </label>
             );
           })}
-          {extra.map((k) => (
+          {open && extra.map((k) => (
             <label key={k} className="ym-row inc-param inc-extra">
               <span>{k}</span>
               <ParamInput value={withs[k]} onText={(t) => setWith(k, t)} />

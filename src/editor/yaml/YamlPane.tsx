@@ -4,6 +4,7 @@
  * while it has focus (so nothing is reformatted under the cursor). Leaving the
  * pane shows the YAML as it will be saved.
  */
+import { multiCursor } from "../code/multiCursor";
 import { yaml as yamlLang } from "@codemirror/lang-yaml";
 import { indentWithTab } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
@@ -63,6 +64,7 @@ export function YamlPane({ value, onEdit, problems, onBlur }: Props) {
         doc: value,
         extensions: [
           basicSetup,
+          multiCursor(),
           yamlLang(),
           lintGutter(),
           theme,
