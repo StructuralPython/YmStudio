@@ -8,6 +8,8 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**New in 0.8.5: conditional content.** Type `/conditional` for a card that shows its Then clause when a condition holds and its Else clause when it doesn't, e.g. `span > 6`, written as in a `_py` block (no `$`, no function calls). A clause holds any content, other conditionals too, and folds away with ▸. While you're inside a conditional, it and its clauses are outlined. Cards now have two states only: a click or an arrow onto a card puts the caret in it (edit mode), and **Esc** highlights it (command mode); the light-blue "selected" frame is gone. YmStudio's own ymprint is now 0.43.1, which `_conditional` needs (0.43.0 for the block, 0.43.1 for errors on the right card). **Update to the tested versions** in Settings gets it.
+
 **In 0.8.4:** Clicking a variable in the Variables pane while a block card has the cursor adds the variable in a new paragraph after the card. Before, it replaced the card. YmStudio's own ymprint is now 0.41.4: when a block value can take more than one shape and fails, the error names only the shape you meant. **Update to the tested versions** in Settings gets it.
 
 **In 0.8.3:** A plugin block field that its schema marks as a file path (`"format": "path"`) is now a text field on the card, even when it is named `source`. Before, a `source` field always opened as Python code.
