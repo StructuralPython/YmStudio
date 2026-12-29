@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { BuildResult, BuildStep, Host, ProjectInfo, ProjectStep } from "../host/host";
 import { dirName, joinPath } from "../core/paths";
+import { FolderTree, type TreeFile } from "./FolderTree";
 
 type Project = Extract<ProjectInfo, { config: string }>;
 
@@ -78,7 +79,15 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   // Outside any project, the pane lists the opened folder, else the document's own.
   const folder = openedFolder ?? (docPath ? dirName(docPath) : null);
   // A folder that isn't a ymprint project: its documents, to open, and a way to make it one.
-  const [listing, setListing] = useState<{ root: string; files: string[]; truncated: boolean } | null>(null);
+  const [listing, setListing] = useState<{ root: string; files: string[]; dirs?: string[]; truncated: boolean } | null>(null);
+  /** In a project: the build view, or the folders as a tree (kept between sessions). */
+  const [view, setView] = useState<"project" | "folders">(() => {
+    try { return localStorage.getItem("ym.pjView") === "folders" ? "folders" : "project"; } catch { return "project"; }
+  });
+  const showView = (v: "project" | "folders") => {
+    setView(v);
+    try { localStorage.setItem("ym.pjView", v); } catch { /* not kept */ }
+  };
   const seq = useRef(0);
   // Right click (or the Menu key, Shift F10) on a document: rename, delete.
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
@@ -117,7 +126,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
     if (focusRequest === focused.current || (!project && !listing)) return;
     focused.current = focusRequest;
     const pane = document.getElementById("project-pane");
-    (pane?.querySelector<HTMLElement>(".pj-file:not(:disabled)") ?? pane)?.focus();
+    (pane?.querySelector<HTMLElement>(".pj-file:not(:disabled), .pj-row[tabindex='0']") ?? pane)?.focus();
   }, [focusRequest, project, listing]);
 
   const build = async (all = false) => {
@@ -192,6 +201,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
       setNote(String(e?.message ?? e));
     }
   };
+  /** A note from the folder tree outlives the re-read that opening a moved document makes. */
+  const treeNote = (n: string | null) => { keptNote.current = n; setNote(n); };
   const focusFile = (path: string) => requestAnimationFrame(() =>
     document.querySelector<HTMLElement>(`#project-pane .pj-file[data-path="${CSS.escape(path)}"]`)?.focus());
 
@@ -278,7 +289,6 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
       else return;
       e.preventDefault();
     };
-    const groups = groupPaths(listing.files);
     const current = docPath && samePath(docPath);
     return (
       <nav className="project" id="project-pane" aria-label="Folder" tabIndex={-1} onKeyDown={onFolderKey} aria-keyshortcuts="N P">
@@ -286,38 +296,26 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
           <b title={folder}>{folder.split(/[\\/]/).filter(Boolean).pop()}</b>
           <button className="x" onClick={onClose} title="Hide (Ctrl B)">×</button>
         </header>
-        <div className="pj-actions">
-          <button onClick={() => setAdding((a) => !a)} title="A new document in this folder">+ <u>N</u>ew</button>
-          <button onClick={makeProject} title="Start a ymprint project here, as ymproj init: then ym build, and new documents registered">Make it a <u>p</u>roject</button>
-          <button onClick={refresh} title="Read the folder again">↻</button>
-        </div>
-        {adding && (
-          <form className="pj-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
-            <input autoFocus placeholder="folder/name.yml" value={newPath} onChange={(e) => setNewPath(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setAdding(false)} />
-            <small>In {folder}.</small>
-          </form>
-        )}
-        <p className="pj-note">Not a ymprint project yet: its documents are listed here.</p>
-        {note && <p className="pj-note">{note}</p>}
-        {!listing.files.some((f) => !PY.test(f)) && <p className="pj-note">No .yml documents in this folder.</p>}
-        <ul className="pj-list">
-          {groups.map(([dir, files]) => (
-            <li key={dir || "."} className="pj-dir">
-              {dir && <span className="pj-dirname">{dir}/</span>}
-              <ul>
-                {files.map((f) => {
-                  const abs = joinPath(folder, f);
-                  return (
-                    <li key={f} className={["pj-item", current && current(abs) ? "on" : "", PY.test(f) ? "python" : "document"].join(" ")}>
-                      {fileEntry(abs, f.split("/").pop()!, f)}
-                    </li>
-                  );
-                })}
-              </ul>
-            </li>
-          ))}
-        </ul>
+        <FolderTree host={host} root={listing.root} files={listing.files} dirs={dirsOf(listing)} docPath={docPath} inProject={false}
+          isCurrent={(a) => Boolean(current && current(a))}
+          fileInfo={(rel) => ({ open: () => onOpen(joinPath(listing.root, rel)), title: rel })}
+          onNote={treeNote} onChanged={refresh} beforeChange={beforeFileChange} onMoved={onRenamed} onDelete={doDelete}
+          toolbar={<>
+            <button onClick={() => setAdding((a) => !a)} title="A new document in this folder">+ <u>N</u>ew</button>
+            <button onClick={makeProject} title="Start a ymprint project here, as ymproj init: then ym build, and new documents registered">Make it a <u>p</u>roject</button>
+            <button onClick={refresh} title="Read the folder again">↻</button>
+          </>}>
+          {adding && (
+            <form className="pj-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
+              <input autoFocus placeholder="folder/name.yml" value={newPath} onChange={(e) => setNewPath(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setAdding(false)} />
+              <small>In {folder}.</small>
+            </form>
+          )}
+          <p className="pj-note">Not a ymprint project yet: its documents are listed here.</p>
+          {note && <p className="pj-note">{note}</p>}
+          {!listing.files.some((f) => !PY.test(f)) && <p className="pj-note">No .yml documents in this folder.</p>}
+        </FolderTree>
         {listing.truncated && <p className="pj-note">Only the first {listing.files.length} documents are listed.</p>}
         {menuEl}
       </nav>
@@ -342,34 +340,16 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const statusOf = (s: ProjectStep) => live[s.id]?.status ?? s.status;
   const current = docPath && samePath(docPath);
 
-  // With focus in the pane (Ctrl 8), single letters run its buttons: b, a, n.
-  const onKey = (e: KeyboardEvent) => {
-    if (arrows(e) || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea")) return;
-    const k = e.key.toLowerCase();
-    if (k === "b") build(false);
-    else if (k === "a") build(true);
-    else if (k === "n") setAdding(true);
-    else return;
-    e.preventDefault();
-  };
-
-  return (
-    <nav className="project" id="project-pane" aria-label="Project" tabIndex={-1} onKeyDown={onKey}
-      aria-keyshortcuts="B A N">
-      <header>
-        <b title={project.config}>{project.name.replace(/\.ymprint\.ya?ml$/, "")}</b>
-        <button className="x" onClick={onClose} title="Hide the project">×</button>
-      </header>
-      <div className="pj-actions">
-        <button className="primary" onClick={() => build(false)} disabled={building} title="ym build: render what is out of date, in dependency order">
+  const actionButtons = <>
+    <button className="primary" onClick={() => build(false)} disabled={building} title="ym build: render what is out of date, in dependency order">
           {building ? "Building…" : <><u>B</u>uild</>}
         </button>
         <button onClick={() => build(true)} disabled={building} title="ym build --all: rebuild everything"><u>A</u>ll</button>
         <button onClick={() => setAdding((a) => !a)} title="Add a document to the project, as ymproj add">+ <u>N</u>ew</button>
         <button onClick={() => onOpen(project.config)} title="Edit the project config: house style, data sources, build">Config</button>
         <button onClick={refresh} title="Read the project again">↻</button>
-      </div>
-      {adding && (
+  </>;
+  const addForm = (adding && (
         <form className="pj-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <div className="pj-kind" role="radiogroup" aria-label="What to make">
             {(["document", "partial", "data"] as const).map((k) => (
@@ -394,7 +374,63 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
             ? <>In {project.root}. Documents read it by its file's name: <code>{"{{ "}{partialName(newPath)}{" }}"}</code>.</>
             : <>In {project.root}. The project's naming rules apply.</>}</small>
         </form>
-      )}
+      ));
+
+  // The Folders tab: every file listed, and the build steps (data files of any kind too).
+  const stepByRel = new Map(project.steps.filter((s) => !s.id.startsWith("../")).map((s) => [s.id, s]));
+  const treeFiles = [...new Set([...(listing?.files ?? []), ...stepByRel.keys()])];
+  const treeInfo = (rel: string): TreeFile => {
+    const abs = joinPath(project.root, rel);
+    const s = stepByRel.get(rel);
+    if (!s) return { open: () => onOpen(abs, PY.test(rel) ? undefined : { maybeData: true }), title: rel };
+    const status = statusOf(s);
+    const inert = s.kind !== "document" && !(s.kind === "data" && TEXT_DATA.test(s.path)) && !PY.test(s.path);
+    return {
+      open: inert ? null : () => onOpen(s.path, s.kind === "data" ? { data: true } : undefined),
+      title: [s.id, s.reasons.join("; ")].filter(Boolean).join("\n"),
+      badge: <span className={`pj-status s-${status.replace(/\s+/g, "-")}`}>{STATUS_LABEL[status] ?? status}</span>,
+    };
+  };
+
+  // With focus in the pane (Ctrl 8), single letters run its buttons: b, a, n.
+  const onKey = (e: KeyboardEvent) => {
+    if (arrows(e) || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea")) return;
+    const k = e.key.toLowerCase();
+    if (k === "b") build(false);
+    else if (k === "a") build(true);
+    else if (k === "n") setAdding(true);
+    else return;
+    e.preventDefault();
+  };
+
+  return (
+    <nav className="project" id="project-pane" aria-label="Project" tabIndex={-1} onKeyDown={onKey}
+      aria-keyshortcuts="B A N">
+      <header>
+        <b title={project.config}>{project.name.replace(/\.ymprint\.ya?ml$/, "")}</b>
+        <button className="x" onClick={onClose} title="Hide the project">×</button>
+      </header>
+      <div className="pj-tabs" role="tablist" aria-label="Show">
+        {(["project", "folders"] as const).map((v) => (
+          <button key={v} role="tab" aria-selected={view === v} className={view === v ? "on" : ""} onClick={() => showView(v)}
+            title={v === "project" ? "What ym build makes, and its status" : "The project's folders: make, rename and move folders and files"}>
+            {v === "project" ? "Project" : "Folders"}
+          </button>
+        ))}
+      </div>
+      {view === "folders" ? (
+        <FolderTree host={host} root={project.root} files={treeFiles} dirs={dirsOf(listing, treeFiles)} docPath={docPath} inProject
+          isCurrent={(a) => Boolean(current && current(a))} fileInfo={treeInfo}
+          onNote={treeNote} onChanged={refresh} beforeChange={beforeFileChange} onMoved={onRenamed} onDelete={doDelete}
+          toolbar={actionButtons}>
+          {addForm}
+          {project.problem && <p className="pj-note warn">{project.problem}</p>}
+          {note && <p className="pj-note">{note}</p>}
+          {(result || building) && <BuildSummary result={result} live={live} building={building} />}
+        </FolderTree>
+      ) : <>
+      <div className="pj-actions">{actionButtons}</div>
+      {addForm}
       {project.problem && <p className="pj-note warn">{project.problem}</p>}
       {note && <p className="pj-note">{note}</p>}
       {(result || building) && <BuildSummary result={result} live={live} building={building} />}
@@ -486,9 +522,18 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
           </ul>
         </>
       )}
+      </>}
       {menuEl}
     </nav>
   );
+}
+
+/** Folders of a listing (an older host gives none: those that hold its files). */
+function dirsOf(listing: { dirs?: string[]; files: string[] } | null, files: string[] = listing?.files ?? []): string[] {
+  const parent = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+  const out = new Set(listing?.dirs ?? []);
+  for (const f of files) for (let d = parent(f); d; d = parent(d)) out.add(d);
+  return [...out];
 }
 
 /** Data files YmStudio edits as text. */

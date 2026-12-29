@@ -134,6 +134,14 @@ createServer(async (req, res) => {
         const { path } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.deleteFile(path));
       }
+      case "/api/create-folder": {
+        const { path } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.createFolder(path));
+      }
+      case "/api/move-path": {
+        const { path, to } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.movePath(path, to));
+      }
       case "/api/save-as": {
         const { from, to, text } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.saveDocumentAs(from, to, text));

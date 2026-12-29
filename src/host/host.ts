@@ -77,7 +77,12 @@ export interface Host {
   /** Removes an untitled document left empty. */
   discardUntitled(path: string): Promise<void>;
   /** The YAML documents in a folder and its subfolders, relative to it. */
-  listFolder(path: string): Promise<{ root: string; files: string[]; truncated: boolean }>;
+  /** 'dirs': every folder under it (empty ones too), relative with "/"; not from an older host */
+  listFolder(path: string): Promise<{ root: string; files: string[]; dirs?: string[]; truncated: boolean }>;
+  /** Makes a folder; an existing one is an error */
+  createFolder(path: string): Promise<{ path: string }>;
+  /** Renames or moves a file or folder; in a project the config's entries follow */
+  movePath(path: string, to: string): Promise<{ path: string; changes: string[]; notes: string[] }>;
   /** Python completions at 'line' (from 1) and 'column' (from 0): Jedi's if ymprint's Python has it, else names only. */
   completePython(docPath: string, source: string, line: number, column: number): Promise<{ jedi: boolean; items: { name: string; complete: string; type: string; description: string }[] }>;
   /** The call the cursor is in: each signature's parameters, and the one the cursor is at (null: none). */

@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld("ymBridge", {
   signaturePython: (doc: string, source: string, line: number, column: number) => invoke("signature-python", doc, source, line, column),
   renameFile: (path: string, stem: string) => invoke("rename-file", path, stem),
   deleteFile: (path: string) => invoke("delete-file", path),
+  createFolder: (path: string) => invoke("create-folder", path),
+  movePath: (path: string, to: string) => invoke("move-path", path, to),
   initProject: (folder: string) => invoke("init-project", folder),
   recent: () => invoke("recent"),
   project: (path: string) => invoke("project", path),

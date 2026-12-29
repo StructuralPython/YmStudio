@@ -25,6 +25,8 @@ export interface YmBridge {
   signaturePython(doc: string, source: string, line: number, column: number): Promise<any>;
   renameFile(path: string, stem: string): Promise<{ path: string; changes: string[]; notes: string[] }>;
   deleteFile(path: string): Promise<{ trashed: boolean; changes: string[]; notes: string[] }>;
+  createFolder(path: string): Promise<{ path: string }>;
+  movePath(path: string, to: string): Promise<{ path: string; changes: string[]; notes: string[] }>;
   initProject(folder: string): Promise<any>;
   recent(): Promise<string[]>;
   project(path: string): Promise<any>;
@@ -130,6 +132,8 @@ export function electronHost(b: YmBridge): Host {
     signaturePython: (d, source, line, column) => b.signaturePython(d, source, line, column),
     renameFile: (p, stem) => b.renameFile(p, stem),
     deleteFile: (p) => b.deleteFile(p),
+    createFolder: (p) => b.createFolder(p),
+    movePath: (p, to) => b.movePath(p, to),
     initProject: (f) => b.initProject(f),
     recentDocuments: () => b.recent(),
     project: (p) => b.project(p),
