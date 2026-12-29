@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { BuildResult, BuildStep, Host, ProjectInfo, ProjectStep } from "../host/host";
 import { dirName, joinPath } from "../core/paths";
-import { FolderTree, type TreeFile } from "./FolderTree";
+import { DETAIL, FolderTree, statusText, type TreeFile } from "./FolderTree";
+import { AllIcon, BuildIcon, ConfigIcon, FilePlusIcon, ProjectIcon, RefreshIcon } from "./paneIcons";
 
 type Project = Extract<ProjectInfo, { config: string }>;
 
@@ -172,8 +173,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   };
 
   /** What a rename or delete did to the project config, for the note under the buttons. */
-  const told = (first: string, r: { changes: string[]; notes: string[] }) =>
-    [first, ...r.changes.map((c) => `Project config: ${c}.`), ...r.notes].join(" ");
+  const told = (first: string, r: { changes: string[]; notes: string[] }) => statusText(first, r.changes, r.notes);
   const doRename = async (path: string, stem: string) => {
     setRenaming(null);
     if (!stem.trim() || stem.trim() === stemOf(path)) return;
@@ -301,9 +301,9 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
           fileInfo={(rel) => ({ open: () => onOpen(joinPath(listing.root, rel)), title: rel })}
           onNote={treeNote} onChanged={refresh} beforeChange={beforeFileChange} onMoved={onRenamed} onDelete={doDelete}
           toolbar={<>
-            <button onClick={() => setAdding((a) => !a)} title="A new document in this folder">+ <u>N</u>ew</button>
-            <button onClick={makeProject} title="Start a ymprint project here, as ymproj init: then ym build, and new documents registered">Make it a <u>p</u>roject</button>
-            <button onClick={refresh} title="Read the folder again">↻</button>
+            <button onClick={() => setAdding((a) => !a)} title="A new document in this folder"><FilePlusIcon /><u>N</u>ew</button>
+            <button onClick={makeProject} title="Make this folder a ymprint project (P), as ymproj init: then ym build, and new documents registered" aria-label="Make it a project"><ProjectIcon /><u>P</u>roject</button>
+            <button className="icon-only" onClick={refresh} title="Read the folder again" aria-label="Read the folder again"><RefreshIcon /></button>
           </>}>
           {adding && (
             <form className="pj-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
@@ -312,9 +312,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
               <small>In {folder}.</small>
             </form>
           )}
-          <p className="pj-note">Not a ymprint project yet: its documents are listed here.</p>
-          {note && <p className="pj-note">{note}</p>}
-          {!listing.files.some((f) => !PY.test(f)) && <p className="pj-note">No .yml documents in this folder.</p>}
+          <StatusBar note={note} hint={listing.files.some((f) => !PY.test(f)) ? "Not a ymprint project yet: its documents are listed here." : "Not a ymprint project yet, and no .yml documents in this folder."} />
         </FolderTree>
         {listing.truncated && <p className="pj-note">Only the first {listing.files.length} documents are listed.</p>}
         {menuEl}
@@ -340,14 +338,18 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const statusOf = (s: ProjectStep) => live[s.id]?.status ?? s.status;
   const current = docPath && samePath(docPath);
 
+  const nDocs = project.steps.filter((x) => x.kind === "document").length;
+  const nData = (project.sources ?? []).length;
+  const summary = `${nDocs} document${nDocs === 1 ? "" : "s"} in the build, ${nData} data source${nData === 1 ? "" : "s"}.`;
+  const statusBar = <StatusBar note={note} build={buildStatus(result, live, building)} problem={project.problem} hint={summary} />;
   const actionButtons = <>
     <button className="primary" onClick={() => build(false)} disabled={building} title="ym build: render what is out of date, in dependency order">
-          {building ? "Building…" : <><u>B</u>uild</>}
+          <BuildIcon />{building ? "Building…" : <><u>B</u>uild</>}
         </button>
-        <button onClick={() => build(true)} disabled={building} title="ym build --all: rebuild everything"><u>A</u>ll</button>
-        <button onClick={() => setAdding((a) => !a)} title="Add a document to the project, as ymproj add">+ <u>N</u>ew</button>
-        <button onClick={() => onOpen(project.config)} title="Edit the project config: house style, data sources, build">Config</button>
-        <button onClick={refresh} title="Read the project again">↻</button>
+        <button onClick={() => build(true)} disabled={building} title="ym build --all: rebuild everything"><AllIcon /><u>A</u>ll</button>
+        <button onClick={() => setAdding((a) => !a)} title="Add a document to the project, as ymproj add"><FilePlusIcon /><u>N</u>ew</button>
+        <button className="icon-only" onClick={() => onOpen(project.config)} title="Edit the project config: house style, data sources, build" aria-label="Project config"><ConfigIcon /></button>
+        <button className="icon-only" onClick={refresh} title="Read the project again" aria-label="Read the project again"><RefreshIcon /></button>
   </>;
   const addForm = (adding && (
         <form className="pj-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
@@ -379,13 +381,28 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   // The Folders tab: every file listed, and the build steps (data files of any kind too).
   const stepByRel = new Map(project.steps.filter((s) => !s.id.startsWith("../")).map((s) => [s.id, s]));
   const treeFiles = [...new Set([...(listing?.files ?? []), ...stepByRel.keys()])];
+  // Data sources read from a file, by path: their rows say which name documents use.
+  const sourceByRel = new Map((project.sources ?? []).filter((x) => !x.produced && x.origin).map((x) => [x.origin.replace(/^\.\//, ""), x.name]));
+  const inConfig = [...stepByRel.keys(), ...sourceByRel.keys()];
+  const folderNote = (rel: string) => {
+    const n = inConfig.filter((p) => p.startsWith(rel + "/")).length;
+    return n ? `${n} in config` : "";
+  };
   const treeInfo = (rel: string): TreeFile => {
     const abs = joinPath(project.root, rel);
     const s = stepByRel.get(rel);
+    const source = sourceByRel.get(rel);
+    if (!s && source) {
+      return {
+        open: TEXT_DATA.test(rel) ? () => onOpen(abs, { maybeData: true }) : null, kind: "data", title: `${rel}\nIn _data as ${source}`,
+        badge: <span className="pj-role">data: {source}</span>,
+      };
+    }
     if (!s) return { open: () => onOpen(abs, PY.test(rel) ? undefined : { maybeData: true }), title: rel };
     const status = statusOf(s);
     const inert = s.kind !== "document" && !(s.kind === "data" && TEXT_DATA.test(s.path)) && !PY.test(s.path);
     return {
+      kind: s.kind === "document" ? "document" : s.kind === "data" ? "data" : PY.test(rel) ? "python" : "other",
       open: inert ? null : () => onOpen(s.path, s.kind === "data" ? { data: true } : undefined),
       title: [s.id, s.reasons.join("; ")].filter(Boolean).join("\n"),
       badge: <span className={`pj-status s-${status.replace(/\s+/g, "-")}`}>{STATUS_LABEL[status] ?? status}</span>,
@@ -420,20 +437,16 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
       </div>
       {view === "folders" ? (
         <FolderTree host={host} root={project.root} files={treeFiles} dirs={dirsOf(listing, treeFiles)} docPath={docPath} inProject
-          isCurrent={(a) => Boolean(current && current(a))} fileInfo={treeInfo}
+          isCurrent={(a) => Boolean(current && current(a))} fileInfo={treeInfo} folderNote={folderNote}
           onNote={treeNote} onChanged={refresh} beforeChange={beforeFileChange} onMoved={onRenamed} onDelete={doDelete}
           toolbar={actionButtons}>
           {addForm}
-          {project.problem && <p className="pj-note warn">{project.problem}</p>}
-          {note && <p className="pj-note">{note}</p>}
-          {(result || building) && <BuildSummary result={result} live={live} building={building} />}
+          {statusBar}
         </FolderTree>
       ) : <>
       <div className="pj-actions">{actionButtons}</div>
       {addForm}
-      {project.problem && <p className="pj-note warn">{project.problem}</p>}
-      {note && <p className="pj-note">{note}</p>}
-      {(result || building) && <BuildSummary result={result} live={live} building={building} />}
+      {statusBar}
       <ul className="pj-list">
         {steps.map(([dir, items]) => (
           <li key={dir || "."} className="pj-dir">
@@ -588,18 +601,33 @@ function FileMenu({ x, y, items, onClose }: { x: number; y: number; items: [stri
   );
 }
 
-function BuildSummary({ result, live, building }: { result: BuildResult | null; live: Record<string, BuildStep>; building: boolean }) {
+/** What the last build did, for the status bar. */
+function buildStatus(result: BuildResult | null, live: Record<string, BuildStep>, building: boolean): { text: string; tone: "busy" | "ok" | "bad" } | null {
   if (building) {
-    const done = Object.values(live);
-    return <p className="pj-build busy">Building… {done.length} step{done.length === 1 ? "" : "s"} done</p>;
+    const n = Object.values(live).length;
+    return { text: `Building… ${n} step${n === 1 ? "" : "s"} done`, tone: "busy" };
   }
   if (!result) return null;
-  if (result.error && !result.steps.length) return <pre className="pj-error">{result.error.text || result.error.message}</pre>;
+  if (result.error && !result.steps.length) {
+    const full = result.error.text || result.error.message || "";
+    return { text: `✗ The build failed: ${full.trim().split("\n")[0]}${DETAIL}${full}`, tone: "bad" };
+  }
   const c = result.counts ?? {};
-  const parts = [`${c.built ?? 0} built`, `${c["up-to-date"] ?? 0} up to date`, ...(c.failed ? [`${c.failed} failed`] : [])];
+  const parts = [`${c.built ?? 0} built`, `${c["up-to-date"] ?? 0} up to date`, ...(c.failed ? [`${c.failed} failed (why: on each)`] : [])];
+  return { text: `${result.ok ? "✓" : "✗"} ${parts.join(", ")}${result.seconds != null ? ` in ${result.seconds.toFixed(1)} s` : ""}`, tone: result.ok ? "ok" : "bad" };
+}
+
+/**
+ * The pane's status, always two lines high so the list below never moves: the last
+ * note, else the build, else a problem with the project, else a hint. A long message
+ * shows its short form (statusText); the full text is on hover.
+ */
+function StatusBar({ note, build, problem, hint }: { note: string | null; build?: { text: string; tone: string } | null; problem?: string | null; hint?: string }) {
+  const [text, tone] = note ? [note, "note"] : build ? [build.text, build.tone] : problem ? [problem, "warn"] : [hint ?? "", "hint"];
+  const [short, full] = text.includes(DETAIL) ? text.split(DETAIL) : [text, text];
   return (
-    <p className={result.ok ? "pj-build ok" : "pj-build bad"}>
-      {result.ok ? "✓" : "✗"} {parts.join(", ")}{result.seconds != null ? ` in ${result.seconds.toFixed(1)} s` : ""}
+    <p className={`pj-status-bar t-${tone}`} role="status" aria-live="polite" title={full || undefined}>
+      {short}
     </p>
   );
 }
