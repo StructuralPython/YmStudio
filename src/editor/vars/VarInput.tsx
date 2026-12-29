@@ -15,9 +15,11 @@ interface Props {
   rows?: number;
   /** The names that exist where this block runs (all, if unknown) */
   available?: Set<string>;
+  /** After a mapping or list is picked, offer what's in it (default); off where the whole value is wanted */
+  offerChildren?: boolean;
 }
 
-export function VarInput({ value, onChange, multiline, className, placeholder, rows, available }: Props) {
+export function VarInput({ value, onChange, multiline, className, placeholder, rows, available, offerChildren = true }: Props) {
   const { vars } = useEnv();
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const [menu, setMenu] = useState<{ start: number; items: Completion[]; index: number } | null>(null);
@@ -45,7 +47,7 @@ export function VarInput({ value, onChange, multiline, className, placeholder, r
       el.focus();
       el.setSelectionRange(pos, pos);
       // A container (a mapping or list) offers its children next.
-      if (c.info.children?.length) refresh(next, pos);
+      if (offerChildren && c.info.children?.length) refresh(next, pos);
     });
   };
 

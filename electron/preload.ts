@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
   vars: (doc: string, text: string) => invoke("vars", doc, text),
   partial: (doc: string, ref: string) => invoke("partial", doc, ref),
   imageUrl: (doc: string, url: string) => invoke("image-url", doc, url),
+  about: () => invoke("about"),
   settingsGet: () => invoke("settings-get"),
   settingsSet: (s: { ymSource?: string; ymCommand?: string; ymPython?: string }) => invoke("settings-set", s),
   envStatus: () => invoke("env-status"),

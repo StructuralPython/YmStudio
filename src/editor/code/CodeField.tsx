@@ -14,6 +14,7 @@ import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, default
 import { acceptCompletion, autocompletion, closeCompletion, startCompletion, type Completion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from "@codemirror/autocomplete";
 import { complete } from "../../core/yamlComplete";
 import { python } from "@codemirror/lang-python";
+import { multiCursor } from "./multiCursor";
 import { yaml as yamlLang } from "@codemirror/lang-yaml";
 import { parse, stringify } from "yaml";
 import type { CodeLanguage, FieldSpec } from "../../core/schema";
@@ -137,7 +138,7 @@ export function CodeField({ value, language, onChange, onEscape, placeholder, la
         doc: asText(value, language),
         extensions: [
           history(),
-          drawSelection(),
+          multiCursor(),
           highlightActiveLine(),
           indentOnInput(),
           bracketMatching(),

@@ -1,4 +1,4 @@
-import type { BundledApp, FontInfo, Host } from "./host";
+import type { AboutInfo, BundledApp, FontInfo, Host } from "./host";
 
 /** What electron/preload.ts exposes: plain data only. */
 export interface YmBridge {
@@ -33,6 +33,7 @@ export interface YmBridge {
   vars(doc: string, text: string): Promise<any>;
   partial(doc: string, ref: string): Promise<any>;
   imageUrl(doc: string, url: string): Promise<{ source: string }>;
+  about(): Promise<AboutInfo>;
   settingsGet(): Promise<SettingsState>;
   settingsSet(s: ToolChoice): Promise<SettingsState>;
   envStatus(): Promise<EnvStatus>;
@@ -106,6 +107,7 @@ declare global {
 export function electronHost(b: YmBridge): Host {
   return {
     kind: "electron",
+    about: () => b.about(),
     initialDocument: () => b.initial(),
     pickDocument: () => b.pick(),
     openDocument: (p) => b.open(p),

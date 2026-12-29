@@ -20,7 +20,7 @@ import { availableAt, complete } from "../core/vars";
 import { baseName, dirName, joinPath } from "../core/paths";
 import { QuickOpen, type QuickItem } from "./QuickOpen";
 import { focusMain, focusMainSoon, focusFirst, setLeaveEditor } from "./blockui/focus";
-import { useBlockModes } from "./blockModes";
+import { fromPointer, useBlockModes } from "./blockModes";
 import { conditionalsAround, markConditionScope } from "./blockui/Conditional";
 import { BlockInspector } from "./blockui/Inspector";
 import { BLOCK_UIS, setBlockUi, setEnv as setEnvStore, useEnv as useEnvStore, type BlockUi } from "./store";
@@ -50,6 +50,9 @@ import { Board, isEmptyBlock, type BoardFrame } from "./slides/Board";
 import { SlideBar } from "./slides/SlideBar";
 import { htmlToMarkdown, markdownMarks, wrapSelection } from "./markdownMarks";
 import { AppMenu, type MenuCommand } from "./AppMenu";
+import { AboutDialog } from "./AboutDialog";
+import { PyFileEditor } from "./code/PyFileEditor";
+import { PaneResizer, fitWidth, usePaneWidths, widthAt } from "./PaneResizer";
 import { DrawingEditor, YMDRAW_PROTOCOL, type DrawingTarget } from "./DrawingEditor";
 
 
@@ -332,6 +335,8 @@ export function App({ host }: { host: Host }) {
   const [configText, setConfigText] = useState<string | null>(null);
   /** When the text page is a data file, not the project config: its name in `_data` (from the file's). */
   const [dataFile, setDataFile] = useState<string | null>(null);
+  /** The open file is a Python file of the project (a module or a build script), edited as text. */
+  const [pyFile, setPyFile] = useState(false);
   /** Where the text page's caret goes (a new file: its end), as ConfigEditor's cursorAt */
   const [pageCursor, setPageCursor] = useState<{ pos: number; n: number } | undefined>(undefined);
   const configRef = useRef<string | null>(null);
@@ -373,6 +378,7 @@ export function App({ host }: { host: Host }) {
   untitledRef.current = untitled;
   // Quick Open (Ctrl P): its starting text ("" or ">" for commands), null when closed.
   const [quick, setQuick] = useState<string | null>(null);
+  const [about, setAbout] = useState(false);
   const [drawing, setDrawing] = useState<DrawingTarget | null>(null);
   // The drawing editor, if this YmStudio has one it can talk to (a bundled app: host-node/apps.ts).
   const [drawingApp, setDrawingApp] = useState<BundledApp | null>(null);
@@ -394,6 +400,20 @@ export function App({ host }: { host: Host }) {
   const toggleSide = (on: boolean) => {
     setShowSide(on);
     try { localStorage.setItem("ym.side", on ? "1" : "0"); } catch { /* not kept */ }
+  };
+  // The panes' widths, set by dragging the dividers between them (PaneResizer).
+  const [paneWidths, setPaneWidths] = usePaneWidths();
+  const mainRef = useRef<HTMLElement>(null);
+  const paneEl = (pane: "project" | "side") => mainRef.current?.querySelector<HTMLElement>(pane === "project" ? ":scope > nav.project" : ":scope > aside.side");
+  const paneWidth = (pane: "project" | "side") => paneEl(pane)?.getBoundingClientRect().width ?? 0;
+  const otherPane = (pane: "project" | "side") => paneWidth(pane === "project" ? "side" : "project");
+  const dragPane = (pane: "project" | "side", x: number) => {
+    const row = mainRef.current?.getBoundingClientRect();
+    if (row) setPaneWidths({ ...paneWidths, [pane]: widthAt(pane, x, row, otherPane(pane)) });
+  };
+  const sizePane = (pane: "project" | "side", w: number | null) => {
+    const row = mainRef.current?.getBoundingClientRect();
+    setPaneWidths({ ...paneWidths, [pane]: w === null || !row ? null : fitWidth(pane, w, row.width, otherPane(pane)) });
   };
   const [showProject, setShowProject] = useState(() => { try { return localStorage.getItem("ym.project") !== "0"; } catch { return true; } });
   const [projectTick, setProjectTick] = useState(0);
@@ -467,9 +487,9 @@ export function App({ host }: { host: Host }) {
   }, [updateScope]);
 
   // A card is in one of two states, command mode or edit mode. ProseMirror's own
-  // "selected block" (a click on a card's frame, an arrow onto it from the text) is
-  // turned into one of them: edit mode in the card's main field, or command mode on
-  // a card with no field (and on a conditional's clause).
+  // "selected block" is turned into one of them: from a click (on a card's frame),
+  // command mode; from the keyboard (an arrow onto it from the text), edit mode in
+  // the card's main field, or command mode on a card with no field (and on a clause).
   const settleNodeSelection = useCallback(() => {
     const view = (editor as any).prosemirrorView;
     const node = view?.state.selection?.node;
@@ -481,7 +501,7 @@ export function App({ host }: { host: Host }) {
     if (document.activeElement !== view.dom) return; // already in a field, or in command mode
     requestAnimationFrame(() => {
       if (document.activeElement !== view.dom) return;
-      if (block.type === "ym" && focusMain(block.id)) return;
+      if (block.type === "ym" && !fromPointer() && focusMain(block.id)) return;
       modes.toCommand(block.id);
     });
   }, [editor, modes]);
@@ -553,12 +573,14 @@ export function App({ host }: { host: Host }) {
       host.listFonts(abs).then((list) => { if (getEnv().docPath === abs || !getEnv().docPath) setFonts(list); }).catch(() => {});
       // A file from the project pane that reads as values, not blocks, is a data file.
       if (opts.maybeData && looksLikeData(text)) opts = { ...opts, data: true };
-      if (isProjectConfig(abs) || opts.data) {
+      const isPy = /\.py$/i.test(abs);
+      setPyFile(isPy);
+      if (isProjectConfig(abs) || opts.data || isPy) {
         // A project config is configuration, not a document: edited as YAML against its schema.
         // A data file is edited as text the same way, without a schema.
         configRef.current = text;
         setConfigText(text);
-        setDataFile(opts.data ? partialName(abs) : null);
+        setDataFile(opts.data && !isPy ? partialName(abs) : null);
         setSchemaFrom(sch.from);
         setDocPath(abs);
         setEnv({ host, docPath: abs, vars: null, blockError: null });
@@ -567,7 +589,8 @@ export function App({ host }: { host: Host }) {
         setYaml(text);
         setRender(null);
         setLastGood(null);
-        setStatus(opts.data ? `Data file: documents read it as ${partialName(abs)}` : "Project config: keys and values are offered as you type");
+        setStatus(isPy ? "Python file: saved as you type; documents import it afresh at their next render"
+          : opts.data ? `Data file: documents read it as ${partialName(abs)}` : "Project config: keys and values are offered as you type");
         if (opts.created) setPageCursor((c) => ({ pos: text.length, n: (c?.n ?? 0) + 1 }));
         return;
       }
@@ -1758,6 +1781,7 @@ export function App({ host }: { host: Host }) {
       setBlockUi(nextUi(blockUi));
       setStatus(`A block's other fields (Ctrl .) now show as: ${uiName(nextUi(blockUi))}`);
     } },
+    { id: "about", group: "Help", label: "About YmStudio", run: () => setAbout(true) },
   ];
   const commandsRef = useRef(commandList);
   commandsRef.current = commandList;
@@ -1876,7 +1900,8 @@ export function App({ host }: { host: Host }) {
           <AppMenu commands={commandList} onRun={runCommand} />
         </div>
       </header>
-      <main className={`${showProject ? "split with-project" : "split"}${configText !== null ? " config-mode" : ""}${showSide && docPath ? "" : " no-side"}`}>
+      <main ref={mainRef} className={`${showProject ? "split with-project" : "split"}${configText !== null ? " config-mode" : ""}${showSide && docPath ? "" : " no-side"}`}
+        style={{ ...(paneWidths.project ? { "--project-w": `${paneWidths.project}px` } : {}), ...(paneWidths.side ? { "--side-col": `${paneWidths.side}px` } : {}) } as React.CSSProperties}>
         {showProject && (
           <ProjectPanel host={host} docPath={docPath} folder={projectFolder} onOpen={(p, o) => load(p, o)}
             refreshKey={projectTick} focusRequest={focusPane} onClose={() => toggleProject(false)}
@@ -1885,6 +1910,8 @@ export function App({ host }: { host: Host }) {
             onDeleted={(p) => { if (p === getEnv().docPath) { forgetDoc(); setStatus(`${baseName(p)} deleted`); } }} />
         )}
         <div className="editor-col">
+        {showProject && <PaneResizer pane="project" label="Folder pane width" width={() => paneWidth("project")} onWidth={(w) => sizePane("project", w)} onDrag={(x) => dragPane("project", x)} />}
+        {showSide && docPath && configText === null && <PaneResizer pane="side" label="Side pane width" width={() => paneWidth("side")} onWidth={(w) => sizePane("side", w)} onDrag={(x) => dragPane("side", x)} />}
         {deck && (
           <SlideStrip current={here?.slide.index ?? null} focusRequest={stripFocus} actions={stripActions}
             slides={slides.map((s, i) => {
@@ -1904,7 +1931,15 @@ export function App({ host }: { host: Host }) {
           )}
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
-          {configText !== null && (
+          {configText !== null && pyFile && docPath && (
+            <div className="config-page py-page">
+              <h2>{baseName(docPath)}</h2>
+              <p className="hint">A Python file of the project: a document's <code>_py</code> can <code>import {baseName(docPath).replace(/\.py$/i, "")}</code> when it is at the project's root. Saved as you type; documents use the new version at their next render.</p>
+              <PyFileEditor key={docPath} path={docPath} value={configText}
+                onChange={(t) => { configRef.current = t; setConfigText(t); setYaml(t); scheduleSave(); }} />
+            </div>
+          )}
+          {configText !== null && !pyFile && (
             <div className="config-page">
               <h2>{dataFile ? `Data: ${dataFile}` : "Project config"}</h2>
               {dataFile ? (
@@ -2062,6 +2097,7 @@ export function App({ host }: { host: Host }) {
           }}
           onClose={() => { setDrawing(null); backToEditor(editor); }} />
       )}
+      {about && <AboutDialog host={host} onClose={() => { setAbout(false); backToEditor(editor); }} />}
       {quick !== null && (
         <QuickOpen initial={quick} files={quickFiles} onClose={() => { setQuick(null); backToEditor(editor); }}
           commands={commandList.filter((c) => c.palette !== false && !c.disabled).map((c) => ({ label: c.label, detail: c.keys, run: () => runCommand(c.id) }))} />

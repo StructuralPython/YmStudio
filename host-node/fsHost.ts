@@ -218,6 +218,7 @@ const MAX_FILES = 2000;
  * The YAML documents in a folder and its subfolders (not hidden ones, build
  * output or virtual environments), as paths relative to it with "/".
  */
+/** The documents (.yml) and Python files (.py) under 'root', for the project pane. */
 export async function listFolder(root: string): Promise<{ root: string; files: string[]; truncated: boolean }> {
   const top = resolve(root);
   const files: string[] = [];
@@ -233,7 +234,7 @@ export async function listFolder(root: string): Promise<{ root: string; files: s
       if (e.isDirectory()) {
         if (SKIP_DIRS.has(e.name)) continue;
         await walk(p, depth + 1);
-      } else if (/\.ya?ml$/i.test(e.name) && !/\.ymprint\.ya?ml$/i.test(e.name)) {
+      } else if ((/\.ya?ml$/i.test(e.name) && !/\.ymprint\.ya?ml$/i.test(e.name)) || /\.py$/i.test(e.name)) {
         files.push(relative(top, p).split(/[\\/]/).join("/"));
         if (files.length >= MAX_FILES) return;
       }
@@ -659,6 +660,20 @@ export function stopWorkers() {
 }
 
 /** What the running daemon can do ("text", "project", …: ymprint 0.22+), or null with no daemon. */
+/** The ymprint version its Python has (and that Python's own), for About YmStudio; null when it can't say. */
+export async function toolVersions(): Promise<{ ymprint: string | null; python: string | null; error: string | null }> {
+  const [cmd, ...args] = pythonCommand();
+  try {
+    // The module's own version: what runs, even where an editable install's metadata is stale.
+    const script = "import importlib.metadata as m, platform, ymprint; print(getattr(ymprint, '__version__', None) or m.version('ymprint')); print(platform.python_version())";
+    const { stdout } = await run(cmd, [...args, "-c", script], { env: toolEnv(), timeout: 30_000 });
+    const [ymprint, python] = stdout.trim().split("\n").slice(-2).map((l) => l.trim());
+    return { ymprint: ymprint || null, python: python || null, error: null };
+  } catch (e: any) {
+    return { ymprint: null, python: null, error: String(e?.stderr || e?.message || e).trim().split("\n").pop() ?? null };
+  }
+}
+
 export async function daemonFeatures(dir: string): Promise<Set<string> | null> {
   return (await ymDaemon(dir)) ? daemon!.features : null;
 }

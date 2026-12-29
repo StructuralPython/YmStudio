@@ -49,8 +49,20 @@ export interface PageBox {
   content: { width: number; height: number };
 }
 
+/** What About YmStudio shows: the versions, as text to copy into a bug report. */
+export interface AboutInfo {
+  ymstudio: string;
+  ymprint: string | null;
+  /** Further lines: Python, Electron, the system, where ymprint comes from */
+  details: string[];
+  /** Why the ymprint version couldn't be read */
+  error?: string | null;
+}
+
 export interface Host {
   kind: "electron" | "http";
+  /** The versions in use, for About YmStudio. */
+  about(): Promise<AboutInfo>;
   /** The document to open at start (from the command line, or the last one). */
   initialDocument(): Promise<string | null>;
   pickDocument(): Promise<string | null>;

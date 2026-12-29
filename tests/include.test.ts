@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asInclude, fieldText, fromInclude, readValue } from "../src/editor/blockui/IncludeBody";
+import { asInclude, fieldText, fromInclude, readValue, varsNames } from "../src/editor/blockui/IncludeBody";
 
 describe("_include form values", () => {
   it("reads the short and long forms", () => {
@@ -11,6 +11,20 @@ describe("_include form values", () => {
     expect(fromInclude({ path: "beam_check", with: {}, namespace: " " })).toBe("beam_check");
     expect(fromInclude({ path: "beam_check", with: { span: 6 } })).toEqual({ path: "beam_check", with: { span: 6 } });
     expect(fromInclude({ path: "a", namespace: "b1" })).toEqual({ path: "a", namespace: "b1" });
+  });
+  it("writes vars, after the partial, and leaves it out when empty", () => {
+    expect(Object.keys(fromInclude({ path: "a", with: { span: 6 }, vars: "$b01" }) as object)).toEqual(["path", "vars", "with"]);
+    expect(fromInclude({ path: "a", vars: { span: 6 } })).toEqual({ path: "a", vars: { span: 6 } });
+    expect(fromInclude({ path: "a", vars: "" })).toBe("a");
+    expect(fromInclude({ path: "a", vars: undefined })).toBe("a");
+  });
+  it("knows the names vars gives: an inline mapping's, or a $var's from the last run", () => {
+    expect(varsNames({ span: 6, kind: "beam" })).toEqual(new Set(["span", "kind"]));
+    const known = [{ name: "b01", children: [{ name: "span" }] }, { name: "n" }];
+    expect(varsNames("$b01", known)).toEqual(new Set(["span"]));
+    expect(varsNames("$n", known)).toBeNull();
+    expect(varsNames("$b01")).toBeNull(); // before a run
+    expect(varsNames(undefined, known)).toBeNull();
   });
   it("reads typed values as YAML does", () => {
     expect(readValue("6")).toBe(6);

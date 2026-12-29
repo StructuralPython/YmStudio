@@ -12,6 +12,7 @@ import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, default
 import { acceptCompletion, autocompletion, startCompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionContext } from "@codemirror/autocomplete";
 import { linter, type Diagnostic } from "@codemirror/lint";
 import { yaml as yamlLang } from "@codemirror/lang-yaml";
+import { multiCursor } from "./code/multiCursor";
 import { complete } from "../core/yamlComplete";
 import { checkYaml, type ConfigProblem } from "../core/yamlCheck";
 import type { ConfigSchema } from "../core/frontSchema";
@@ -69,7 +70,7 @@ export function ConfigEditor({ value, schema, onChange, label, cursorAt }: {
         doc: value,
         extensions: [
           history(),
-          drawSelection(),
+          multiCursor(),
           highlightActiveLine(),
           indentOnInput(),
           bracketMatching(),

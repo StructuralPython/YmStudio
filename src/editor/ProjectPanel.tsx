@@ -49,6 +49,14 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const [newKind, setNewKind] = useState<"document" | "partial" | "data">("document");
   const newPathInput = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<string | null>(null);
+  /** "Python files" folded away (kept between sessions). */
+  const [pyFolded, setPyFolded] = useState(() => {
+    try { return localStorage.getItem("ym.pyFolded") === "1"; } catch { return false; }
+  });
+  const foldPy = (folded: boolean) => {
+    setPyFolded(folded);
+    try { localStorage.setItem("ym.pyFolded", folded ? "1" : "0"); } catch { /* private mode */ }
+  };
   /** "Not in the build" folded away (kept between sessions). */
   const [othersFolded, setOthersFolded] = useState(() => {
     try {
@@ -292,7 +300,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
         )}
         <p className="pj-note">Not a ymprint project yet: its documents are listed here.</p>
         {note && <p className="pj-note">{note}</p>}
-        {!listing.files.length && <p className="pj-note">No .yml documents in this folder.</p>}
+        {!listing.files.some((f) => !PY.test(f)) && <p className="pj-note">No .yml documents in this folder.</p>}
         <ul className="pj-list">
           {groups.map(([dir, files]) => (
             <li key={dir || "."} className="pj-dir">
@@ -301,7 +309,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
                 {files.map((f) => {
                   const abs = joinPath(folder, f);
                   return (
-                    <li key={f} className={["pj-item", current && current(abs) ? "on" : "", "document"].join(" ")}>
+                    <li key={f} className={["pj-item", current && current(abs) ? "on" : "", PY.test(f) ? "python" : "document"].join(" ")}>
                       {fileEntry(abs, f.split("/").pop()!, f)}
                     </li>
                   );
@@ -328,7 +336,9 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
 
   const steps = groupByFolder(project.steps);
   const inBuild = new Set(project.steps.map((s) => s.id));
-  const others = (listing?.files ?? []).filter((f) => !inBuild.has(f));
+  const notBuilt = (listing?.files ?? []).filter((f) => !inBuild.has(f));
+  const others = notBuilt.filter((f) => !PY.test(f));
+  const pyFiles = notBuilt.filter((f) => PY.test(f));
   const statusOf = (s: ProjectStep) => live[s.id]?.status ?? s.status;
   const current = docPath && samePath(docPath);
 
@@ -401,7 +411,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
                   <li key={s.id} className={["pj-item", current && current(s.path) ? "on" : "", s.kind].join(" ")}>
                     {fileEntry(s.path, s.id.split("/").pop()!, [s.id, s.reasons.join("; ")].filter(Boolean).join("\n"),
                       <span className={`pj-status s-${status.replace(/\s+/g, "-")}`}>{STATUS_LABEL[status] ?? status}</span>,
-                      s.kind !== "document" && !(s.kind === "data" && TEXT_DATA.test(s.path)), s.kind === "data")}
+                      s.kind !== "document" && !(s.kind === "data" && TEXT_DATA.test(s.path)) && !PY.test(s.path), s.kind === "data")}
                     {failed && step && (
                       <button className="pj-why" onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? "hide" : "why"}</button>
                     )}
@@ -446,6 +456,36 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
           </ul>
         </>
       )}
+      {pyFiles.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="pj-others"
+            aria-expanded={!pyFolded}
+            onClick={() => foldPy(!pyFolded)}
+            title="The project's Python files that aren't build steps: modules a document's _py can import. Click one to edit it."
+          >
+            <span className="pj-fold" aria-hidden="true">{pyFolded ? "▸" : "▾"}</span> Python files <span className="pj-count">{pyFiles.length}</span>
+          </button>
+          <ul className="pj-list">
+            {groupPaths(pyFolded ? pyFiles.filter((f) => Boolean(current && current(joinPath(project.root, f)))) : pyFiles).map(([dir, files]) => (
+              <li key={dir || "."} className="pj-dir">
+                {dir && <span className="pj-dirname">{dir}/</span>}
+                <ul>
+                  {files.map((f) => {
+                    const abs = joinPath(project.root, f);
+                    return (
+                      <li key={f} className={["pj-item", current && current(abs) ? "on" : "", "python"].join(" ")}>
+                        {fileEntry(abs, f.split("/").pop()!, f)}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {menuEl}
     </nav>
   );
@@ -453,6 +493,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
 
 /** Data files YmStudio edits as text. */
 const TEXT_DATA = /\.(ya?ml|json|csv|toml|txt)$/i;
+const PY = /\.py$/i;
 const DATA_EXT = /\.(ya?ml|json|csv|toml|txt|xlsx)$/i;
 const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const OTHERS_FOLDED = "ym.othersFolded";

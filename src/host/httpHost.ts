@@ -19,6 +19,7 @@ const post = <T,>(path: string, data: unknown) =>
 
 export const httpHost: Host = {
   kind: "http",
+  about: () => call("about"),
   async initialDocument() {
     const fromUrl = new URLSearchParams(location.search).get("doc");
     if (fromUrl) return fromUrl;
