@@ -2,7 +2,7 @@
  * The document's `_vars`, as rows to edit, read from and written back to the
  * front matter YAML without disturbing its other keys.
  */
-import { isMap, parse, parseDocument, stringify } from "yaml";
+import { isMap, isNode, isScalar, parseDocument, stringify, type Pair } from "yaml";
 
 export interface VarRow {
   name: string;
@@ -22,12 +22,21 @@ function valueText(v: unknown): string {
   return stringify(v).trimEnd();
 }
 
+/** A value node as its YAML text: a one-line scalar as written (`6.0` stays `6.0`), else re-written. */
+function nodeText(node: unknown, src: string): string {
+  if (isScalar(node) && node.range) {
+    const written = src.slice(node.range[0], node.range[1]).trim();
+    if (written && !written.includes("\n")) return written;
+  }
+  return valueText(isNode(node) ? node.toJSON() : node);
+}
+
 export function readVars(front: string): VarRow[] {
   if (!front.trim()) return [];
-  const data = parse(front) ?? {};
-  const vars = data._vars;
-  if (!vars || typeof vars !== "object" || Array.isArray(vars)) return [];
-  return Object.entries(vars).map(([name, v]) => ({ name, text: valueText(v) }));
+  const doc = parseDocument(front);
+  const vars = doc.get("_vars", true);
+  if (!isMap(vars)) return [];
+  return vars.items.map((pair) => ({ name: String(isScalar(pair.key) ? pair.key.value : pair.key), text: nodeText(pair.value, front) }));
 }
 
 /** Parses one row's value; throws with the YAML error if it doesn't parse. */
@@ -37,13 +46,51 @@ export function parseValue(text: string): unknown {
   return doc.toJSON();
 }
 
-/** The front matter with `_vars` replaced by 'rows' (rows with no name are skipped). */
+/** A row's value as a node, keeping how it was typed (`6.0`, quotes). */
+function valueNode(text: string): unknown {
+  const doc = parseDocument(text);
+  if (doc.errors.length) throw new Error(doc.errors[0].message.split("\n")[0]);
+  return doc.contents ?? null;
+}
+
+/**
+ * The front matter with `_vars` replaced by 'rows' (rows with no name are skipped).
+ * Entries whose value didn't change are kept as they are, comments and all, and a
+ * changed value keeps its entry's comment. Nothing changed: 'front' as it was.
+ */
 export function writeVars(front: string, rows: VarRow[]): string {
   const doc = parseDocument(front.trim() ? front : "{}");
   if (!isMap(doc.contents)) throw new Error("The front matter isn't a mapping.");
-  const entries = rows.filter((r) => r.name.trim()).map((r) => [r.name.trim(), parseValue(r.text)] as const);
-  if (entries.length) doc.set("_vars", doc.createNode(Object.fromEntries(entries)));
-  else doc.delete("_vars");
+  if (!front.trim()) (doc.contents as any).flow = false;
+  const named = rows.filter((r) => r.name.trim());
+  const vars = doc.get("_vars", true);
+  if (!named.length) {
+    if (!doc.has("_vars")) return front;
+    doc.delete("_vars");
+  } else if (!isMap(vars)) {
+    const map = doc.createNode({}) as any;
+    map.flow = false;
+    for (const r of named) map.set(r.name.trim(), valueNode(r.text));
+    doc.set("_vars", map);
+  } else {
+    const keyOf = (p: Pair) => String(isScalar(p.key) ? p.key.value : p.key);
+    const old = new Map(vars.items.map((p) => [keyOf(p), p] as const));
+    let changed = vars.items.length !== named.length;
+    const items = named.map((r, i) => {
+      const name = r.name.trim();
+      const had = old.get(name);
+      if (had && nodeText(had.value, front) === r.text.trim()) {
+        if (vars.items[i] !== had) changed = true;
+        return had;
+      }
+      changed = true;
+      const node = valueNode(r.text) as any;
+      if (had && isNode(had.value) && had.value.comment && isNode(node)) node.comment = had.value.comment;
+      return had ? (had.value = node, had) : (doc.createPair(name, node) as Pair);
+    });
+    if (!changed) return front;
+    vars.items = items as any;
+  }
   const out = doc.toString({ lineWidth: 80 });
   return out.trim() === "{}" ? "" : out;
 }
