@@ -8,6 +8,15 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**New in 0.8.6: Python files, several cursors, and selecting cards.**
+- **Python files.** The project pane lists the project's `.py` files, build scripts included. One click opens a Python editor with completions, saved as you type. A document's `_py` can `import` a module kept at the project's root. YmStudio picks up your edits at the next render, without a restart.
+- **Several cursors.** **Ctrl click** (**Cmd click** on macOS) adds a cursor in any code field or editor: `_py` cards, the YAML pane, the project config, data files and Python files. **Alt drag** selects a rectangle. **Esc** goes back to one cursor.
+- **Selecting a card.** A click on a card outside its fields (its title, a label, its edge) selects it in command mode, ready to copy, cut or delete. **Esc** in any of a card's fields, or clicking away from it, does the same.
+- **Resizable panes.** Drag the edge of the project pane or the side pane. Double-click the edge to reset it.
+- **`_include` cards** have a **vars** field for all of a partial's values at once (a mapping or a `$variable`). The list of single values folds away under a summary.
+- **Help → About YmStudio** shows the YmStudio, ymprint and Python versions, ready to copy into a bug report.
+- YmStudio's own ymprint is now 0.44.0. It adds `padding` under `_tablestyle`'s `body.rows` and `headers.row`, to make a table's rows tighter or roomier. **Update to the tested versions** in Settings gets it. With your own ymprint, imports from the project's root need 0.44.0.
+
 **New in 0.8.5: conditional content.** Type `/conditional` for a card that shows its Then clause when a condition holds and its Else clause when it doesn't, e.g. `span > 6`, written as in a `_py` block (no `$`, no function calls). A clause holds any content, other conditionals too, and folds away with ▸. While you're inside a conditional, it and its clauses are outlined. Cards now have two states only: a click or an arrow onto a card puts the caret in it (edit mode), and **Esc** highlights it (command mode); the light-blue "selected" frame is gone. YmStudio's own ymprint is now 0.43.1, which `_conditional` needs (0.43.0 for the block, 0.43.1 for errors on the right card). **Update to the tested versions** in Settings gets it.
 
 **In 0.8.4:** Clicking a variable in the Variables pane while a block card has the cursor adds the variable in a new paragraph after the card. Before, it replaced the card. YmStudio's own ymprint is now 0.41.4: when a block value can take more than one shape and fails, the error names only the shape you meant. **Update to the tested versions** in Settings gets it.
