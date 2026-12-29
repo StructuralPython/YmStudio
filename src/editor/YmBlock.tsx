@@ -21,6 +21,8 @@ import { leaveBlock } from "./blockui/focus";
 import { IncludeBody } from "./blockui/IncludeBody";
 import { FrameLine, SlideLine, TextStyleLine } from "./slides/SlideLines";
 import { isFrameKey, isSlideKey } from "../core/slides";
+import { CONDITIONAL_KEY } from "../core/yamlDoc";
+import { ConditionalBody, editBlock } from "./blockui/Conditional";
 
 const INCLUDE_KEY = /^_include(_.+)?$/;
 
@@ -34,7 +36,13 @@ export const ymBlock = createReactBlockSpec(
     render: ({ block, editor }) => {
       const value = safeParse(block.props.value);
       const set = (v: unknown) => editor.updateBlock(block, { props: { value: JSON.stringify(v ?? null) } });
-      return <YmCard blockKey={block.props.key} blockId={block.id} value={value} onChange={set} />;
+      // A `_conditional` read as a card has its clauses as children (else it is a YAML card).
+      const clauses = CONDITIONAL_KEY.test(block.props.key) && block.children.some((c: any) => c.type === "ymClause");
+      const toThen = () => {
+        const then = editor.getBlock(block.id)?.children.find((c: any) => c.type === "ymClause");
+        if (then) editBlock(editor, then.id);
+      };
+      return <YmCard blockKey={block.props.key} blockId={block.id} value={value} onChange={set} conditional={clauses ? toThen : undefined} />;
     },
   },
 );
@@ -57,7 +65,10 @@ const stop = {
   onPaste: (e: React.ClipboardEvent) => e.stopPropagation(),
 };
 
-function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; blockId: string; value: unknown; onChange: (v: unknown) => void }) {
+function YmCard({ blockKey, blockId, value, onChange, conditional }: {
+  blockKey: string; blockId: string; value: unknown; onChange: (v: unknown) => void;
+  /** A `_conditional` with its clauses: what Enter in the condition does (into Then) */ conditional?: () => void;
+}) {
   const { schema, availableByBlock, blockError, outputsByBlock, hideOutputs } = useEnv();
   const available = availableByBlock.get(blockId);
   // A `_py` block's error is in its output area, under the code that raised it.
@@ -73,6 +84,19 @@ function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; bloc
   }
   const hit = schema?.match(blockKey);
   const spec = hit ? schema!.byCode.get(hit.code) : undefined;
+  if (conditional) {
+    return (
+      <div className={`ym-card ym-conditional${failed ? " ym-failed" : ""}`} contentEditable={false} data-ym-key={blockKey}>
+        <div className="ym-head">
+          <code className="ym-key">{blockKey}</code>
+          <span className="ym-title">Conditional</span>
+          <span className="ym-desc">Then if it holds, else Else.</span>
+        </div>
+        {failed && <pre className="ym-render-error" role="alert" title="From the last render">{failed}</pre>}
+        <ConditionalBody blockId={blockId} value={value} onChange={onChange} onEnter={conditional} />
+      </div>
+    );
+  }
   if (INCLUDE_KEY.test(blockKey)) {
     return (
       <div className={`ym-card ym-include${failed ? " ym-failed" : ""}`} contentEditable={false} data-ym-key={blockKey}>

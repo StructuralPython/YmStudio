@@ -21,6 +21,7 @@ import { baseName, dirName, joinPath } from "../core/paths";
 import { QuickOpen, type QuickItem } from "./QuickOpen";
 import { focusMain, focusMainSoon, focusFirst, setLeaveEditor } from "./blockui/focus";
 import { useBlockModes } from "./blockModes";
+import { conditionalsAround, markConditionScope } from "./blockui/Conditional";
 import { BlockInspector } from "./blockui/Inspector";
 import { BLOCK_UIS, setBlockUi, setEnv as setEnvStore, useEnv as useEnvStore, type BlockUi } from "./store";
 import type { BundledApp, Host, RenderResult, VarReport } from "../host/host";
@@ -55,9 +56,13 @@ import { DrawingEditor, YMDRAW_PROTOCOL, type DrawingTarget } from "./DrawingEdi
 // --- editor blocks <-> the document model ------------------------------------------
 
 function toEditor(blocks: EditorBlock[]): PartialBlock<any, any, any>[] {
-  return blocks.map((b) =>
-    (b.type === "bulletListItem" || b.type === "numberedListItem" ? { ...b, children: toEditor(b.children) } : b) as any,
-  );
+  return blocks.map((b) => {
+    if (b.type === "bulletListItem" || b.type === "numberedListItem") return { ...b, children: toEditor(b.children) } as any;
+    if (b.type === "ym" && b.children) return { ...b, children: toEditor(b.children) } as any;
+    // A clause always has a block to type in: an empty paragraph saves as nothing.
+    if (b.type === "ymClause") return { ...b, children: b.children.length ? toEditor(b.children) : [{ type: "paragraph" }] } as any;
+    return b as any;
+  });
 }
 
 /**
@@ -104,8 +109,21 @@ function fromEditor(blocks: any[]): EditorBlock[] {
         out.push({ type: b.type, content, children: fromEditor(b.children ?? []) });
         continue;
       case "ym":
+        if (b.children?.some((c: any) => c.type === "ymClause")) {
+          // A `_conditional` card: its clauses hold the branches.
+          out.push({ type: "ym", id: b.id, props: { key: b.props.key, value: b.props.value }, children: fromEditor(b.children) });
+          continue;
+        }
         out.push({ type: "ym", id: b.id, props: { key: b.props.key, value: b.props.value } });
         break;
+      case "ymClause":
+        {
+          // A clause's lone empty paragraph is only somewhere to type: the branch is empty.
+          const kids = fromEditor(b.children ?? []);
+          const blank = kids.every((k) => k.type === "paragraph" && !k.content.some((c: any) => (c.text ?? "").trim()));
+          out.push({ type: "ymClause", props: { branch: b.props.branch === "else" ? "else" : "content", shape: b.props.shape ?? "list" }, children: blank ? [] : kids });
+        }
+        continue;
     }
     // Children of a non-list block (an indented paragraph) are kept, flattened after it.
     if (b.children?.length) out.push(...fromEditor(b.children));
@@ -176,6 +194,16 @@ function slashItems(editor: Editor, info: SchemaInfo | null, actions: SlashActio
     ...(actions.newDrawing ? [{ title: "Drawing", subtext: "Draw to scale, with snaps and dimensions", badge: info?.byCode.has("_drawing") ? "_drawing" : "_drawings",
       aliases: ["drawing", "_drawing", "draw", "sketch", "dimension", "cad"], group: `${app} blocks`,
       onItemClick: actions.newDrawing }] : []),
+    { title: "Conditional", subtext: "Content shown only when a condition holds, or other content when it doesn't", badge: "_conditional",
+      aliases: ["_conditional", "conditional", "if", "else", "condition", "when"], group: `${app} blocks`,
+      onItemClick: () => {
+        const clause = (branch: string) => ({ type: "ymClause", props: { branch, shape: "list" }, children: [{ type: "paragraph" }] });
+        const block = insertOrUpdateBlockForSlashMenu(editor, {
+          type: "ym", props: { key: "_conditional", value: JSON.stringify({ condition: "" }) },
+          children: [clause("content"), clause("else")],
+        } as any);
+        focusMainSoon(block.id);
+      } },
     { title: "Export", subtext: "Values this document hands to later stages (front matter)", badge: "_export",
       aliases: ["_export", "export", "publish"], group: `${app} blocks`,
       onItemClick: () => actions.addExport() },
@@ -415,6 +443,48 @@ export function App({ host }: { host: Host }) {
   });
   // Command mode and edit mode, as in Jupyter (blockModes.ts).
   const modes = useBlockModes(editor as any, configText === null);
+
+  // The block the keyboard is in: the one highlighted in command mode, a card's
+  // whose field has the focus, or the text cursor's.
+  const keyboardBlock = useCallback((): string | null => {
+    if (modes.command) return modes.command;
+    const el = document.activeElement as HTMLElement | null;
+    if (!el?.closest?.(".bn-editor")) return null;
+    const card = el.closest<HTMLElement>(".bn-block[data-id]");
+    if (card && el.closest(".ym-card")) return card.dataset.id ?? null;
+    try { return editor.getTextCursorPosition().block.id; } catch { return null; }
+  }, [editor, modes.command]);
+  // The conditionals the keyboard is in are outlined, with their clauses.
+  const updateScope = useCallback(() => {
+    requestAnimationFrame(() => markConditionScope(conditionalsAround(editor, keyboardBlock())));
+  }, [editor, keyboardBlock]);
+  useEffect(() => {
+    updateScope();
+    const on = () => updateScope();
+    document.addEventListener("focusin", on);
+    document.addEventListener("focusout", on);
+    return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); };
+  }, [updateScope]);
+
+  // A card is in one of two states, command mode or edit mode. ProseMirror's own
+  // "selected block" (a click on a card's frame, an arrow onto it from the text) is
+  // turned into one of them: edit mode in the card's main field, or command mode on
+  // a card with no field (and on a conditional's clause).
+  const settleNodeSelection = useCallback(() => {
+    const view = (editor as any).prosemirrorView;
+    const node = view?.state.selection?.node;
+    if (!node) return;
+    // The selected node is the block's content; its id is on the block around it.
+    let block: any;
+    try { block = node.attrs?.id ? editor.getBlock(node.attrs.id) : editor.getTextCursorPosition().block; } catch { return; }
+    if (!block || (block.type !== "ym" && block.type !== "ymClause")) return;
+    if (document.activeElement !== view.dom) return; // already in a field, or in command mode
+    requestAnimationFrame(() => {
+      if (document.activeElement !== view.dom) return;
+      if (block.type === "ym" && focusMain(block.id)) return;
+      modes.toCommand(block.id);
+    });
+  }, [editor, modes]);
 
   // --- paste anything ---------------------------------------------------------------
   const [pasted, setPasted] = useState<PasteState | null>(null);
@@ -1139,6 +1209,69 @@ export function App({ host }: { host: Host }) {
     focusMainSoon(moves[moves.length - 1].block.id);
   }, [editor]);
 
+  // A `_conditional` card holds exactly its two clauses, Then and Else, each with at
+  // least one block to type in; a clause is never anywhere else. A drag, a paste or
+  // an undo can leave it otherwise: this puts it back, in one step.
+  const fixConditionals = useCallback(() => {
+    const isCard = (b: any) => b.type === "ym" && b.children?.some((c: any) => c.type === "ymClause");
+    const fixes: (() => void)[] = [];
+    const visit = (blocks: any[], parent: any) => {
+      for (const b of blocks) {
+        if (b.type === "ymClause" && !(parent && isCard(parent))) {
+          // A clause out of its card: its blocks, in its place.
+          const kids = b.children ?? [];
+          fixes.push(() => editor.replaceBlocks([b.id], kids.length ? kids : [{ type: "paragraph" }]));
+          continue;
+        }
+        if (isCard(b)) {
+          const clauses = b.children.filter((c: any) => c.type === "ymClause");
+          const strays = b.children.filter((c: any) => c.type !== "ymClause");
+          const then = clauses.find((c: any) => c.props.branch !== "else");
+          const otherwise = clauses.find((c: any) => c.props.branch === "else");
+          const extra = clauses.filter((c: any) => c !== then && c !== otherwise);
+          const ordered = b.children.length === 2 && b.children[0] === then && b.children[1] === otherwise;
+          const empty = clauses.filter((c: any) => !c.children?.length);
+          if (!ordered || empty.length) {
+            fixes.push(() => {
+              const clause = (c: any, branch: string, more: any[] = []) => ({
+                type: "ymClause", props: { ...(c?.props ?? { shape: "list" }), branch },
+                children: [...(c?.children ?? []), ...more].length ? [...(c?.children ?? []), ...more] : [{ type: "paragraph" }],
+              });
+              // Blocks that landed beside the clauses (a Tab, a drop) go after the card.
+              if (strays.length) {
+                editor.removeBlocks(strays.map((s: any) => s.id));
+                editor.insertBlocks(strays, b.id, "after");
+              }
+              editor.updateBlock(b.id, { children: [clause(then, "content"), clause(otherwise, "else", extra.flatMap((x: any) => x.children ?? []))] } as any);
+            });
+          }
+        }
+        if (b.children?.length) visit(b.children, b);
+      }
+    };
+    visit(editor.document, null);
+    if (fixes.length) editor.transact(() => fixes.forEach((f) => f()));
+  }, [editor]);
+
+  // Tab and Shift Tab don't cross a clause's edge: a block stays in its branch, or out of it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (!target.closest?.(".bn-editor") || target.closest(".ym-card")) return;
+      const pos = editor.getTextCursorPosition();
+      const parent = editor.getParentBlock(pos.block.id) as any;
+      const prev = pos.prevBlock as any;
+      const intoCard = !e.shiftKey && prev && (prev.type === "ymClause" || (prev.type === "ym" && prev.children?.some((c: any) => c.type === "ymClause")));
+      const outOfClause = e.shiftKey && parent?.type === "ymClause";
+      if (!intoCard && !outOfClause) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [editor]);
+
   // Focus keys. Ctrl B shows or hides the project pane; Ctrl 8 goes to it. Ctrl 0 goes
   // to the side pane, and again cycles its tabs; Ctrl 9 returns to the editor where
   // the cursor was. Captured first, so BlockNote's Ctrl B (bold) never sees it.
@@ -1790,8 +1923,10 @@ export function App({ host }: { host: Host }) {
             </div>
           )}
           <BlockNoteView editor={editor} slashMenu={false} theme="light" className={configText !== null ? "hidden-editor" : undefined}
-            onChange={() => { liftOutOfLists(); setYaml(current()); indexAvailability(getEnv().vars); scheduleSave(); setDocTick((t) => t + 1); }}
+            onChange={() => { liftOutOfLists(); fixConditionals(); updateScope(); setYaml(current()); indexAvailability(getEnv().vars); scheduleSave(); setDocTick((t) => t + 1); }}
             onSelectionChange={() => {
+              settleNodeSelection();
+              updateScope();
               const b = editor.getTextCursorPosition().block;
               setCursorId(b.id);
               setTopCursor(topLevelId(editor, b.id));

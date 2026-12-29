@@ -51,3 +51,12 @@ describe("rangeOf / siblingFrom", () => {
     expect(siblingFrom(sibs, "a", -1)).toBe("a");
   });
 });
+
+describe("folded blocks", () => {
+  it("steps over a folded clause's blocks, but still lists them all for removal", async () => {
+    const { blockOrder } = await import("../src/core/blockOrder");
+    const doc = [{ id: "c", children: [{ id: "then", props: { collapsed: true }, children: [{ id: "p1" }] }, { id: "else", props: { collapsed: false }, children: [{ id: "p2" }] }] }];
+    expect(blockOrder(doc, true)).toEqual(["c", "then", "else", "p2"]);
+    expect(blockOrder(doc)).toEqual(["c", "then", "p1", "else", "p2"]);
+  });
+});

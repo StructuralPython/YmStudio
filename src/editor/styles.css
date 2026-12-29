@@ -357,9 +357,44 @@ kbd { font-size: 11px; opacity: .7; }
 .pj-build { margin: 0 0 8px; font-size: 12.5px; }
 .pj-build.ok { color: #1e6b3a; } .pj-build.bad { color: #8a1c14; } .pj-build.busy { color: var(--mute); }
 
-/* The active (selected) block keeps BlockNote's outline but not its blue fill. */
+/* A card has two states, command mode (.ym-cmd) and edit mode (a field's outline).
+   ProseMirror's "selected block" isn't a third: App turns it into one of the two,
+   and it draws nothing of its own. */
 .bn-container .bn-block-content.ProseMirror-selectednode > ::after,
-.bn-container .ProseMirror-selectednode > .bn-block-content > ::after { background-color: transparent; }
+.bn-container .ProseMirror-selectednode > .bn-block-content > ::after { background-color: transparent; box-shadow: none; }
+
+/* _conditional: the card, its clauses (Then, Else) and their blocks, indented under them. */
+.ym-card.ym-conditional { border-left-color: #7a5bd6; margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.ym-conditional .ym-key { color: #5a3fb0; background: #f1edfc; }
+.ym-cond-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
+.ym-cond-row > span { font-weight: 600; color: #5a3fb0; }
+.ym-card input.ym-cond-input { font: 13.5px/1.4 "JetBrains Mono", ui-monospace, monospace; }
+.ym-clause { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 8px 3px 4px; margin: 2px 0 0; border-radius: 5px; background: #f6f4fd; font-size: 13px; color: var(--mute); user-select: none; }
+.ym-clause-fold { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border: 0; border-radius: 4px; background: transparent; color: #3e2a85; font: 600 13px Inter, sans-serif; cursor: pointer; }
+.ym-clause-fold:hover { background: #e9e3fb; }
+.ym-clause-fold:focus-visible { outline: 2px solid #7a5bd6; outline-offset: 1px; }
+.ym-clause-caret { width: 12px; display: inline-block; text-align: center; }
+.ym-clause-hint { font-size: 12px; }
+/* A clause's blocks hang under it, on a rule in the conditional's colour. */
+.bn-block:has(> .bn-block-content .ym-clause) > .bn-block-group,
+.bn-block:has(> .react-renderer .ym-clause) > .bn-block-group { margin-left: 14px; padding-left: 10px; border-left: 2px solid #ddd5f6; }
+/* BlockNote's own nesting lines would double the rules above. */
+.bn-block:has(> .bn-block-content :is(.ym-clause, .ym-conditional)) > .bn-block-group > .bn-block-outer::before,
+.bn-block:has(> .react-renderer :is(.ym-clause, .ym-conditional)) > .bn-block-group > .bn-block-outer::before { display: none; }
+/* A folded clause hides its blocks. */
+.bn-block:has(> .bn-block-content .ym-clause[data-collapsed="true"]) > .bn-block-group,
+.bn-block:has(> .react-renderer .ym-clause[data-collapsed="true"]) > .bn-block-group { display: none; }
+/* The clauses sit right under their card. */
+.bn-block:has(> .bn-block-content .ym-conditional) > .bn-block-group,
+.bn-block:has(> .react-renderer .ym-conditional) > .bn-block-group { margin-left: 0; padding: 0 0 6px 8px; border-left: 3px solid #e4ddf8; border-bottom-left-radius: 6px; }
+
+/* The keyboard is in this conditional: it is outlined with all its clauses, so the
+   author sees what the block they edit belongs to. The innermost is drawn strongest. */
+.bn-block.ym-cond-scope { position: relative; border-radius: 7px; box-shadow: 0 0 0 2px rgba(122, 91, 214, .35); }
+.bn-block.ym-cond-scope.ym-cond-inner { box-shadow: 0 0 0 2px #7a5bd6; }
+.bn-block.ym-cond-scope .ym-clause { background: #eee9fc; }
+.bn-block.ym-cond-scope.ym-cond-inner > .bn-block-group > .bn-block-outer > .bn-block:has(> .bn-block-content .ym-clause),
+.bn-block.ym-cond-scope.ym-cond-inner > .bn-block-group > .bn-block-outer > .bn-block:has(> .react-renderer .ym-clause) { border-radius: 6px; box-shadow: 0 0 0 1.5px rgba(122, 91, 214, .55); }
 
 /* Inline Markdown, shown as written: markers dimmed, the text between them styled. */
 .bn-editor .md-mark, .bn-editor .md-url { color: #9aa1a9; font-weight: 400; font-style: normal; }
