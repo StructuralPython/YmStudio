@@ -8,6 +8,12 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**New in 0.8.8: folders in the project pane, included parameters, and more room.**
+- **Folders.** The project pane has a **Folders** tab: the project's real folders as a tree. **+ Folder** (or **F**) makes a folder, **F2** renames a file or folder, and dragging moves one: onto a folder, or onto a file to put it beside that file. By keyboard, **Ctrl Shift D**, then **↑ ↓** to pick the folder (**→** opens one) and **Enter**. In a project, the project config follows: rename or move a folder and every entry under it points at the new path, globs too. The document you have open follows its file. A folder that isn't a project shows the tree on its own. The **Project** tab is the build view, as before.
+- **Included parameters into `_vars`.** In the Variables pane, each parameter of an included partial has a checkbox. Ticked, it's added to the document's own `_vars`, with the partial's default and its comment, so the document can become a partial that takes it in turn. Unticked, it's taken out again. The box above the list ticks or unticks them all. **↑ ↓** move between the checkboxes and **Space** ticks.
+- **More room between cards**, so a document with many cards is easier to read.
+- YmStudio's own ymprint is now 0.45.0. **Update to the tested versions** in Settings gets it. With your own ymprint, moving a folder in a project needs 0.45.0. 0.44.1 also warns when a folder of Python modules without an `__init__.py` would be shadowed by an installed module of the same name.
+
 **In 0.8.7: a fix for lost edits.** When you opened a document again after opening something else (the project config, a data file, a Python file, or the same document from the project pane), edits typed into its cards weren't saved, and **Ctrl Enter** rendered the file as it was. They are saved again. Edits to text between cards were never affected.
 
 **New in 0.8.6: Python files, several cursors, and selecting cards.**

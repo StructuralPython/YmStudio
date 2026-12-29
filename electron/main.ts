@@ -410,6 +410,8 @@ handle("complete-python", (doc: string, source: string, line: number, column: nu
 handle("signature-python", (doc: string, source: string, line: number, column: number) => fsHost.signaturePython(doc, source, line, column));
 handle("rename-file", (path: string, stem: string) => fsHost.renameFile(path, stem));
 handle("delete-file", (path: string) => fsHost.deleteFile(path, (p) => shell.trashItem(p)));
+handle("create-folder", (path: string) => fsHost.createFolder(path));
+handle("move-path", (path: string, to: string) => fsHost.movePath(path, to));
 handle("init-project", (folder: string) => fsHost.initProject(folder));
 handle("recent", () => recent().filter((p) => existsSync(p)));
 handle("about", async () => {

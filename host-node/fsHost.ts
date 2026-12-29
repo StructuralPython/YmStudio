@@ -8,11 +8,11 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { access, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parse as parseYaml } from "yaml";
+import { Document, isMap, parseAllDocuments, parse as parseYaml } from "yaml";
 
 const run = promisify(execFile);
 
@@ -121,6 +121,46 @@ export async function renameFile(path: string, stem: string): Promise<FileChange
   return { path: to, changes: [], notes: [] };
 }
 
+/** Makes the folder 'path' (its parents too); an existing one is an error. */
+export async function createFolder(path: string): Promise<{ path: string }> {
+  const p = resolve(path);
+  const name = basename(p);
+  if (!name || /[*?"<>|]/.test(name) || name === "." || name === "..") throw new Error(`"${name}" can't be a folder name`);
+  if (await exists(p)) throw new Error(`${name} already exists there`);
+  await mkdir(p, { recursive: true });
+  return { path: p };
+}
+
+/**
+ * Renames or moves a file or folder to 'to', which must not exist. In a project,
+ * ymprint does it (as `ymproj rename`), so the project config's entries follow:
+ * for a folder, every entry under it (ymprint 0.45+).
+ */
+export async function movePath(path: string, to: string): Promise<FileChange & { path: string }> {
+  const from = resolve(path);
+  const target = resolve(to);
+  const name = basename(target);
+  if (!name || /[*?"<>|]/.test(name) || name === "." || name === "..") throw new Error(`"${name}" can't be a name`);
+  const folder = (await stat(from)).isDirectory();
+  if (target === from) return { path: from, changes: [], notes: [] };
+  if (folder && (target + sep).startsWith(from + sep)) throw new Error(`${basename(from)} can't move into itself`);
+  // A case-only change on a case-insensitive disk is the same file: allowed.
+  if ((await exists(target)) && target.toLowerCase() !== from.toLowerCase()) throw new Error(`${name} already exists in ${basename(dirname(target))}`);
+  const config = await projectConfigAbove(dirname(from));
+  if (config && (!folder || !(resolve(config) + sep).startsWith(from + sep))) {
+    const worker = await ymDaemon(dirname(from), true);
+    if (!worker || !daemon?.features.has("rename")) throw new Error(NEEDS_024(folder ? "Renaming" : "Moving"));
+    if (folder && !daemon.features.has("rename_folder")) {
+      throw new Error(`Renaming or moving a folder in a project needs ymprint 0.45 or later, so the project config is updated too: ${upgradeHint()}`);
+    }
+    const r = answer(await worker.request({ cmd: "rename", path: from, to: target }, 60_000, undefined, { keepOnTimeout: true }));
+    return { path: String(r.path), changes: r.changes ?? [], notes: r.notes ?? [] };
+  }
+  await mkdir(dirname(target), { recursive: true });
+  await rename(from, target);
+  return { path: target, changes: [], notes: [] };
+}
+
 /**
  * Deletes a file, as `ymproj remove --delete` does: in a project, ymprint first
  * takes it out of the project config (`_build`, `_data`, `from:` lists,
@@ -219,9 +259,11 @@ const MAX_FILES = 2000;
  * output or virtual environments), as paths relative to it with "/".
  */
 /** The documents (.yml) and Python files (.py) under 'root', for the project pane. */
-export async function listFolder(root: string): Promise<{ root: string; files: string[]; truncated: boolean }> {
+export async function listFolder(root: string): Promise<{ root: string; files: string[]; dirs: string[]; truncated: boolean }> {
   const top = resolve(root);
   const files: string[] = [];
+  /** Every folder walked (empty ones too), for the folder tree */
+  const dirs: string[] = [];
   const walk = async (dir: string, depth: number) => {
     if (files.length >= MAX_FILES || depth > 6) return;
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -233,6 +275,9 @@ export async function listFolder(root: string): Promise<{ root: string; files: s
       const p = join(dir, e.name);
       if (e.isDirectory()) {
         if (SKIP_DIRS.has(e.name)) continue;
+        const sub = await readdir(p).catch(() => [] as string[]);
+        if (sub.includes("pyvenv.cfg")) continue;
+        dirs.push(relative(top, p).split(/[\\/]/).join("/"));
         await walk(p, depth + 1);
       } else if ((/\.ya?ml$/i.test(e.name) && !/\.ymprint\.ya?ml$/i.test(e.name)) || /\.py$/i.test(e.name)) {
         files.push(relative(top, p).split(/[\\/]/).join("/"));
@@ -241,7 +286,7 @@ export async function listFolder(root: string): Promise<{ root: string; files: s
     }
   };
   await walk(top, 0);
-  return { root: top, files, truncated: files.length >= MAX_FILES };
+  return { root: top, files, dirs, truncated: files.length >= MAX_FILES };
 }
 
 const INIT_SCRIPT = [
@@ -1062,7 +1107,8 @@ function inspectWithScript(docPath: string, text: string): Promise<unknown> {
 export interface PartialInfo {
   path?: string;
   about?: string | null;
-  params?: { name: string; default: unknown; note: string | null }[];
+  /** 'text': the default as the partial writes it (`6.0`, not the 6 that JSON makes of it) */
+  params?: { name: string; default: unknown; note: string | null; text?: string }[];
   needs?: { name: string; where: string }[];
   creates?: { name: string; where: string }[];
   headings?: string[];
@@ -1125,10 +1171,32 @@ async function askCompleter(request: Record<string, unknown>) {
 export async function partialInfo(docPath: string, ref: string): Promise<PartialInfo> {
   // Through the ym command's own daemon (ymprint 0.39+), which reads partials as it renders them.
   const worker = await ymDaemon(dirname(resolve(docPath)), true);
-  if (worker && daemon?.worker === worker && daemon.features.has("partial")) {
-    return answer(await worker.request({ cmd: "partial", doc: resolve(docPath), name: ref }, 30_000, undefined, { keepOnTimeout: true })) as PartialInfo;
-  }
-  return partialInfoWithScript(docPath, ref);
+  const info = worker && daemon?.worker === worker && daemon.features.has("partial")
+    ? answer(await worker.request({ cmd: "partial", doc: resolve(docPath), name: ref }, 30_000, undefined, { keepOnTimeout: true })) as PartialInfo
+    : await partialInfoWithScript(docPath, ref);
+  return withDefaultTexts(info);
+}
+
+/** Each parameter's default as the partial's `_vars` writes it, so a copy of it keeps `6.0` a float. */
+async function withDefaultTexts(info: PartialInfo): Promise<PartialInfo> {
+  if (!info.path || !info.params?.length) return info;
+  try {
+    for (const d of parseAllDocuments(await readFile(info.path, "utf8"))) {
+      if (!("contents" in d) || !isMap(d.contents)) continue;
+      const vars = d.contents.get("_vars", true);
+      if (!isMap(vars)) continue;
+      for (const pair of vars.items) {
+        const p = info.params.find((x) => x.name === String((pair.key as any)?.value ?? pair.key));
+        const v = pair.value as any;
+        if (!p || !v) continue;
+        const bare = v.clone();
+        bare.comment = bare.commentBefore = undefined; // the note travels on its own
+        p.text = new Document(bare).toString({ lineWidth: 0 }).trimEnd();
+      }
+      break;
+    }
+  } catch { /* the defaults as JSON have them */ }
+  return info;
 }
 
 /** An older ymprint: YmStudio's own reader, run on its Python (it uses ymprint.partials when there is one). */

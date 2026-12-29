@@ -61,6 +61,8 @@ export const httpHost: Host = {
   signaturePython: (doc, source, line, column) => post("signature-python", { doc, source, line, column }),
   renameFile: (path, stem) => post("rename-file", { path, stem }),
   deleteFile: (path) => post("delete-file", { path }),
+  createFolder: (path) => post("create-folder", { path }),
+  movePath: (path, to) => post("move-path", { path, to }),
   async pickSaveAs(from) {
     return prompt("Save the document as (full path):", from);
   },

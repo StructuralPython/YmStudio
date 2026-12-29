@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { configureUntitled, deleteFile, discardUntitled, graphicsIn, isUntitled, listFolder, newDocument, openDocument, renameFile, saveDocumentAs } from "../host-node/fsHost";
+import { configureUntitled, createFolder, deleteFile, movePath, discardUntitled, graphicsIn, isUntitled, listFolder, newDocument, openDocument, renameFile, saveDocumentAs } from "../host-node/fsHost";
 import { dirName, joinPath } from "../src/core/paths";
 import { score } from "../src/editor/QuickOpen";
 import { partialName } from "../src/editor/ProjectPanel";
@@ -122,6 +122,34 @@ describe("folders", () => {
     const l = await listFolder(join(root, "p"));
     expect(l.files).toEqual(["a/c.yaml", "b.yml"]);
     expect(l.truncated).toBe(false);
+  });
+
+  it("lists every folder walked, empty ones too, for the folder tree", async () => {
+    mkdirSync(join(root, "calcs", "empty"), { recursive: true });
+    writeFileSync(join(root, "calcs", "a.yml"), "A: [x]\n");
+    mkdirSync(join(root, "venv")); writeFileSync(join(root, "venv", "pyvenv.cfg"), "");
+    mkdirSync(join(root, ".hidden"));
+    expect((await listFolder(root)).dirs).toEqual(["calcs", "calcs/empty"]);
+  });
+
+  it("makes a folder, never over an existing one or with a bad name", async () => {
+    expect((await createFolder(join(root, "a", "b"))).path).toBe(join(root, "a", "b"));
+    expect(existsSync(join(root, "a", "b"))).toBe(true);
+    await expect(createFolder(join(root, "a", "b"))).rejects.toThrow(/already exists/);
+    await expect(createFolder(join(root, "a", "x?"))).rejects.toThrow(/can't be a folder name/);
+  });
+
+  it("moves files and folders outside a project, never onto another or into itself", async () => {
+    mkdirSync(join(root, "notes"));
+    writeFileSync(join(root, "notes", "a.yml"), "A: [x]\n");
+    writeFileSync(join(root, "b.yml"), "B: [x]\n");
+    const r = await movePath(join(root, "b.yml"), join(root, "notes", "b.yml"));
+    expect(r).toEqual({ path: join(root, "notes", "b.yml"), changes: [], notes: [] });
+    await movePath(join(root, "notes"), join(root, "calcs"));
+    expect(readFileSync(join(root, "calcs", "a.yml"), "utf8")).toBe("A: [x]\n");
+    writeFileSync(join(root, "c.yml"), "");
+    await expect(movePath(join(root, "c.yml"), join(root, "calcs", "a.yml"))).rejects.toThrow(/already exists/);
+    await expect(movePath(join(root, "calcs"), join(root, "calcs", "deeper"))).rejects.toThrow(/into itself/);
   });
 
   it("joins and splits paths with either separator", () => {
