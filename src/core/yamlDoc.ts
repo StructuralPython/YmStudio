@@ -26,7 +26,22 @@ export type EditorBlock =
   | { type: "heading"; props: { level: number }; content: Inline[] }
   | { type: "paragraph"; content: Inline[] }
   | { type: "bulletListItem" | "numberedListItem"; content: Inline[]; children: EditorBlock[] }
-  | { type: "ym"; props: { key: string; value: string }; /** The editor's block id, when it came from the editor */ id?: string };
+  | {
+      type: "ym";
+      props: { key: string; value: string };
+      /** The editor's block id, when it came from the editor */ id?: string;
+      /** A `_conditional`'s two clauses (its value then holds only the condition) */ children?: EditorBlock[];
+    }
+  | { type: "ymClause"; props: { branch: Branch; shape?: BranchShape }; children: EditorBlock[] };
+
+/** A `_conditional`'s branches: shown when the condition holds, and when it doesn't. */
+export type Branch = "content" | "else";
+/** How a branch was written, so it is saved the same way: a string, a list or a mapping. */
+export type BranchShape = "text" | "list" | "map";
+
+/** `_conditional`, `_conditional_<id>`: content on a condition, edited as a card with two clauses. */
+export const CONDITIONAL_KEY = /^_conditional(_.+)?$/;
+const CONDITIONAL_KEYS = ["condition", "content", "else"];
 
 export interface EditorDoc {
   /** Lines before the YAML, e.g. the `# yaml-language-server: $schema=...` modeline */
@@ -134,6 +149,11 @@ function nodeToBlocks(node: YNode | null | undefined, depth: number, schema: Sch
       out.push(...paragraphs(value.value));
       continue;
     }
+    const conditional = CONDITIONAL_KEY.test(key) ? conditionalBlock(key, value, depth, schema) : null;
+    if (conditional) {
+      out.push(conditional);
+      continue;
+    }
     if (key.startsWith("_")) {
       // A known block, or a structural key (_include, _textstyle...) kept as raw YAML.
       out.push(ymBlock(key, value ? (value as any).toJSON() : null));
@@ -143,6 +163,28 @@ function nodeToBlocks(node: YNode | null | undefined, depth: number, schema: Sch
     out.push(...nodeToBlocks(value, depth + 1, schema));
   }
   return out;
+}
+
+/**
+ * A `_conditional` as a card holding its two clauses, each with its branch's
+ * blocks at the conditional's own depth (a heading in a branch has the level it
+ * would have in place). Null when the value isn't one a card can show (a key
+ * that isn't condition/content/else, a condition that isn't text or true/false):
+ * it then stays a YAML card.
+ */
+function conditionalBlock(key: string, value: YNode | null, depth: number, schema: SchemaInfo): EditorBlock | null {
+  if (!isMap(value)) return null;
+  const pairs = new Map(value.items.map((p) => [keyText(p.key), p.value as YNode | null]));
+  if ([...pairs.keys()].some((k) => !CONDITIONAL_KEYS.includes(k)) || !pairs.has("condition") || !pairs.has("content")) return null;
+  const condition = pairs.get("condition");
+  const c = isScalar(condition) ? condition.value : undefined;
+  if (typeof c !== "string" && typeof c !== "boolean") return null;
+  const clause = (branch: Branch): EditorBlock => {
+    const node = pairs.get(branch) ?? null;
+    const shape: BranchShape = isMap(node) ? "map" : isScalar(node) && node.value != null ? "text" : "list";
+    return { type: "ymClause", props: { branch, shape }, children: nodeToBlocks(node, depth, schema) };
+  };
+  return { type: "ym", props: { key, value: JSON.stringify({ condition: c }) }, children: [clause("content"), clause("else")] };
 }
 
 export function parseYmDocument(text: string, schema: SchemaInfo): EditorDoc {
@@ -224,10 +266,11 @@ function listToYaml(blocks: EditorBlock[]): Item[] {
   const out: Item[] = [];
   for (const b of blocks) {
     const text = b.type === "ym" ? b.props.key : "content" in b ? toMarkdown(b.content) : "";
-    const children = "children" in b ? b.children : [];
+    const children = b.type !== "ym" && "children" in b ? b.children : [];
     if (!children.length) {
       // A block dragged into a list keeps its value, as an item and sub-item.
-      out.push(b.type === "ym" ? { [text]: JSON.parse(b.props.value) } : prose(text));
+      const value = b.type === "ym" && b.children?.length && CONDITIONAL_KEY.test(b.props.key) ? conditionalValue(b) : b.type === "ym" ? JSON.parse(b.props.value) : null;
+      out.push(b.type === "ym" ? { [text]: value } : prose(text));
       continue;
     }
     out.push({ [text]: listToYaml(children) });
@@ -269,7 +312,10 @@ function groupLists(blocks: EditorBlock[]): Item[] {
       continue;
     }
     // Records are a list item of their own; a section holding only them is unwrapped below.
-    if (b.type === "ym") out.push(b.props.key === TABLE_KEY ? JSON.parse(b.props.value) : tagged({ [b.props.key]: JSON.parse(b.props.value) }, b.id ?? null));
+    if (b.type === "ym" && b.children?.length && CONDITIONAL_KEY.test(b.props.key)) out.push(tagged({ [b.props.key]: conditionalValue(b) }, b.id ?? null));
+    else if (b.type === "ym") out.push(b.props.key === TABLE_KEY ? JSON.parse(b.props.value) : tagged({ [b.props.key]: JSON.parse(b.props.value) }, b.id ?? null));
+    // A clause outside its card (it shouldn't be): its blocks, in place.
+    else if (b.type === "ymClause") out.push(...groupLists(b.children));
     i++;
   }
   return out;
@@ -302,12 +348,8 @@ export function locateBlock(doc: EditorDoc, key: string, occurrence: number): st
   return blockKeyOrder(doc.blocks, front).filter((k) => k.key === key)[occurrence - 1]?.id ?? null;
 }
 
-/** Builds the document's YAML value from flat blocks, nesting by heading level. */
-export function blocksToValue(
-  blocks: EditorBlock[],
-  front: Record<string, unknown> = {},
-  record?: (id: string | null, key: string) => void,
-): Item {
+/** The items of flat 'blocks', nested by heading level: a section is `{title: items}`, an empty one `{title: null}`. */
+function nestBlocks(blocks: EditorBlock[]): Item[] {
   const root: Section = { level: 0, items: [] };
   const stack: Section[] = [root];
   let pending: EditorBlock[] = [];
@@ -341,7 +383,56 @@ export function blocksToValue(
       }
       return it;
     });
-  const items = nullify(root.items);
+  return nullify(root.items);
+}
+
+/** The items a branch's value was built from (with their editor blocks), on a branch written as a mapping. */
+const BRANCH_ITEMS = Symbol("branchItems");
+
+/** A `_conditional`'s value from its card: the condition, and each clause's blocks as its branch. */
+function conditionalValue(b: Extract<EditorBlock, { type: "ym" }>): Record<string, unknown> {
+  let condition: unknown = "";
+  try {
+    condition = (JSON.parse(b.props.value) ?? {}).condition ?? "";
+  } catch {
+    /* an unreadable value: an empty condition, which ymprint reports */
+  }
+  const out: Record<string, unknown> = { condition };
+  for (const branch of ["content", "else"] as Branch[]) {
+    const clause = b.children!.find((c) => c.type === "ymClause" && c.props.branch === branch) as Extract<EditorBlock, { type: "ymClause" }> | undefined;
+    const value = branchValue(clause?.children ?? [], clause?.props.shape ?? "list");
+    if (branch === "content" || value != null) out[branch] = value;
+  }
+  return out;
+}
+
+/**
+ * A branch's YAML value from its blocks, in the shape it was written in where it
+ * still fits: one paragraph as a string, blocks and sections with distinct keys
+ * as a mapping, else a list. Nothing is null.
+ */
+function branchValue(blocks: EditorBlock[], shape: BranchShape): unknown {
+  const items = nestBlocks(blocks);
+  if (!items.length) return null;
+  if (items.length === 1 && items[0] instanceof Scalar && shape !== "map") return shape === "text" ? items[0] : items;
+  if (shape === "map" && items.every(isEntry)) {
+    const keys = items.map((it) => Object.keys(it as object)[0]);
+    if (new Set(keys).size === keys.length) {
+      const map = new Map(items.map((it) => Object.entries(it as object)[0]));
+      Object.defineProperty(map, BRANCH_ITEMS, { value: items, enumerable: false });
+      return map;
+    }
+  }
+  return items;
+}
+
+/** Builds the document's YAML value from flat blocks, nesting by heading level. */
+export function blocksToValue(
+  blocks: EditorBlock[],
+  front: Record<string, unknown> = {},
+  record?: (id: string | null, key: string) => void,
+): Item {
+  const items = nestBlocks(blocks);
 
   // ymprint reads a document's top level as a mapping only (front matter, blocks
   // and sections by key), so that's what is written. Keys must be unique: a
@@ -357,14 +448,24 @@ export function blocksToValue(
       if (!top.has(k)) return k;
     }
   };
-  // Within a section, keys are as written; walk it in order for 'record'.
+  // Within a section, keys are as written; walk it in order for 'record'. A
+  // `_conditional` counts, then the blocks of both its branches (ymprint counts
+  // the blocks of the branch it doesn't build too).
+  const visit = (id: string | null, k: string, v: unknown) => {
+    if (!k.startsWith("_")) return walk(v);
+    record!(id, k);
+    if (CONDITIONAL_KEY.test(k) && v && typeof v === "object" && !Array.isArray(v)) {
+      walk((v as any).content);
+      walk((v as any).else);
+    }
+  };
   const walk = (value: unknown) => {
+    if (value instanceof Map) value = (value as any)[BRANCH_ITEMS] ?? [...value].map(([k, v]) => ({ [k]: v }));
     if (!Array.isArray(value)) return;
     for (const it of value) {
       if (!isEntry(it)) continue;
       const [[k, v]] = Object.entries(it);
-      if (k.startsWith("_")) record!(idOf(it), k);
-      else walk(v);
+      visit(idOf(it), k, v);
     }
   };
   for (const it of items) {
@@ -372,7 +473,7 @@ export function blocksToValue(
       const [[k, v]] = Object.entries(it);
       const key = unique(k);
       top.set(key, v);
-      if (record) key.startsWith("_") ? record(idOf(it), key) : walk(v);
+      if (record) visit(idOf(it), key, v);
     } else if (it instanceof Scalar) {
       // One `_p` per paragraph, so each reads back as one.
       for (const para of String(it.value).split("\n").filter((t) => t.trim())) {

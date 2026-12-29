@@ -6,14 +6,19 @@
 export interface OrderBlock {
   id: string;
   children?: OrderBlock[];
+  /** A folded block (a conditional's clause) hides its children */ props?: { collapsed?: boolean | string };
 }
 
-/** Every block's id, in reading order: a block, then its children. */
-export function blockOrder(blocks: readonly OrderBlock[]): string[] {
+/**
+ * Every block's id, in reading order: a block, then its children. 'visible': not
+ * the children of a folded block, which the arrows step over.
+ */
+export function blockOrder(blocks: readonly OrderBlock[], visible = false): string[] {
   const out: string[] = [];
   const walk = (bs: readonly OrderBlock[]) => {
     for (const b of bs) {
       out.push(b.id);
+      if (visible && (b.props?.collapsed === true || b.props?.collapsed === "true")) continue;
       if (b.children?.length) walk(b.children);
     }
   };

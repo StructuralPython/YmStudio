@@ -105,6 +105,15 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
     (id: string): boolean => {
       const block = editor.getBlock(id);
       if (!block) return false;
+      // A conditional's clause: unfold it, or go to its first block.
+      if (block.type === "ymClause") {
+        if (block.props.collapsed) {
+          editor.updateBlock(id, { props: { collapsed: false } });
+          return false;
+        }
+        const first = block.children?.[0];
+        return first ? edit(first.id) : false;
+      }
       if (block.type === "ym") {
         if (!focusMain(id)) return false;
         commandRef.current = null;
@@ -163,7 +172,15 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
-    const order = () => blockOrder(editor.document);
+    const order = () => blockOrder(editor.document, true);
+    const isClause = (id: string) => editor.getBlock(id)?.type === "ymClause";
+    /** New blocks at a clause go first in it (beside it, they'd be outside the branch). */
+    const intoClause = (blocks: any[], clause: string): string | null => {
+      const c = editor.getBlock(clause);
+      if (c.children?.[0]) return editor.insertBlocks(blocks, c.children[0].id, "before")[0]?.id ?? null;
+      editor.updateBlock(clause, { children: blocks });
+      return editor.getBlock(clause)?.children?.[0]?.id ?? null;
+    };
     const siblingsOf = (id: string) => {
       const parent = editor.getParentBlock(id);
       return { siblings: (parent ? parent.children : editor.document) as OrderBlock[], parent: parent?.id ?? null };
@@ -179,11 +196,13 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
       const first = editor.document[0];
       return first ? editor.insertBlocks([block], first.id, "before")[0]?.id ?? null : null;
     };
+    // A clause is part of its conditional: it isn't deleted, cut or copied on its own.
     const selected = (cmd: string): string[] => {
       const { siblings } = siblingsOf(cmd);
-      return rangeOf(siblings, anchor.current, cmd);
+      return rangeOf(siblings, anchor.current, cmd).filter((id) => !isClause(id));
     };
     const removeAll = (ids: string[], keep: boolean) => {
+      if (!ids.length) return;
       if (ids.length === 1) return remove(ids[0], keep);
       const o = order();
       const { siblings, parent } = siblingsOf(ids[0]);
@@ -241,7 +260,7 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
         else if (k === "End") toCommand(order().at(-1) ?? null);
         else if (k === "Enter") edit(cmd);
         else if (k === "a" || k === "b") {
-          const id = editor.insertBlocks([{ type: "paragraph" }], cmd, k === "a" ? "before" : "after")[0]?.id;
+          const id = isClause(cmd) ? intoClause([{ type: "paragraph" }], cmd) : editor.insertBlocks([{ type: "paragraph" }], cmd, k === "a" ? "before" : "after")[0]?.id;
           if (id) requestAnimationFrame(() => edit(id));
         } else if (k === "d") {
           const now = Date.now();
@@ -251,13 +270,15 @@ export function useBlockModes(editor: Ed, enabled: boolean) {
           } else lastD.current = now;
         } else if (k === "x") {
           const ids = selected(cmd);
-          clipboard = ids.map((id) => withoutIds(editor.getBlock(id)));
+          if (ids.length) clipboard = ids.map((id) => withoutIds(editor.getBlock(id)));
           removeAll(ids, true);
-        } else if (k === "c") clipboard = selected(cmd).map((id) => withoutIds(editor.getBlock(id)));
-        else if (k === "v" || k === "V") {
+        } else if (k === "c") {
+          const ids = selected(cmd);
+          if (ids.length) clipboard = ids.map((id) => withoutIds(editor.getBlock(id)));
+        } else if (k === "v" || k === "V") {
           if (clipboard) {
-            const ids = editor.insertBlocks(structuredClone(clipboard), cmd, k === "V" ? "before" : "after");
-            if (ids[0]) toCommand(ids[0].id);
+            const first = isClause(cmd) ? intoClause(structuredClone(clipboard), cmd) : editor.insertBlocks(structuredClone(clipboard), cmd, k === "V" ? "before" : "after")[0]?.id;
+            if (first) toCommand(first);
           }
         } else if (k === "z") {
           const last = deleted.current.pop();

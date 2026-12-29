@@ -1,5 +1,6 @@
 import { BlockNoteSchema, defaultBlockSpecs } from "@blocknote/core";
 import { ymBlock } from "./YmBlock";
+import { ymClauseBlock } from "./blockui/Conditional";
 
 /**
  * Only what a ymprint document can hold: no tables, media, colours or underline.
@@ -13,6 +14,8 @@ export const schema = BlockNoteSchema.create({
     bulletListItem: defaultBlockSpecs.bulletListItem,
     numberedListItem: defaultBlockSpecs.numberedListItem,
     ym: ymBlock(),
+    // A `_conditional`'s "Then" and "Else": children of its card, holding the branches.
+    ymClause: ymClauseBlock(),
   },
   styleSpecs: {},
 });
