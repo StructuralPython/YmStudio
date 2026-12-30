@@ -33,6 +33,13 @@ export interface FieldSpec {
   code?: CodeLanguage;
   /** For a YAML code field: its schema, for completion. */
   codeSchema?: { root: Record<string, any>; defs: Record<string, any> };
+  /**
+   * The values it may take now, given the block's other fields (from the block's
+   * choices function, ymprint 0.47+), each with its label; [] is none yet.
+   */
+  choices?: { value: unknown; label: string }[];
+  /** Why there are no choices yet ("Pick a country first"), from the same function */
+  choiceNote?: string | null;
 }
 
 /** How a block's value is shaped. */
@@ -57,6 +64,11 @@ export interface BlockSpec {
   shorthand?: string;
   /** A block made from a partial (`_blocks`, ymprint 0.46+): the partial's file */
   partial?: string;
+  /**
+   * The block's fields offer choices that depend on its other fields (`x-ym-choices`,
+   * ymprint 0.47+): the card asks the daemon for them as its value changes.
+   */
+  choices?: boolean;
 }
 
 type Json = Record<string, any>;
@@ -208,6 +220,7 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
   }
   const description = String(raw.description ?? s.description ?? "").split("\n")[0];
   const partial = typeof raw["x-ym-partial"] === "string" ? raw["x-ym-partial"] : undefined;
+  const choices = raw["x-ym-choices"] === true || s["x-ym-choices"] === true;
   const t = types(s);
   let valueKind: ValueKind = "any";
   const fields: FieldSpec[] = [];
@@ -251,6 +264,7 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
     multiline: code === "_hc" || code === "_py" || code === "_code",
     shorthand,
     ...(partial ? { partial } : {}),
+    ...(choices ? { choices } : {}),
   };
 }
 

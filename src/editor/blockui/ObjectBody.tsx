@@ -13,6 +13,7 @@ import { mainFields, type BlockSpec, type FieldSpec } from "../../core/schema";
 import { getEnv, setEnv, useEnv } from "../store";
 import { Field } from "../YmBlock";
 import { focusFirst, focusMain, leaveBlock } from "./focus";
+import { sameChoice, useBlockChoices, withChoices } from "./choices";
 
 type Obj = Record<string, unknown>;
 
@@ -63,7 +64,18 @@ export function ObjectBody({ blockId, spec, value, onChange, available }: {
 }) {
   const { blockUi } = useEnv();
   const obj = asObject(spec, value);
-  const { main, rest, details, layout } = otherFields(spec, obj);
+  const found = useBlockChoices(spec, obj);
+  const narrowed = (list: FieldSpec[]) => list.map((f) => withChoices(f, found));
+  const fields = otherFields(spec, obj);
+  // A field the block's choices narrow is part of what the card is about: on its face.
+  const chosen = (f: FieldSpec) => f.name in found.fields;
+  const promoted = fields.rest.filter(chosen);
+  const [main, rest, details, layout] = [
+    [...fields.main, ...spec.fields.filter((f) => promoted.includes(f))],
+    fields.rest.filter((f) => !chosen(f)),
+    fields.details.filter((f) => !chosen(f)),
+    fields.layout.filter((f) => !chosen(f)),
+  ].map(narrowed);
   const set = (name: string, v: unknown) => onChange(withField(spec, value, name, v));
   const setRest = rest.filter((f) => obj[f.name] != null && obj[f.name] !== "");
   const [drawer, setDrawer] = useState(false);
@@ -118,6 +130,7 @@ export function ObjectBody({ blockId, spec, value, onChange, available }: {
           ))}
         </div>
       )}
+      {found.error && <p className="ym-choices-error" role="alert">{found.error}</p>}
       <div className="ym-fields ym-main-fields">
         {main.map((f) => (
           <Field key={f.name} field={f} value={obj[f.name]} available={available} onChange={(v) => set(f.name, v)} onEscape={escapeMain} blockId={blockId} />
@@ -210,7 +223,7 @@ export function FieldPalette({ fields, obj, start, onSet, onClose }: {
   }, [index, query]);
 
   const matches = useMemo(() => rankFields(fields, query), [fields, query]);
-  const options = field?.kind === "enum" ? ["", ...field.options!] : null;
+  const options = field?.choices ? ["", ...field.choices.map((c) => c.label)] : field?.kind === "enum" ? ["", ...field.options!] : null;
   const pick = (f: FieldSpec) => {
     if (f.kind === "boolean") {
       onSet(f.name, !(obj[f.name] ?? f.default));
@@ -218,7 +231,8 @@ export function FieldPalette({ fields, obj, start, onSet, onClose }: {
     }
     setField(f);
     setDraft(obj[f.name] == null ? "" : String(obj[f.name]));
-    setIndex(f.kind === "enum" ? Math.max(0, f.options!.indexOf(String(obj[f.name] ?? "")) + 1) : 0);
+    setIndex(f.choices ? f.choices.findIndex((c) => sameChoice(c.value, obj[f.name])) + 1
+      : f.kind === "enum" ? Math.max(0, f.options!.indexOf(String(obj[f.name] ?? "")) + 1) : 0);
   };
   const commit = (raw: string) => {
     const f = field!;
@@ -242,6 +256,7 @@ export function FieldPalette({ fields, obj, start, onSet, onClose }: {
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (!field) matches[index] && pick(matches[index]);
+      else if (options && field.choices) { onSet(field.name, index === 0 ? undefined : field.choices[index - 1].value); onClose(); }
       else if (options) commit(options[index]);
       else commit(draft.trim());
     } else if (e.key === "Escape") {

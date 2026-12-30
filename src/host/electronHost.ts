@@ -27,6 +27,7 @@ export interface YmBridge {
   deleteFile(path: string): Promise<{ trashed: boolean; changes: string[]; notes: string[] }>;
   createFolder(path: string): Promise<{ path: string }>;
   movePath(path: string, to: string): Promise<{ path: string; changes: string[]; notes: string[] }>;
+  blockChoices(doc: string, code: string, value: unknown): Promise<{ fields: Record<string, { choices: { value: unknown; label: string }[]; note: string | null }>; error: string | null }>;
   blockPartial(path: string, code: string, remove?: boolean): Promise<{ code: string; source: string; params: string[]; changes: string[]; notes: string[] }>;
   initProject(folder: string): Promise<any>;
   recent(): Promise<string[]>;
@@ -135,6 +136,7 @@ export function electronHost(b: YmBridge): Host {
     deleteFile: (p) => b.deleteFile(p),
     createFolder: (p) => b.createFolder(p),
     movePath: (p, to) => b.movePath(p, to),
+    blockChoices: (doc, code, value) => b.blockChoices(doc, code, value),
     blockPartial: (p, code, remove) => b.blockPartial(p, code, remove),
     initProject: (f) => b.initProject(f),
     recentDocuments: () => b.recent(),
