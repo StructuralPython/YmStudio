@@ -606,7 +606,7 @@ export function App({ host }: { host: Host }) {
       setSchemaFrom(sch.from);
       setDocPath(abs);
       setEnv({ schema: si, host, docPath: abs });
-      setDoc({ preamble: parsed.preamble, front: parsed.front });
+      setDoc({ preamble: parsed.preamble, front: parsed.front, contentKey: parsed.contentKey });
       loading.current = true;
       // Opening a document is not an edit: it stays out of undo, and the last
       // document's undo history goes (Ctrl Z would otherwise empty the page, or
@@ -933,7 +933,7 @@ export function App({ host }: { host: Host }) {
     setYamlNote(null);
     baseText.current = text; // comments typed in the YAML tab are kept too
     if (parsed.front !== doc.front || parsed.preamble !== doc.preamble) {
-      setDoc({ preamble: parsed.preamble, front: parsed.front });
+      setDoc({ preamble: parsed.preamble, front: parsed.front, contentKey: parsed.contentKey });
       scheduleSave();
     }
     const next = parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] } as EditorBlock];

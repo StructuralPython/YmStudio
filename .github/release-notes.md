@@ -8,6 +8,15 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**New in 0.9.0: blocks made from partials.**
+- **Use a partial as a block.** In the **Folders** tab, right-click a partial and pick **Use as block…**. Give it a code, like `_beamcheck`, and it becomes a block of the project: `/beamcheck` in any document's slash menu. **Stop using as block** takes it out. The partial's row shows `block: _beamcheck`.
+- **Its card is a form.** The card has one field per variable in the partial's `_vars`, with their defaults and notes. Leave a field empty to keep the default.
+- **An id names the results.** Type `b1` in the card's **Id** field, and the partial's results are `b1.M_f` and so on, after the block. With no id, its results stay inside it.
+- **Open partial** on the card opens the partial. A new variable in it is a new field on every card.
+- **A partial opens as its content.** A partial with `_vars` and `_content` opened as one YAML card. Now its content shows as cards and paragraphs, its `_vars` are in the Variables pane, and saving keeps `_content`.
+- **Fix: comment spacing kept.** Adding a variable lined up the comments of the others differently. Lines you didn't change now stay as written.
+- YmStudio's own ymprint is now 0.46.0: **Update to the tested versions** in Settings gets it. With your own ymprint, blocks from partials need 0.46.0.
+
 **New in 0.8.9: a tidier project pane, and `_vars` kept as you wrote it.**
 - **Icons and roles in the tree.** In the **Folders** tab each row has an icon for what it is: a folder, a document the build makes, a data source, a Python file. A data file shows the name documents use for it (`data: loads`), and a folder shows how many config entries it holds (`2 in config`).
 - **Buttons with icons.** The project pane's buttons have icons and shorter names: **Config** and refresh are icons, and **Make it a project** is **Project**. Hover a button for what it does.

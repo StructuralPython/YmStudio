@@ -91,7 +91,7 @@ export function writeVars(front: string, rows: VarRow[]): string {
     if (!changed) return front;
     vars.items = items as any;
   }
-  const out = doc.toString({ lineWidth: 80 });
+  const out = keepLines(front, doc.toString({ lineWidth: 80 }));
   return out.trim() === "{}" ? "" : out;
 }
 
@@ -101,6 +101,23 @@ export function writeVars(front: string, rows: VarRow[]): string {
  * partial's parameter has it: `span: 6.0  # m, the clear span`. 'text' is the value as
  * the partial writes it, which wins over 'value' (JSON turns 6.0 into 6).
  */
+/**
+ * 'out' (front matter printed again after a change) with each line that only differs
+ * from one of 'before''s in its spacing put back as it was: the change stays, and the
+ * other lines keep their alignment (`w: 10.0     # kN/m`).
+ */
+export function keepLines(before: string, out: string): string {
+  const squash = (l: string) => l.trim().replace(/\s+/g, " ");
+  const old = before.split("\n");
+  let from = 0;
+  return out.split("\n").map((line) => {
+    for (let i = from; i < old.length; i++) {
+      if (squash(old[i]) === squash(line) && old[i].search(/\S/) === line.search(/\S/)) { from = i + 1; return old[i]; }
+    }
+    return line;
+  }).join("\n");
+}
+
 export function addVar(front: string, name: string, value: unknown, note?: string | null, text?: string): string {
   const doc = parseDocument(front.trim() ? front : "{}");
   if (!isMap(doc.contents)) throw new Error("The front matter isn't a mapping.");
@@ -116,7 +133,7 @@ export function addVar(front: string, name: string, value: unknown, note?: strin
   const node = parsed && !parsed.errors.length && parsed.contents ? parsed.contents : doc.createNode(value);
   if (note) (node as any).comment = ` ${note}`;
   (vars as any).set(name, node);
-  return doc.toString({ lineWidth: 80 });
+  return keepLines(front, doc.toString({ lineWidth: 80 }));
 }
 
 /** The front matter without `_vars` entry 'name' (and without `_vars`, if that was its last). */
@@ -127,6 +144,6 @@ export function removeVar(front: string, name: string): string {
   if (!isMap(vars) || !vars.has(name)) return front;
   vars.delete(name);
   if (!vars.items.length) doc.delete("_vars");
-  const out = doc.toString({ lineWidth: 80 });
+  const out = keepLines(front, doc.toString({ lineWidth: 80 }));
   return out.trim() === "{}" ? "" : out;
 }

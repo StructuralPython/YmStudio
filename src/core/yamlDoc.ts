@@ -14,6 +14,7 @@
 import { YAMLSeq, Document, isAlias, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, YAMLMap, type Node as YNode, type Pair } from "yaml";
 import { literal, plainText, toMarkdown, type Inline } from "./inline";
 import type { SchemaInfo } from "./schema";
+import { keepLines } from "./frontVars";
 
 export const FRONT_MATTER = ["_vars", "_doc", "_style", "_tablestyle", "_data", "_export"];
 const LIST_KEY = /^_(ul|ol)(_.+)?$/;
@@ -49,9 +50,16 @@ export interface EditorDoc {
   /** Front matter as YAML text ("" if none) */
   front: string;
   blocks: EditorBlock[];
+  /**
+   * A partial whose content is under `_content` (front matter, then content with no
+   * heading of its own): edited as the content, written back under `_content`.
+   */
+  contentKey?: boolean;
 }
 
 const MAX_LEVEL = 6;
+/** Where a partial with front matter keeps content that has no heading of its own. */
+const CONTENT_KEY = "_content";
 
 function scalarText(v: unknown): string {
   return v == null ? "" : String(v).replace(/\s+$/, "");
@@ -123,8 +131,16 @@ function isTableData(node: YNode | null | undefined): boolean {
   return new Set(shapes).size === 1;
 }
 
-function nodeToBlocks(node: YNode | null | undefined, depth: number, schema: SchemaInfo, front?: Record<string, unknown>): EditorBlock[] {
+function nodeToBlocks(node: YNode | null | undefined, depth: number, schema: SchemaInfo, front?: Record<string, unknown>, frontOnly = false): EditorBlock[] {
   if (node == null) return [];
+  if (frontOnly) {
+    // Only collect the front matter (a partial's content is read on its own).
+    if (isMap(node) && front) for (const pair of node.items) {
+      const key = keyText(pair.key);
+      if (FRONT_MATTER.includes(key)) front[key] = pair.value ? (pair.value as any).toJSON() : null;
+    }
+    return [];
+  }
   if (isScalar(node)) return paragraphs(node.value);
   if (isTableData(node)) return [ymBlock(TABLE_KEY, (node as any).toJSON())];
   // A top-level list (as YmStudio 0.1.6 and earlier wrote some documents): its
@@ -198,8 +214,25 @@ export function parseYmDocument(text: string, schema: SchemaInfo): EditorDoc {
   const doc = parseDocument(text);
   if (doc.errors.length) throw new Error(doc.errors[0].message);
   const front: Record<string, unknown> = {};
+  const content = contentOnly(doc.contents);
+  if (content !== undefined) {
+    // A partial: front matter, and its content under `_content`.
+    nodeToBlocks(doc.contents as YNode, 1, schema, front, true);
+    const blocks = nodeToBlocks(content as YNode, 1, schema);
+    return { preamble, front: Object.keys(front).length ? frontText(doc, Object.keys(front), text) : "", blocks, contentKey: true };
+  }
   const blocks = nodeToBlocks(doc.contents as YNode, 1, schema, front);
   return { preamble, front: Object.keys(front).length ? frontText(doc, Object.keys(front), text) : "", blocks };
+}
+
+/** `_content`'s value, when it is a mapping's only key besides front matter (a partial's form); else undefined. */
+function contentOnly(contents: unknown): unknown {
+  if (!isMap(contents)) return undefined;
+  const keys = contents.items.map((p) => keyText(p.key));
+  const rest = keys.filter((k) => !FRONT_MATTER.includes(k));
+  if (rest.length !== 1 || rest[0] !== CONTENT_KEY) return undefined;
+  const value = contents.items.find((p) => keyText(p.key) === CONTENT_KEY)!.value;
+  return isSeq(value) || isMap(value) || isScalar(value) ? value : undefined;
 }
 
 /** The top-level pairs of 'doc' (a mapping, or a list of mappings) whose keys are in 'keys'. */
@@ -964,7 +997,9 @@ function keepSections(text: string, original: string): string {
 export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number; original?: string } = {}): string {
   const lineWidth = opts.lineWidth ?? DEFAULT_LINE_WIDTH;
   const front = doc.front.trim() ? (parseDocument(doc.front).toJSON() ?? {}) : {};
-  const value = blocksToValue(doc.blocks, front);
+  const value = doc.contentKey
+    ? new Map<string, unknown>([...Object.entries(front), [CONTENT_KEY, nestBlocks(doc.blocks)]])
+    : blocksToValue(doc.blocks, front);
   // The file's anchors come back with its formatting; none are made up here.
   const body = new Document(value, { aliasDuplicateObjects: false });
   if (opts.original) {
@@ -977,5 +1012,7 @@ export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number; 
   const empty = isMap(body.contents) && !body.contents.items.length;
   let text = empty ? "" : body.toString({ lineWidth, minContentWidth: 20, flowCollectionPadding: false });
   if (opts.original) text = keepSections(text, opts.original);
+  // Front matter lines that didn't change keep their spacing (`w: 10.0     # kN/m`).
+  if (doc.front.trim()) text = keepLines(doc.front, text);
   return (doc.preamble ? doc.preamble + "\n" : "") + text;
 }
