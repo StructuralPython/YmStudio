@@ -789,3 +789,21 @@ kbd { font-size: 11px; opacity: .7; }
 .pj-status-bar.t-ok { color: #1e6b3a; }
 .pj-status-bar.t-bad { color: #8a1c14; }
 .pj-status-bar.t-note { color: var(--ink); }
+
+/* A block made from a partial: the link to its partial, and where its results go */
+.ym-head .ym-open-partial { margin-left: auto; font: inherit; font-size: 11.5px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--accent); cursor: pointer; flex: none; }
+.ym-head .ym-open-partial:hover { border-color: var(--accent); }
+.ym-partial-note { margin: 2px 0 6px; font-size: 12px; color: var(--mute); }
+
+/* "Use as block": the code of the new block */
+.pj-block-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #fafbf9; font-size: 12.5px; }
+.pj-block-form label { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; flex-wrap: wrap; }
+.pj-block-form input { font: 12.5px var(--mono, ui-monospace, monospace); padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; min-width: 0; flex: 1; }
+.pj-block-form button { font: inherit; font-size: 12px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; }
+.pj-block-form button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pj-block-form .pj-hint { flex-basis: 100%; margin: 0; color: var(--mute); font-size: 11.5px; }
+.pj-row .pj-role.block { color: var(--accent); }
+.pj-row .pj-role.bad { color: #8a1c14; }
+.ym-partial-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ym-partial-id input { width: 7em; font: 12.5px var(--mono, ui-monospace, monospace); }
+.ym-partial-id input[aria-invalid="true"] { border-color: #b3261e; }
