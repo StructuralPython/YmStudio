@@ -79,9 +79,9 @@ describe("_vars rows", () => {
     expect(readVars(f)).toEqual([{ name: "span", text: "6.0" }, { name: "w", text: "12.5" }]);
     expect(writeVars(f, readVars(f))).toBe(f); // nothing changed: the file as it was
     const out = writeVars(f, [{ name: "span", text: "6.0" }, { name: "w", text: "14.0" }]);
-    expect(out).toContain("span: 6.0 # m, the clear span");
+    expect(out).toContain("span: 6.0   # m, the clear span"); // as written
     expect(out).toContain("w: 14.0 # kN/m");
-    expect(writeVars(f, [{ name: "w", text: "12.5" }])).toBe("_vars:\n  w: 12.5 # kN/m\n");
+    expect(writeVars(f, [{ name: "w", text: "12.5" }])).toBe("_vars:\n  w: 12.5  # kN/m\n");
     expect(writeVars(f, [{ name: "w", text: "12.5" }, { name: "span", text: "6.0" }])).toMatch(/w: 12\.5[^\n]*\n  span: 6\.0/);
   });
   it("drops _vars when no rows are left, and rejects bad YAML", () => {

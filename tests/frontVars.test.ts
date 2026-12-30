@@ -5,7 +5,7 @@ describe("addVar and removeVar", () => {
   it("adds one entry with its comment, keeping the other entries and their comments", () => {
     const front = "_doc: {title: B01}\n_vars:\n  loads: 3  # kN, from the plan\n";
     const out = addVar(front, "span", 6.0, "m, the clear span");
-    expect(out).toContain("loads: 3 # kN, from the plan");
+    expect(out).toContain("loads: 3  # kN, from the plan"); // as written
     expect(out).toMatch(/span: 6(\.0)? # m, the clear span/);
     expect(out).toContain("_doc: { title: B01 }");
     expect(readVars(out).map((r) => r.name)).toEqual(["loads", "span"]);
@@ -28,5 +28,15 @@ describe("addVar and removeVar", () => {
   it("removing a name that isn't there changes nothing", () => {
     const front = "_vars:\n  span: 6  # m\n";
     expect(removeVar(front, "w")).toBe(front);
+  });
+});
+
+describe("adding or removing a variable keeps the other lines as written", () => {
+  const front = "_vars:\n  span: 6.0   # m, the clear span\n  w: 10.0     # kN/m, the factored load\n";
+  it("keeps the comments' alignment when a variable is added after them", () => {
+    expect(addVar(front, "phi", 0.9, null, "0.9")).toBe(front + "  phi: 0.9\n");
+  });
+  it("keeps them when one is removed", () => {
+    expect(removeVar(front, "span")).toBe("_vars:\n  w: 10.0     # kN/m, the factored load\n");
   });
 });
