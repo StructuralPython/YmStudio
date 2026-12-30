@@ -29,6 +29,8 @@ export interface TreeFile {
   /** A build status pill, a role, or nothing */
   badge?: ReactNode;
   title?: string;
+  /** More things its menu offers: [label, keys, action] */
+  actions?: [string, string, () => void][];
 }
 
 const GLYPH: Record<FileKind, string> = { document: "▤", data: "◫", python: "Py", yaml: "▤", other: "·" };
@@ -265,6 +267,7 @@ export function FolderTree({ host, root, files, dirs, fileInfo, folderNote, isCu
       ["Rename", "F2", () => { it.setFocused(); it.startRenaming(); }],
       ["Move by keyboard", "Ctrl Shift D", () => { it.setFocused(); tree.startKeyboardDrag([it]); }],
       ...(!folder ? [["Delete", "Del", () => setConfirm(rel)] as [string, string, () => void]] : []),
+      ...(!folder ? fileInfo(rel).actions ?? [] : []),
     ];
   };
 

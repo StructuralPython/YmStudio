@@ -55,6 +55,8 @@ export interface BlockSpec {
    * form (`_hc: |` + code, or `_hc: {source: …, namespace: …}`).
    */
   shorthand?: string;
+  /** A block made from a partial (`_blocks`, ymprint 0.46+): the partial's file */
+  partial?: string;
 }
 
 type Json = Record<string, any>;
@@ -205,6 +207,7 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
     }
   }
   const description = String(raw.description ?? s.description ?? "").split("\n")[0];
+  const partial = typeof raw["x-ym-partial"] === "string" ? raw["x-ym-partial"] : undefined;
   const t = types(s);
   let valueKind: ValueKind = "any";
   const fields: FieldSpec[] = [];
@@ -224,7 +227,8 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
         required: req,
         default: sub.default ?? u.default,
         ...fieldKind(name, u),
-        role: fieldRole(code, name, req),
+        // A partial's parameters are what its block is about; `vars` (a mapping of them) is a detail.
+        role: partial ? (name === "vars" ? "details" : "main") : fieldRole(code, name, req),
         code: codeLanguage(code, name, u),
         ...(codeLanguage(code, name, u) === "yaml" ? { codeSchema: { root: sub, defs } } : {}),
       });
@@ -246,6 +250,7 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
     fields,
     multiline: code === "_hc" || code === "_py" || code === "_code",
     shorthand,
+    ...(partial ? { partial } : {}),
   };
 }
 

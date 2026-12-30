@@ -63,6 +63,7 @@ export const httpHost: Host = {
   deleteFile: (path) => post("delete-file", { path }),
   createFolder: (path) => post("create-folder", { path }),
   movePath: (path, to) => post("move-path", { path, to }),
+  blockPartial: (path, code, remove) => post("block-partial", { path, code, remove: Boolean(remove) }),
   async pickSaveAs(from) {
     return prompt("Save the document as (full path):", from);
   },

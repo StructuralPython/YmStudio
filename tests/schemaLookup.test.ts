@@ -63,3 +63,17 @@ describe("finding a document's schema", () => {
     expect(title((await loadSchema(doc)).schema)).toBe("named");
   });
 });
+
+describe("a project with blocks made from partials", () => {
+  it("asks ymprint with --project, over the schema file", async () => {
+    // The fake `ym schema` echoes its arguments, so the test sees --project.
+    const fake = join(root, "fake-ym.js");
+    writeFileSync(fake, 'console.log(JSON.stringify({ title: process.argv.slice(2).join(" ") }))\n');
+    put("job/job.ymprint.yml", "_data:\n  beam_check: partials/beam_check.yml\n_blocks:\n  _beamcheck: beam_check\n");
+    put("job/ym.schema.json", JSON.stringify({ title: "stale file" }));
+    const doc = put("job/calcs/beam.yml", "Beam: [x]\n");
+    const r = await loadSchema(doc);
+    expect(title(r.schema)).toBe(`schema --project ${join(root, "job")}`);
+    expect(r.from).toMatch(/schema --project$/);
+  });
+});

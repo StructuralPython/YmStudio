@@ -162,6 +162,22 @@ export async function movePath(path: string, to: string): Promise<FileChange & {
 }
 
 /**
+ * Makes the partial 'path' a block of its project named 'code' (`_beamcheck`), or with
+ * 'remove' takes the block 'code' out, as `ymproj block` does (ymprint 0.46+).
+ */
+export async function blockPartial(path: string, code: string, remove = false): Promise<FileChange & { code: string; source: string; params: string[] }> {
+  const p = resolve(path);
+  const start = (await stat(p).then((s) => s.isDirectory(), () => false)) ? p : dirname(p);
+  if (!(await projectConfigAbove(start))) throw new Error("A partial becomes a block in a project: make the folder a project first.");
+  const worker = await ymDaemon(start, true);
+  if (!worker || !daemon?.features.has("partial_blocks")) {
+    throw new Error(`Blocks made from partials need ymprint 0.46 or later: ${upgradeHint()}`);
+  }
+  const r = answer(await worker.request(remove ? { cmd: "block", path: p, remove: code } : { cmd: "block", path: p, code }, 60_000));
+  return { code: String(r.code), source: String(r.source), params: r.params ?? [], changes: r.changes ?? [], notes: r.notes ?? [] };
+}
+
+/**
  * Deletes a file, as `ymproj remove --delete` does: in a project, ymprint first
  * takes it out of the project config (`_build`, `_data`, `from:` lists,
  * `_render`). Then to the system trash when 'trash' is given (the desktop app),
@@ -362,20 +378,31 @@ const MODELINE = /^#\s*yaml-language-server:\s*\$schema=(\S+)/m;
 export async function loadSchema(docPath: string): Promise<{ schema: unknown; from: string }> {
   const text = await readFile(docPath, "utf8").catch(() => "");
   const m = MODELINE.exec(text.split("\n").slice(0, 5).join("\n"));
+  const config = await projectConfigAbove(dirname(resolve(docPath)));
+  // A project with blocks made from partials: their fields follow the partials' `_vars`,
+  // which a schema file doesn't, so ask ymprint each time.
+  if (config && /^_blocks\s*:/m.test(await readFile(config, "utf8").catch(() => ""))) {
+    return freshSchema(docPath, dirname(config));
+  }
   if (m && !/^https?:/.test(m[1])) {
     const file = resolve(dirname(docPath), m[1]);
     if (await exists(file)) return { schema: JSON.parse(await readFile(file, "utf8")), from: file };
   }
-  const config = await projectConfigAbove(dirname(resolve(docPath)));
   const dir = config ? dirname(config) : dirname(resolve(docPath));
   const found = (await readdir(dir).catch(() => [] as string[])).filter((f) => f.endsWith(".schema.json"));
   if (found.length === 1) return { schema: JSON.parse(await readFile(join(dir, found[0]), "utf8")), from: join(dir, found[0]) };
+  return freshSchema(docPath, config ? dir : undefined);
+}
+
+/** `ym schema`, with the project's partials and blocks when 'project' is given. */
+async function freshSchema(docPath: string, project?: string): Promise<{ schema: unknown; from: string }> {
   const [cmd, ...args] = ymCommand();
-  const { stdout } = await run(cmd, [...args, "schema"], { maxBuffer: 32 << 20, cwd: dirname(resolve(docPath)), env: toolEnv() }).catch((e) => {
+  const extra = project ? ["--project", project] : [];
+  const { stdout } = await run(cmd, [...args, "schema", ...extra], { maxBuffer: 32 << 20, cwd: dirname(resolve(docPath)), env: toolEnv() }).catch((e) => {
     toolOutput("ym schema", `failed (${[cmd, ...args].join(" ")}):\n${e?.stderr || e?.message || e}`);
     throw explainSpawnError(e, "ymprint's `ym` command, needed to read the block schema,");
   });
-  return { schema: JSON.parse(stdout), from: `${ymCommand().join(" ")} schema` };
+  return { schema: JSON.parse(stdout), from: `${ymCommand().join(" ")} schema${project ? " --project" : ""}` };
 }
 
 /** The page, the first template's margins and the content box, in points (ymprint's render reports it). */
@@ -965,8 +992,16 @@ export interface ProjectStep {
   status: string;
   reasons: string[];
 }
+/** A block made from a partial (`_blocks` in the project config, ymprint 0.46+). */
+export interface ProjectBlock {
+  code: string | null;
+  source: string | null;
+  path: string | null;
+  params: string[];
+  problem: string | null;
+}
 export type ProjectInfo =
-  | { root: string; config: string; name: string; problem: string | null; steps: ProjectStep[]; sources: { name: string; origin: string; produced: boolean; exists: boolean }[] }
+  | { root: string; config: string; name: string; problem: string | null; steps: ProjectStep[]; sources: { name: string; origin: string; produced: boolean; exists: boolean }[]; blocks?: ProjectBlock[] }
   | { root: null; unsupported?: string };
 
 const NEEDS_022 = () => needsYmprint("Projects", "0.22");

@@ -203,6 +203,37 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   };
   /** A note from the folder tree outlives the re-read that opening a moved document makes. */
   const treeNote = (n: string | null) => { keptNote.current = n; setNote(n); };
+
+  // Making a partial a block, or taking a block out: ymprint changes `_blocks`, then the
+  // open document is read again, so its schema has the block.
+  const [blockForm, setBlockForm] = useState<{ rel: string; code: string } | null>(null);
+  const blockChanged = (message: string) => {
+    treeNote(message);
+    refresh();
+    window.dispatchEvent(new CustomEvent("ym:blocks-changed"));
+  };
+  const makeBlock = async (rel: string, code: string) => {
+    const root = project?.root ?? null;
+    if (!root) return;
+    try {
+      const r = await host.blockPartial(joinPath(root, rel), code.startsWith("_") ? code : "_" + code);
+      setBlockForm(null);
+      const params = r.params.length ? ` Its fields: ${r.params.join(", ")}.` : "";
+      blockChanged(statusText(`${baseOf(rel)} is now the block ${r.code}: /${r.code.slice(1)} in any document.${params}`, r.changes, r.notes));
+    } catch (e: any) {
+      setNote(String(e?.message ?? e));
+    }
+  };
+  const unblock = async (rel: string, code: string) => {
+    const root = project?.root ?? null;
+    if (!root) return;
+    try {
+      const r = await host.blockPartial(joinPath(root, rel), code, true);
+      blockChanged(statusText(`${code} is no longer a block; ${baseOf(rel)} is still a partial.`, r.changes, r.notes));
+    } catch (e: any) {
+      setNote(String(e?.message ?? e));
+    }
+  };
   const focusFile = (path: string) => requestAnimationFrame(() =>
     document.querySelector<HTMLElement>(`#project-pane .pj-file[data-path="${CSS.escape(path)}"]`)?.focus());
 
@@ -340,7 +371,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
 
   const nDocs = project.steps.filter((x) => x.kind === "document").length;
   const nData = (project.sources ?? []).length;
-  const summary = `${nDocs} document${nDocs === 1 ? "" : "s"} in the build, ${nData} data source${nData === 1 ? "" : "s"}.`;
+  const nBlocks = (project.blocks ?? []).filter((b) => b.code).length;
+  const summary = `${nDocs} document${nDocs === 1 ? "" : "s"} in the build, ${nData} data source${nData === 1 ? "" : "s"}${nBlocks ? `, ${nBlocks} block${nBlocks === 1 ? "" : "s"}` : ""}.`;
   const statusBar = <StatusBar note={note} build={buildStatus(result, live, building)} problem={project.problem} hint={summary} />;
   const actionButtons = <>
     <button className="primary" onClick={() => build(false)} disabled={building} title="ym build: render what is out of date, in dependency order">
@@ -388,10 +420,29 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
     const n = inConfig.filter((p) => p.startsWith(rel + "/")).length;
     return n ? `${n} in config` : "";
   };
-  const treeInfo = (rel: string): TreeFile => {
+  // Blocks made from partials (`_blocks`, ymprint 0.46+), by the partial's path.
+  const rootSlash = project.root.replace(/\\/g, "/").replace(/\/$/, "") + "/";
+  const blockByRel = new Map((project.blocks ?? []).filter((b) => b.code && b.path).map((b) => [b.path!.replace(/\\/g, "/").replace(rootSlash, ""), b]));
+  const blockActions = (rel: string): [string, string, () => void][] => {
+    if (!/\.ya?ml$/i.test(rel) || stepByRel.get(rel)?.kind === "document" || /\.ymprint\.ya?ml$/i.test(rel)) return [];
+    const block = blockByRel.get(rel);
+    return block
+      ? [["Stop using as block", "", () => unblock(rel, block.code!)]]
+      : [["Use as block…", "", () => setBlockForm({ rel, code: defaultCode(rel) })]];
+  };
+  const treeInfo = (rel: string): TreeFile => ({ ...treeInfoOf(rel), actions: blockActions(rel) });
+  const treeInfoOf = (rel: string): TreeFile => {
     const abs = joinPath(project.root, rel);
     const s = stepByRel.get(rel);
     const source = sourceByRel.get(rel);
+    const block = blockByRel.get(rel);
+    if (!s && block) {
+      return {
+        open: () => onOpen(abs, { maybeData: true }), kind: "document",
+        title: `${rel}\nThe block ${block.code}${block.params.length ? `: ${block.params.join(", ")}` : ""}${block.problem ? `\n${block.problem}` : ""}`,
+        badge: <span className={block.problem ? "pj-role bad" : "pj-role block"}>block: {block.code}</span>,
+      };
+    }
     if (!s && source) {
       return {
         open: TEXT_DATA.test(rel) ? () => onOpen(abs, { maybeData: true }) : null, kind: "data", title: `${rel}\nIn _data as ${source}`,
@@ -441,6 +492,18 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
           onNote={treeNote} onChanged={refresh} beforeChange={beforeFileChange} onMoved={onRenamed} onDelete={doDelete}
           toolbar={actionButtons}>
           {addForm}
+          {blockForm && (
+            <form className="pj-block-form" onSubmit={(e) => { e.preventDefault(); makeBlock(blockForm.rel, blockForm.code); }}>
+              <label>Use <b>{baseOf(blockForm.rel)}</b> as the block
+                <input autoFocus value={blockForm.code} aria-label="The block's code" spellCheck={false}
+                  onChange={(e) => setBlockForm({ ...blockForm, code: e.target.value.replace(/[^A-Za-z0-9_]/g, "") })}
+                  onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); setBlockForm(null); } }} />
+              </label>
+              <button type="submit" className="primary">Make block</button>
+              <button type="button" onClick={() => setBlockForm(null)}>Cancel</button>
+              <p className="pj-hint">Its <code>_vars</code> become the block's fields. Letters and digits after the underscore.</p>
+            </form>
+          )}
           {statusBar}
         </FolderTree>
       ) : <>
@@ -554,6 +617,8 @@ const TEXT_DATA = /\.(ya?ml|json|csv|toml|txt)$/i;
 const PY = /\.py$/i;
 const DATA_EXT = /\.(ya?ml|json|csv|toml|txt|xlsx)$/i;
 const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
+/** A block's code from its partial's name: `beam-check.yml` -> `_beamcheck`. */
+const defaultCode = (rel: string) => "_" + (baseOf(rel).replace(/\.ya?ml$/i, "").replace(/[^A-Za-z0-9]/g, "") || "block");
 const OTHERS_FOLDED = "ym.othersFolded";
 const extOf = (p: string) => { const b = baseOf(p); const i = b.lastIndexOf("."); return i > 0 ? b.slice(i) : ""; };
 const stemOf = (p: string) => { const b = baseOf(p); return b.slice(0, b.length - extOf(p).length); };

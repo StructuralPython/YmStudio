@@ -557,6 +557,7 @@ export function App({ host }: { host: Host }) {
   const loading = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flushSaveRef = useRef<() => Promise<void>>(async () => {});
+  const loadRef = useRef<(p: string) => Promise<unknown>>(async () => {});
   const load = useCallback(
     async (path: string, opts: { data?: boolean; created?: boolean; maybeData?: boolean } = {}) => {
       // Leaving a document saves what's been typed in it first: nothing to discard. An
@@ -656,6 +657,7 @@ export function App({ host }: { host: Host }) {
     },
     [editor, host], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  loadRef.current = load;
 
   // Another ymprint is in use (Settings, set up, undo): notes and errors from the old one no longer apply.
   useEffect(() => window.ymBridge?.onYmChanged?.(() => {
@@ -1164,6 +1166,27 @@ export function App({ host }: { host: Host }) {
     };
     window.addEventListener("ym:inspect", onInspect);
     return () => window.removeEventListener("ym:inspect", onInspect);
+  }, []);
+  // A card asks to open a file: a block's partial ("Open partial").
+  useEffect(() => {
+    const onOpenFile = (e: Event) => {
+      const path = (e as CustomEvent<string>).detail;
+      if (path) loadRef.current(path).catch((err) => setStatus(String(err?.message ?? err)));
+    };
+    window.addEventListener("ym:open", onOpenFile);
+    return () => window.removeEventListener("ym:open", onOpenFile);
+  }, []);
+  // The project's blocks changed ("Use as block"): read the open document again, with
+  // the new schema, so the slash menu and its cards know the block.
+  const openRef = useRef<{ path: string | null; document: boolean }>({ path: null, document: false });
+  openRef.current = { path: docPath, document: configText === null };
+  useEffect(() => {
+    const onBlocks = () => {
+      const { path, document } = openRef.current;
+      if (path && document) loadRef.current(path).catch((err) => setStatus(String(err?.message ?? err)));
+    };
+    window.addEventListener("ym:blocks-changed", onBlocks);
+    return () => window.removeEventListener("ym:blocks-changed", onBlocks);
   }, []);
   useEffect(() => {
     if (blockUi !== "inspector" && panel === "block") setPanel("yaml");

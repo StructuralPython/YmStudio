@@ -83,6 +83,8 @@ export interface Host {
   createFolder(path: string): Promise<{ path: string }>;
   /** Renames or moves a file or folder; in a project the config's entries follow */
   movePath(path: string, to: string): Promise<{ path: string; changes: string[]; notes: string[] }>;
+  /** Makes the partial 'path' the block 'code' of its project; with 'remove', takes that block out (ymprint 0.46+) */
+  blockPartial(path: string, code: string, remove?: boolean): Promise<{ code: string; source: string; params: string[]; changes: string[]; notes: string[] }>;
   /** Python completions at 'line' (from 1) and 'column' (from 0): Jedi's if ymprint's Python has it, else names only. */
   completePython(docPath: string, source: string, line: number, column: number): Promise<{ jedi: boolean; items: { name: string; complete: string; type: string; description: string }[] }>;
   /** The call the cursor is in: each signature's parameters, and the one the cursor is at (null: none). */

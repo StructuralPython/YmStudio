@@ -4,7 +4,7 @@
  */
 import { useKeptText } from "./useKeptText";
 import { createReactBlockSpec } from "@blocknote/react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { parse, stringify } from "yaml";
 import type { BlockSpec, FieldSpec } from "../core/schema";
 import { TABLE_KEY } from "../core/yamlDoc";
@@ -42,7 +42,8 @@ export const ymBlock = createReactBlockSpec(
         const then = editor.getBlock(block.id)?.children.find((c: any) => c.type === "ymClause");
         if (then) editBlock(editor, then.id);
       };
-      return <YmCard blockKey={block.props.key} blockId={block.id} value={value} onChange={set} conditional={clauses ? toThen : undefined} />;
+      const setKey = (key: string) => editor.updateBlock(block, { props: { key } });
+      return <YmCard blockKey={block.props.key} blockId={block.id} value={value} onChange={set} onKey={setKey} conditional={clauses ? toThen : undefined} />;
     },
   },
 );
@@ -65,8 +66,9 @@ const stop = {
   onPaste: (e: React.ClipboardEvent) => e.stopPropagation(),
 };
 
-function YmCard({ blockKey, blockId, value, onChange, conditional }: {
+function YmCard({ blockKey, blockId, value, onChange, onKey, conditional }: {
   blockKey: string; blockId: string; value: unknown; onChange: (v: unknown) => void;
+  /** Renames the block's key (a block made from a partial: its id) */ onKey?: (key: string) => void;
   /** A `_conditional` with its clauses: what Enter in the condition does (into Then) */ conditional?: () => void;
 }) {
   const { schema, availableByBlock, blockError, outputsByBlock, hideOutputs } = useEnv();
@@ -116,11 +118,38 @@ function YmCard({ blockKey, blockId, value, onChange, conditional }: {
         <code className="ym-key">{blockKey}</code>
         <span className="ym-title">{spec?.title ?? "YAML"}</span>
         {spec?.description && <span className="ym-desc">{spec.description}</span>}
+        {spec?.partial && (
+          <button type="button" className="ym-open-partial" title={`Open the partial this block is made from: ${spec.partial}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => window.dispatchEvent(new CustomEvent("ym:open", { detail: spec.partial }))}>Open partial</button>
+        )}
       </div>
+      {spec?.partial && hit && <PartialId code={hit.code} suffix={hit.suffix} onKey={onKey} />}
       {failed && <pre className="ym-render-error" role="alert" title="From the last render">{failed}</pre>}
       {spec ? <SpecBody blockId={blockId} spec={spec} value={value} onChange={onChange} available={available} /> : <YamlField value={value} onChange={onChange} />}
       {spec?.code === "_py" && <OutputArea blockId={blockId} value={value} />}
     </div>
+  );
+}
+
+/**
+ * A block made from a partial: its id, which names its results (`_beamcheck_b1` -> `b1.M_f`).
+ * Without one, its results are dropped.
+ */
+function PartialId({ code, suffix, onKey }: { code: string; suffix: string; onKey?: (key: string) => void }) {
+  const [id, setId] = useState(suffix.replace(/^_/, ""));
+  useEffect(() => setId(suffix.replace(/^_/, "")), [suffix]);
+  const valid = id === "" || /^[A-Za-z_]\w*$/.test(id);
+  const commit = () => { if (valid && id !== suffix.replace(/^_/, "")) onKey?.(id ? `${code}_${id}` : code); };
+  return (
+    <Row label="Id" hint="Names the block's results: with id b1, they are b1.M_f and so on after the block. Without one, they are dropped.">
+      <span className="ym-partial-id">
+        <input value={id} placeholder="b1" spellCheck={false} aria-invalid={!valid} aria-label="Block id"
+          onChange={(e) => setId(e.target.value.replace(/\s/g, ""))} onBlur={commit}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
+        <span className="ym-partial-note">{!valid ? "A name: letters, digits and _, not starting with a digit." : id ? <>Results: <code>{id}.<i>name</i></code></> : "No id: its results are dropped."}</span>
+      </span>
+    </Row>
   );
 }
 
