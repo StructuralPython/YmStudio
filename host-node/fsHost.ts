@@ -177,6 +177,25 @@ export async function blockPartial(path: string, code: string, remove = false): 
   return { code: String(r.code), source: String(r.source), params: r.params ?? [], changes: r.changes ?? [], notes: r.notes ?? [] };
 }
 
+/** The values a field may take, each with the label to show. */
+export interface FieldChoices { choices: { value: unknown; label: string }[]; note: string | null }
+
+/**
+ * The choices of each field of the block 'code' in the document 'doc', given the
+ * fields set in 'value', from the block's choices function (ymprint 0.47+). Fields not
+ * named are not narrowed. 'error' is a problem to show on the card.
+ */
+export async function blockChoices(doc: string, code: string, value: unknown): Promise<{ fields: Record<string, FieldChoices>; error: string | null }> {
+  const d = resolve(doc);
+  const worker = await ymDaemon(dirname(d), true);
+  if (!worker) return { fields: {}, error: "ymprint isn't running, so this card's choices can't be worked out." };
+  if (!daemon?.features.has("block_choices")) {
+    return { fields: {}, error: `This block's choices need ymprint 0.47 or later: ${upgradeHint()}` };
+  }
+  const r = answer(await worker.request({ cmd: "choices", code, value: value ?? {}, doc: d }, 15_000));
+  return { fields: (r.fields ?? {}) as Record<string, FieldChoices>, error: r.error ?? null };
+}
+
 /**
  * Deletes a file, as `ymproj remove --delete` does: in a project, ymprint first
  * takes it out of the project config (`_build`, `_data`, `from:` lists,

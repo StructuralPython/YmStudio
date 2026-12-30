@@ -8,6 +8,7 @@ import { useEnv } from "../store";
 import { Field } from "../YmBlock";
 import { asObject, otherFields, withField } from "./ObjectBody";
 import { focusMain } from "./focus";
+import { useBlockChoices } from "./choices";
 
 type BlockLike = { id: string; type: string; props: Record<string, any> };
 
@@ -19,13 +20,19 @@ export function BlockInspector({ getBlock, update }: {
   const block = activeBlock ? getBlock(activeBlock) : undefined;
   const hit = block?.type === "ym" ? schema?.match(block.props.key) : null;
   const spec = hit ? schema!.byCode.get(hit.code) : undefined;
+  let value: unknown = null;
+  try { value = JSON.parse(block?.props.value); } catch { /* keep null */ }
+  const found = useBlockChoices(spec, spec ? asObject(spec, value) : {});
   if (!block || !spec) {
     return <p className="hint inspector-empty">Put the cursor in a block to see its other fields here. <kbd>Ctrl .</kbd> in a block jumps here.</p>;
   }
-  let value: unknown = null;
-  try { value = JSON.parse(block.props.value); } catch { /* keep null */ }
   const obj = asObject(spec, value);
-  const { rest, details, layout } = otherFields(spec, obj);
+  // Fields the block's choices narrow are on the card itself.
+  const off = (f: { name: string }) => !(f.name in found.fields);
+  const all = otherFields(spec, obj);
+  const rest = all.rest.filter(off);
+  const details = all.details.filter(off);
+  const layout = all.layout.filter(off);
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();

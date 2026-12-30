@@ -138,6 +138,10 @@ createServer(async (req, res) => {
         const { path } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.createFolder(path));
       }
+      case "/api/block-choices": {
+        const { doc, code, value } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.blockChoices(doc, code, value));
+      }
       case "/api/block-partial": {
         const { path, code, remove } = JSON.parse((await body(req)).toString());
         return json(200, await fsHost.blockPartial(path, code, Boolean(remove)));

@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
   deleteFile: (path: string) => invoke("delete-file", path),
   createFolder: (path: string) => invoke("create-folder", path),
   movePath: (path: string, to: string) => invoke("move-path", path, to),
+  blockChoices: (doc: string, code: string, value: unknown) => invoke("block-choices", doc, code, value),
   blockPartial: (path: string, code: string, remove?: boolean) => invoke("block-partial", path, code, Boolean(remove)),
   initProject: (folder: string) => invoke("init-project", folder),
   recent: () => invoke("recent"),

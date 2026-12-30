@@ -2,6 +2,7 @@
  * One editor block type for every ymprint block. Its props are the YAML key
  * (`_img`, `_hrule_red`) and the value as JSON; the schema says how to edit it.
  */
+import { sameChoice } from "./blockui/choices";
 import { useKeptText } from "./useKeptText";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -248,6 +249,38 @@ export function Field(props: Parameters<typeof FieldEditor>[0]) {
   );
 }
 
+/**
+ * A field narrowed by the block's choices: a list of the values it may take now. A
+ * value an earlier field has left out stays, marked, until another is picked; with
+ * no choices yet, the list is off and says why.
+ */
+function ChoiceField({ field, label, placeholder, value, onChange }: {
+  field: FieldSpec; label: string; placeholder: string; value: unknown; onChange: (v: unknown) => void;
+}) {
+  const list = field.choices!;
+  const at = list.findIndex((c) => sameChoice(c.value, value));
+  const set = value != null && value !== "";
+  const stray = set && at < 0;
+  const empty = !list.length;
+  const note = stray
+    ? empty ? `${String(value)} isn't available. ${field.choiceNote ?? "There's nothing to choose yet."}` : `${String(value)} isn't one of the choices now. Pick another.`
+    : empty ? field.choiceNote ?? "Nothing to choose yet." : null;
+  return (
+    <Row label={label} hint={field.description}>
+      <span className="ym-choice">
+        <select {...stop} aria-label={field.title} disabled={empty && !stray} className={stray ? "stray" : undefined}
+          value={stray ? "stray" : at < 0 ? "" : String(at)}
+          onChange={(e) => { const v = e.target.value; if (v === "") onChange(undefined); else if (v !== "stray") onChange(list[Number(v)].value); }}>
+          <option value="">{empty ? "—" : placeholder ? `${placeholder} (default)` : "—"}</option>
+          {stray && <option value="stray">{String(value)} (not a choice)</option>}
+          {list.map((c, i) => <option key={i} value={String(i)}>{c.label}</option>)}
+        </select>
+        {note && <span className={stray ? "ym-choice-note bad" : "ym-choice-note"}>{note}</span>}
+      </span>
+    </Row>
+  );
+}
+
 function FieldEditor({ field, value, onChange, available, onEscape, blockId }: {
   field: FieldSpec;
   value: unknown;
@@ -260,6 +293,9 @@ function FieldEditor({ field, value, onChange, available, onEscape, blockId }: {
 }) {
   const label = field.title + (field.required ? " *" : "");
   const placeholder = field.default != null ? String(field.default) : "";
+  if (field.choices && !(typeof value === "string" && value.startsWith("$"))) {
+    return <ChoiceField field={field} label={label} placeholder={placeholder} value={value} onChange={onChange} />;
+  }
   if (field.code && (value == null || typeof value === "string" || field.code === "yaml") && !(typeof value === "string" && value.startsWith("$"))) {
     return (
       <Row label={label} hint={field.description} wide group>

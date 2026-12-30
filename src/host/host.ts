@@ -84,6 +84,8 @@ export interface Host {
   /** Renames or moves a file or folder; in a project the config's entries follow */
   movePath(path: string, to: string): Promise<{ path: string; changes: string[]; notes: string[] }>;
   /** Makes the partial 'path' the block 'code' of its project; with 'remove', takes that block out (ymprint 0.46+) */
+  /** The choices of each field of a block with `x-ym-choices`, given its value (ymprint 0.47+). */
+  blockChoices(doc: string, code: string, value: unknown): Promise<{ fields: Record<string, { choices: { value: unknown; label: string }[]; note: string | null }>; error: string | null }>;
   blockPartial(path: string, code: string, remove?: boolean): Promise<{ code: string; source: string; params: string[]; changes: string[]; notes: string[] }>;
   /** Python completions at 'line' (from 1) and 'column' (from 0): Jedi's if ymprint's Python has it, else names only. */
   completePython(docPath: string, source: string, line: number, column: number): Promise<{ jedi: boolean; items: { name: string; complete: string; type: string; description: string }[] }>;

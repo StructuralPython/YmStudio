@@ -412,6 +412,7 @@ handle("rename-file", (path: string, stem: string) => fsHost.renameFile(path, st
 handle("delete-file", (path: string) => fsHost.deleteFile(path, (p) => shell.trashItem(p)));
 handle("create-folder", (path: string) => fsHost.createFolder(path));
 handle("move-path", (path: string, to: string) => fsHost.movePath(path, to));
+handle("block-choices", (doc: string, code: string, value: unknown) => fsHost.blockChoices(doc, code, value));
 handle("block-partial", (path: string, code: string, remove: boolean) => fsHost.blockPartial(path, code, remove));
 handle("init-project", (folder: string) => fsHost.initProject(folder));
 handle("recent", () => recent().filter((p) => existsSync(p)));
