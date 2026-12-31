@@ -8,6 +8,10 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**In 0.10.2: data sources in the Project tab, and shared files kept safe.**
+- **Data sources.** The Project tab lists the project's data sources (its `_data`) by name, with their files. Click one to open it. A missing file is marked.
+- **Shared files open read-only.** A data source outside the project's folder (`../shared/steel.yml`, say) is marked **shared**: other projects may use it too. It opens read-only, and **Edit this shared resource** above it unlocks it for editing. **Done editing** locks it again.
+
 **In 0.10.1: the Folders tab shows every file.** It listed only documents and Python files, so data files (JSON, CSV, YAML outside the build), the project config, PDFs, images and notes were missing. Now every file is listed except hidden ones and tools' folders (`node_modules`, `__pycache__`, virtual environments), and `build/` and `_graphics/` show too. Documents, Python files, the project config and text data files open with a click. Files YmStudio can't open, such as PDFs and images, are listed but greyed.
 
 **New in 0.10.0: lists that narrow as you pick.**

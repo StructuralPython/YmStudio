@@ -5,7 +5,7 @@
  * problems below that jumps to the line.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EditorState, Prec } from "@codemirror/state";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, highlightActiveLine } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertNewlineAndIndent } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
@@ -19,13 +19,19 @@ import type { ConfigSchema } from "../core/frontSchema";
 
 const APP_KEYS = new Set(["Mod-Enter", "Mod-s", "Mod-."]);
 
-export function ConfigEditor({ value, schema, onChange, label, cursorAt }: {
+/** Read-only or not: reconfigured in place, so the view (and its undo) stays */
+const lockable = new Compartment();
+const lockedExt = (on: boolean) => [EditorState.readOnly.of(on), EditorView.editable.of(!on)];
+
+export function ConfigEditor({ value, schema, onChange, label, cursorAt, readOnly = false }: {
   value: string;
   schema: ConfigSchema;
   onChange: (text: string) => void;
   label: string;
   /** Put the cursor here and focus (a new `n` asks again), as /export does */
   cursorAt?: { pos: number; n: number };
+  /** Shown, not edited (a shared file outside the project until it's unlocked) */
+  readOnly?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -70,6 +76,7 @@ export function ConfigEditor({ value, schema, onChange, label, cursorAt }: {
         doc: value,
         extensions: [
           history(),
+          lockable.of(lockedExt(readOnly)),
           multiCursor(),
           highlightActiveLine(),
           indentOnInput(),
@@ -98,6 +105,8 @@ export function ConfigEditor({ value, schema, onChange, label, cursorAt }: {
     return () => v.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => { view.current?.dispatch({ effects: lockable.reconfigure(lockedExt(readOnly)) }); }, [readOnly]);
 
   // A change from elsewhere (the Variables tab, the YAML tab) while not typing here.
   useEffect(() => {

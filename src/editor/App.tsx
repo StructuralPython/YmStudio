@@ -337,6 +337,13 @@ export function App({ host }: { host: Host }) {
   const [configText, setConfigText] = useState<string | null>(null);
   /** When the text page is a data file, not the project config: its name in `_data` (from the file's). */
   const [dataFile, setDataFile] = useState<string | null>(null);
+  /**
+   * A file from outside the project (a shared data source): shown read-only, and never
+   * saved, until "Edit this shared resource" unlocks it. Null for the project's own files.
+   */
+  const [shared, setShared] = useState<{ locked: boolean } | null>(null);
+  const sharedLocked = useRef(false);
+  sharedLocked.current = Boolean(shared?.locked);
   /** The open file is a Python file of the project (a module or a build script), edited as text. */
   const [pyFile, setPyFile] = useState(false);
   /** Where the text page's caret goes (a new file: its end), as ConfigEditor's cursorAt */
@@ -559,7 +566,7 @@ export function App({ host }: { host: Host }) {
   const flushSaveRef = useRef<() => Promise<void>>(async () => {});
   const loadRef = useRef<(p: string) => Promise<unknown>>(async () => {});
   const load = useCallback(
-    async (path: string, opts: { data?: boolean; created?: boolean; maybeData?: boolean } = {}) => {
+    async (path: string, opts: { data?: boolean; created?: boolean; maybeData?: boolean; shared?: boolean } = {}) => {
       // Leaving a document saves what's been typed in it first: nothing to discard. An
       // untitled document left empty is removed instead, as an editor drops an empty tab.
       const leaving = getEnv().docPath;
@@ -571,6 +578,8 @@ export function App({ host }: { host: Host }) {
       setStatus("Opening…");
       const [{ text, path: abs, untitled: isNew }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
       setUntitled(!!isNew);
+      setShared(opts.shared ? { locked: true } : null);
+      sharedLocked.current = Boolean(opts.shared);
       setRawSchema(sch.schema);
       // Listing this computer's fonts can take seconds the first time: they join the suggestions when ready.
       host.listFonts(abs).then((list) => { if (getEnv().docPath === abs || !getEnv().docPath) setFonts(list); }).catch(() => {});
@@ -593,7 +602,7 @@ export function App({ host }: { host: Host }) {
         setRender(null);
         setLastGood(null);
         setStatus(isPy ? "Python file: saved as you type; documents import it afresh at their next render"
-          : opts.data ? `Data file: documents read it as ${partialName(abs)}` : "Project config: keys and values are offered as you type");
+          : opts.data ? `${opts.shared ? "Shared data file, read-only" : "Data file"}: documents read it as ${partialName(abs)}` : "Project config: keys and values are offered as you type");
         if (opts.created) setPageCursor((c) => ({ pos: text.length, n: (c?.n ?? 0) + 1 }));
         return;
       }
@@ -988,6 +997,7 @@ export function App({ host }: { host: Host }) {
 
   const save = useCallback(async () => {
     if (!docPath) return "";
+    if (sharedLocked.current) { edited.current = false; return ""; } // a locked shared file is never written
     clearTimeout(saveTimer.current);
     edited.current = false;
     const text = current();
@@ -1990,13 +2000,23 @@ export function App({ host }: { host: Host }) {
                 onChange={(t) => { configRef.current = t; setConfigText(t); setYaml(t); scheduleSave(); }} />
             </div>
           )}
+          {shared && docPath && (
+            <div className={shared.locked ? "shared-bar locked" : "shared-bar"} role="status">
+              {shared.locked
+                ? <span><b>Shared file, read-only.</b> It's outside this project ({docPath}), so other projects may use it too.</span>
+                : <span><b>Editing a shared file.</b> Changes are saved to {docPath}, and every project that uses it sees them.</span>}
+              {shared.locked
+                ? <button onClick={() => { setShared({ locked: false }); setStatus("Editing a shared file: saved as you type"); }}>Edit this shared resource</button>
+                : <button onClick={() => { flushSaveRef.current().finally(() => setShared({ locked: true })); }}>Done editing</button>}
+            </div>
+          )}
           {configText !== null && !pyFile && (
             <div className="config-page">
               <h2>{dataFile ? `Data: ${dataFile}` : "Project config"}</h2>
               {dataFile ? (
-                <p className="hint">Values the project's documents read by this name: <code>{`{{ ${dataFile}.key }}`}</code> in text, <code>{`${dataFile}["key"]`}</code> in Python. Saved as you type.</p>
+                <p className="hint">Values the project's documents read by this name: <code>{`{{ ${dataFile}.key }}`}</code> in text, <code>{`${dataFile}["key"]`}</code> in Python. {shared?.locked ? "Read-only while it's locked." : "Saved as you type."}</p>
               ) : <p className="hint">Its <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> are the house style of every document under this folder; <code>_data</code>, <code>_build</code>, <code>_add</code>, <code>_render</code> and <code>_hooks</code> say what the project holds and how <code>ym build</code> makes it.</p>}
-              <ConfigEditor key={docPath ?? ""} value={configText} schema={dataFile ? ANY_YAML : configSchema} cursorAt={pageCursor} label={dataFile ? `Data file ${dataFile}` : "Project config"}
+              <ConfigEditor key={docPath ?? ""} value={configText} schema={dataFile ? ANY_YAML : configSchema} cursorAt={pageCursor} label={dataFile ? `Data file ${dataFile}` : "Project config"} readOnly={Boolean(shared?.locked)}
                 onChange={(t) => { configRef.current = t; setConfigText(t); setYaml(t); scheduleSave(); }} />
             </div>
           )}
@@ -2008,7 +2028,7 @@ export function App({ host }: { host: Host }) {
               <b>Command mode</b> <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Shift</kbd> <kbd>↑</kbd><kbd>↓</kbd> select more · <kbd>Enter</kbd> edit · <kbd>a</kbd>/<kbd>b</kbd> add above/below · <kbd>d</kbd><kbd>d</kbd> delete · <kbd>x</kbd> <kbd>c</kbd> <kbd>v</kbd> cut copy paste · <kbd>z</kbd> undelete
             </div>
           )}
-          <BlockNoteView editor={editor} slashMenu={false} theme="light" className={configText !== null ? "hidden-editor" : undefined}
+          <BlockNoteView editor={editor} slashMenu={false} theme="light" className={configText !== null ? "hidden-editor" : undefined} editable={!shared?.locked}
             onChange={() => { liftOutOfLists(); fixConditionals(); updateScope(); setYaml(current()); indexAvailability(getEnv().vars); scheduleSave(); setDocTick((t) => t + 1); }}
             onSelectionChange={() => {
               settleNodeSelection();
