@@ -455,6 +455,11 @@ kbd { font-size: 11px; opacity: .7; }
 .hidden-editor { display: none; }
 .config-page { padding: 18px 24px; }
 .config-page h2 { margin: 0 0 4px; font-size: 18px; }
+.cfg-head { display: flex; align-items: baseline; gap: 12px; }
+.save-mark { margin-left: auto; font-size: 12.5px; padding: 2px 9px; border-radius: 10px; background: #e3f4e8; color: #1e6b3a; white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.save-mark.pending, .save-mark.saving { background: #fff4d6; color: #8a5a00; }
+.save-mark.failed { background: #fdecea; color: #8a1c14; }
+.save-mark.locked { background: #e8eefb; color: #2a4a8a; }
 .config-page .hint { padding: 0 0 12px; }
 .config-editor { display: flex; flex-direction: column; gap: 8px; }
 .front .config-editor { margin: 0 18px 18px; }

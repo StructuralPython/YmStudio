@@ -342,6 +342,8 @@ export function App({ host }: { host: Host }) {
    * saved, until "Edit this shared resource" unlocks it. Null for the project's own files.
    */
   const [shared, setShared] = useState<{ locked: boolean } | null>(null);
+  /** For the YAML and Python editors' "Saved" mark: typed and waiting, being written, written (when), or failed */
+  const [saveMark, setSaveMark] = useState<{ state: "pending" | "saving" | "saved" | "failed"; at?: string; error?: string }>({ state: "saved" });
   const sharedLocked = useRef(false);
   sharedLocked.current = Boolean(shared?.locked);
   /** The open file is a Python file of the project (a module or a build script), edited as text. */
@@ -579,12 +581,14 @@ export function App({ host }: { host: Host }) {
       const [{ text, path: abs, untitled: isNew }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
       setUntitled(!!isNew);
       setShared(opts.shared ? { locked: true } : null);
+      setSaveMark({ state: "saved" });
       sharedLocked.current = Boolean(opts.shared);
       setRawSchema(sch.schema);
       // Listing this computer's fonts can take seconds the first time: they join the suggestions when ready.
       host.listFonts(abs).then((list) => { if (getEnv().docPath === abs || !getEnv().docPath) setFonts(list); }).catch(() => {});
       // A file from the project pane that reads as values, not blocks, is a data file.
-      if (opts.maybeData && looksLikeData(text)) opts = { ...opts, data: true };
+      // JSON, CSV and other text data are never documents; YAML is told by its shape.
+      if (opts.maybeData && (!/\.ya?ml$/i.test(abs) || looksLikeData(text))) opts = { ...opts, data: true };
       const isPy = /\.py$/i.test(abs);
       setPyFile(isPy);
       if (isProjectConfig(abs) || opts.data || isPy) {
@@ -1001,7 +1005,14 @@ export function App({ host }: { host: Host }) {
     clearTimeout(saveTimer.current);
     edited.current = false;
     const text = current();
-    await host.saveDocument(docPath, text);
+    setSaveMark({ state: "saving" });
+    try {
+      await host.saveDocument(docPath, text);
+    } catch (e: any) {
+      setSaveMark({ state: "failed", error: String(e?.message ?? e) });
+      throw e;
+    }
+    setSaveMark({ state: "saved", at: new Date().toLocaleTimeString() });
     baseText.current = text;
     setSavedYaml(text);
     setYaml(text);
@@ -1144,15 +1155,16 @@ export function App({ host }: { host: Host }) {
   const flushSave = useCallback(async () => {
     clearTimeout(saveTimer.current);
     if (!edited.current || !getEnv().docPath) return;
-    if (currentRef.current() === savedRef.current) { edited.current = false; return; }
+    if (currentRef.current() === savedRef.current) { edited.current = false; setSaveMark((m) => (m.state === "pending" ? { state: "saved" } : m)); return; }
     await save();
   }, [save]);
   flushSaveRef.current = flushSave;
   const scheduleSave = useCallback(() => {
     if (loading.current) return;
     edited.current = true;
+    if (!sharedLocked.current) setSaveMark((m) => (m.state === "pending" ? m : { state: "pending" }));
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => flushSaveRef.current(), AUTOSAVE_DELAY_MS);
+    saveTimer.current = setTimeout(() => { flushSaveRef.current().catch(() => {}); }, AUTOSAVE_DELAY_MS);
   }, []);
   // Closing the window: save first, then close.
   useEffect(() => {
@@ -1924,6 +1936,17 @@ export function App({ host }: { host: Host }) {
   }), q)), [editor, info, drawingApp]);
   const name = (docPath ? baseName(docPath).replace(untitled ? /\.ya?ml$/i : /$^/, "") : "No document");
 
+  // Above the YAML and Python editors: whether what's typed is on disk yet (saving is automatic).
+  const saveMarkEl = shared?.locked
+    ? <span className="save-mark locked">Read-only</span>
+    : <span className={`save-mark ${saveMark.state}`} role="status" aria-live="polite"
+        title={saveMark.state === "failed" ? saveMark.error : "Changes are saved automatically a moment after you stop typing"}>
+        {saveMark.state === "pending" ? "Unsaved changes…"
+          : saveMark.state === "saving" ? "Saving…"
+          : saveMark.state === "failed" ? "Not saved: " + (saveMark.error ?? "the file couldn't be written")
+          : saveMark.at ? `Saved ${saveMark.at}` : "All changes saved"}
+      </span>;
+
   return (
     <div className="shell">
       <header className="bar">
@@ -1994,7 +2017,7 @@ export function App({ host }: { host: Host }) {
           <VarHover container={wrap} namesAt={namesAt} />
           {configText !== null && pyFile && docPath && (
             <div className="config-page py-page">
-              <h2>{baseName(docPath)}</h2>
+              <div className="cfg-head"><h2>{baseName(docPath)}</h2>{saveMarkEl}</div>
               <p className="hint">A Python file of the project: a document's <code>_py</code> can <code>import {baseName(docPath).replace(/\.py$/i, "")}</code> when it is at the project's root. Saved as you type; documents use the new version at their next render.</p>
               <PyFileEditor key={docPath} path={docPath} value={configText}
                 onChange={(t) => { configRef.current = t; setConfigText(t); setYaml(t); scheduleSave(); }} />
@@ -2012,7 +2035,7 @@ export function App({ host }: { host: Host }) {
           )}
           {configText !== null && !pyFile && (
             <div className="config-page">
-              <h2>{dataFile ? `Data: ${dataFile}` : "Project config"}</h2>
+              <div className="cfg-head"><h2>{dataFile ? `Data: ${dataFile}` : "Project config"}</h2>{saveMarkEl}</div>
               {dataFile ? (
                 <p className="hint">Values the project's documents read by this name: <code>{`{{ ${dataFile}.key }}`}</code> in text, <code>{`${dataFile}["key"]`}</code> in Python. {shared?.locked ? "Read-only while it's locked." : "Saved as you type."}</p>
               ) : <p className="hint">Its <code>_doc</code>, <code>_style</code> and <code>_tablestyle</code> are the house style of every document under this folder; <code>_data</code>, <code>_build</code>, <code>_add</code>, <code>_render</code> and <code>_hooks</code> say what the project holds and how <code>ym build</code> makes it.</p>}
