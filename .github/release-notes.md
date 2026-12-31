@@ -8,6 +8,8 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**In 0.10.1: the Folders tab shows every file.** It listed only documents and Python files, so data files (JSON, CSV, YAML outside the build), the project config, PDFs, images and notes were missing. Now every file is listed except hidden ones and tools' folders (`node_modules`, `__pycache__`, virtual environments), and `build/` and `_graphics/` show too. Documents, Python files, the project config and text data files open with a click. Files YmStudio can't open, such as PDFs and images, are listed but greyed.
+
 **New in 0.10.0: lists that narrow as you pick.**
 - **Choices on a card.** When a block says which values a field can take, its card shows a list instead of a text box, and the list narrows as you pick the card's other fields: pick a country, and the region list has only its regions; pick a region, and the city list has only its cities.
 - **Notes say why.** A list you can't use yet says what to pick first ("Pick the country, then the region."). A field with nothing to offer says so ("There are none for Washington."). A value that no longer fits after a change is marked on the card, and kept until you change it.

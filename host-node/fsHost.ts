@@ -286,21 +286,27 @@ export async function discardUntitled(path: string, text?: string) {
   for (const rel of own) if (!used.has(rel)) rmSync(join(untitledDir, rel), { force: true });
 }
 
-const SKIP_DIRS = new Set(["node_modules", "_graphics", "build", "dist", "__pycache__", "site-packages"]);
+/** Never walked: tools' folders, not the user's files */
+const SKIP_DIRS = new Set(["node_modules", "__pycache__", "site-packages"]);
+/** Walked for the folder tree, but their files aren't documents: build output, pasted images */
+const NOT_DOCS = new Set(["_graphics", "build", "dist"]);
 const MAX_FILES = 2000;
 
 /**
- * The YAML documents in a folder and its subfolders (not hidden ones, build
- * output or virtual environments), as paths relative to it with "/".
+ * What's in a folder and its subfolders (not hidden ones, tools' folders or virtual
+ * environments), as paths relative to it with "/": 'files' are the documents (.yml,
+ * not project configs, not under build output or _graphics) and Python files, for
+ * the project pane's lists; 'others' are all the other files, for the folder tree.
  */
-/** The documents (.yml) and Python files (.py) under 'root', for the project pane. */
-export async function listFolder(root: string): Promise<{ root: string; files: string[]; dirs: string[]; truncated: boolean }> {
+export async function listFolder(root: string): Promise<{ root: string; files: string[]; others: string[]; dirs: string[]; truncated: boolean }> {
   const top = resolve(root);
   const files: string[] = [];
+  const others: string[] = [];
   /** Every folder walked (empty ones too), for the folder tree */
   const dirs: string[] = [];
-  const walk = async (dir: string, depth: number) => {
-    if (files.length >= MAX_FILES || depth > 6) return;
+  const full = () => files.length + others.length >= MAX_FILES;
+  const walk = async (dir: string, depth: number, docs: boolean) => {
+    if (full() || depth > 6) return;
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
     // A virtual environment (a folder with pyvenv.cfg) holds no documents.
     if (depth > 0 && entries.some((e) => e.name === "pyvenv.cfg" && !e.isDirectory())) return;
@@ -308,20 +314,22 @@ export async function listFolder(root: string): Promise<{ root: string; files: s
     for (const e of entries) {
       if (e.name.startsWith(".")) continue;
       const p = join(dir, e.name);
+      const rel = relative(top, p).split(/[\\/]/).join("/");
       if (e.isDirectory()) {
         if (SKIP_DIRS.has(e.name)) continue;
         const sub = await readdir(p).catch(() => [] as string[]);
         if (sub.includes("pyvenv.cfg")) continue;
-        dirs.push(relative(top, p).split(/[\\/]/).join("/"));
-        await walk(p, depth + 1);
-      } else if ((/\.ya?ml$/i.test(e.name) && !/\.ymprint\.ya?ml$/i.test(e.name)) || /\.py$/i.test(e.name)) {
-        files.push(relative(top, p).split(/[\\/]/).join("/"));
-        if (files.length >= MAX_FILES) return;
+        dirs.push(rel);
+        await walk(p, depth + 1, docs && !NOT_DOCS.has(e.name));
+      } else {
+        const doc = docs && ((/\.ya?ml$/i.test(e.name) && !/\.ymprint\.ya?ml$/i.test(e.name)) || /\.py$/i.test(e.name));
+        (doc ? files : others).push(rel);
       }
+      if (full()) return;
     }
   };
-  await walk(top, 0);
-  return { root: top, files, dirs, truncated: files.length >= MAX_FILES };
+  await walk(top, 0, true);
+  return { root: top, files, others, dirs, truncated: full() };
 }
 
 const INIT_SCRIPT = [

@@ -124,6 +124,18 @@ describe("folders", () => {
     expect(l.truncated).toBe(false);
   });
 
+  it("lists every other file too, for the folder tree: data, configs, build output, images", async () => {
+    for (const f of ["calc.yml", "data/a.json", "data/README.md", "p.ymprint.yml", "build/calc.pdf", "_graphics/g.png", "_graphics/g.yml", ".git/h", "node_modules/m.js", "venv/v.py"]) {
+      mkdirSync(join(root, "q", dirName(f)), { recursive: true });
+      writeFileSync(join(root, "q", f), "");
+    }
+    writeFileSync(join(root, "q", "venv", "pyvenv.cfg"), "");
+    const l = await listFolder(join(root, "q"));
+    expect(l.files).toEqual(["calc.yml"]);
+    expect([...l.others].sort()).toEqual(["_graphics/g.png", "_graphics/g.yml", "build/calc.pdf", "data/a.json", "data/README.md", "p.ymprint.yml"].sort());
+    expect([...l.dirs].sort()).toEqual(["_graphics", "build", "data"]);
+  });
+
   it("lists every folder walked, empty ones too, for the folder tree", async () => {
     mkdirSync(join(root, "calcs", "empty"), { recursive: true });
     writeFileSync(join(root, "calcs", "a.yml"), "A: [x]\n");

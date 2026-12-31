@@ -80,7 +80,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   // Outside any project, the pane lists the opened folder, else the document's own.
   const folder = openedFolder ?? (docPath ? dirName(docPath) : null);
   // A folder that isn't a ymprint project: its documents, to open, and a way to make it one.
-  const [listing, setListing] = useState<{ root: string; files: string[]; dirs?: string[]; truncated: boolean } | null>(null);
+  const [listing, setListing] = useState<{ root: string; files: string[]; others?: string[]; dirs?: string[]; truncated: boolean } | null>(null);
   /** In a project: the build view, or the folders as a tree (kept between sessions). */
   const [view, setView] = useState<"project" | "folders">(() => {
     try { return localStorage.getItem("ym.pjView") === "folders" ? "folders" : "project"; } catch { return "project"; }
@@ -94,6 +94,17 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+
+  /**
+   * A file in the folder tree that isn't a build step: a document, Python file or
+   * project config opens, a text data file (JSON, CSV…) opens as data, and anything
+   * else (PDFs, images, Markdown) is listed but YmStudio can't open it.
+   */
+  const looseFile = (rel: string, abs: string): TreeFile => {
+    if (CONFIG.test(rel) || PY.test(rel)) return { open: () => onOpen(abs), title: rel, kind: PY.test(rel) ? "python" : "yaml" };
+    if (TEXT_DATA.test(rel)) return { open: () => onOpen(abs, { maybeData: true }), title: rel };
+    return { open: null, kind: "other", title: `${rel}\nYmStudio doesn't open this kind of file` };
+  };
 
   // A note to show after the next refresh, which would clear it: opening the file just added reads the project again.
   const keptNote = useRef<string | null>(null);
@@ -327,9 +338,9 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
           <b title={folder}>{folder.split(/[\\/]/).filter(Boolean).pop()}</b>
           <button className="x" onClick={onClose} title="Hide (Ctrl B)">×</button>
         </header>
-        <FolderTree host={host} root={listing.root} files={listing.files} dirs={dirsOf(listing)} docPath={docPath} inProject={false}
+        <FolderTree host={host} root={listing.root} files={[...listing.files, ...(listing.others ?? [])]} dirs={dirsOf(listing)} docPath={docPath} inProject={false}
           isCurrent={(a) => Boolean(current && current(a))}
-          fileInfo={(rel) => ({ open: () => onOpen(joinPath(listing.root, rel)), title: rel })}
+          fileInfo={(rel) => looseFile(rel, joinPath(listing.root, rel))}
           onNote={treeNote} onChanged={refresh} beforeChange={beforeFileChange} onMoved={onRenamed} onDelete={doDelete}
           toolbar={<>
             <button onClick={() => setAdding((a) => !a)} title="A new document in this folder"><FilePlusIcon /><u>N</u>ew</button>
@@ -412,7 +423,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
 
   // The Folders tab: every file listed, and the build steps (data files of any kind too).
   const stepByRel = new Map(project.steps.filter((s) => !s.id.startsWith("../")).map((s) => [s.id, s]));
-  const treeFiles = [...new Set([...(listing?.files ?? []), ...stepByRel.keys()])];
+  const treeFiles = [...new Set([...(listing?.files ?? []), ...(listing?.others ?? []), ...stepByRel.keys()])];
   // Data sources read from a file, by path: their rows say which name documents use.
   const sourceByRel = new Map((project.sources ?? []).filter((x) => !x.produced && x.origin).map((x) => [x.origin.replace(/^\.\//, ""), x.name]));
   const inConfig = [...stepByRel.keys(), ...sourceByRel.keys()];
@@ -449,7 +460,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
         badge: <span className="pj-role">data: {source}</span>,
       };
     }
-    if (!s) return { open: () => onOpen(abs, PY.test(rel) ? undefined : { maybeData: true }), title: rel };
+    if (!s) return looseFile(rel, abs);
     const status = statusOf(s);
     const inert = s.kind !== "document" && !(s.kind === "data" && TEXT_DATA.test(s.path)) && !PY.test(s.path);
     return {
@@ -615,6 +626,7 @@ function dirsOf(listing: { dirs?: string[]; files: string[] } | null, files: str
 /** Data files YmStudio edits as text. */
 const TEXT_DATA = /\.(ya?ml|json|csv|toml|txt)$/i;
 const PY = /\.py$/i;
+const CONFIG = /\.ymprint\.ya?ml$/i;
 const DATA_EXT = /\.(ya?ml|json|csv|toml|txt|xlsx)$/i;
 const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
 /** A block's code from its partial's name: `beam-check.yml` -> `_beamcheck`. */
