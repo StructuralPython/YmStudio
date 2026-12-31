@@ -67,6 +67,14 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
     setDataFolded(folded);
     try { localStorage.setItem("ym.dataFolded", folded ? "1" : "0"); } catch { /* private mode */ }
   };
+  /** "Partials" folded away (kept between sessions). */
+  const [partialsFolded, setPartialsFolded] = useState(() => {
+    try { return localStorage.getItem("ym.partialsFolded") === "1"; } catch { return false; }
+  });
+  const foldPartials = (folded: boolean) => {
+    setPartialsFolded(folded);
+    try { localStorage.setItem("ym.partialsFolded", folded ? "1" : "0"); } catch { /* private mode */ }
+  };
   /** "Not in the build" folded away (kept between sessions). */
   const [othersFolded, setOthersFolded] = useState(() => {
     try {
@@ -387,12 +395,63 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const inBuild = new Set(project.steps.map((s) => s.id));
   // The project's `_data` read from files (not made by a build step: those are steps
   // above). One outside the project's folder is likely shared: it opens read-only.
-  const dataSources = (project.sources ?? []).filter((x) => !x.produced).map((x) => {
+  const allSources = (project.sources ?? []).filter((x) => !x.produced).map((x) => {
     const rel = x.origin.replace(/^\.\//, "");
     const one = !/[*?[]|, /.test(rel);
     return { ...x, rel, shared: outsideRoot(rel), path: one ? resolvePath(project.root, rel) : null };
   });
-  const sourceFiles = new Set(dataSources.filter((x) => !x.shared).map((x) => x.rel));
+  // ymprint 0.47.1+ says which are partials (documents, opened as cards); with an
+  // older one they're all listed as data sources and told apart when opened.
+  const slashed = (p: string) => p.replace(/\\/g, "/");
+  const blockByAbs = new Map((project.blocks ?? []).filter((b) => b.code && b.path).map((b) => [slashed(b.path!), b]));
+  const partialSources = allSources.filter((x) => x.partial === true);
+  const dataSources = allSources.filter((x) => x.partial !== true);
+  const sourceFiles = new Set(allSources.filter((x) => !x.shared).map((x) => x.rel));
+  /** The Partials or Data sources list: name, file, and missing or shared */
+  const sourceList = (kind: "partials" | "data", items: typeof allSources) => {
+    if (!items.length) return null;
+    const folded = kind === "data" ? dataFolded : partialsFolded;
+    const known = items.some((x) => x.partial !== undefined);
+    return (
+      <>
+        <button
+          type="button"
+          className="pj-others"
+          aria-expanded={!folded}
+          onClick={() => (kind === "data" ? foldData : foldPartials)(!folded)}
+          title={kind === "data"
+            ? "The project config's _data that are data: values documents read by name, edited as YAML. One outside the project's folder is shared with other projects, and opens read-only. Click to show or hide them."
+            : "The project config's _data that are partials: content other documents include with _include, edited as documents. One outside the project's folder is shared, and opens read-only. Click to show or hide them."}
+        >
+          <span className="pj-fold" aria-hidden="true">{folded ? "▸" : "▾"}</span> {kind === "data" ? "Data sources" : "Partials"} <span className="pj-count">{items.length}</span>
+        </button>
+        <ul className="pj-list pj-data">
+          {(folded ? items.filter((x) => x.path && current && current(x.path)) : items).map((x) => {
+            const openable = Boolean(x.path) && x.exists;
+            const why = !x.exists ? "\nIts file isn't there" : !x.path ? "\nMore than one file: open them from the Folders tab" : x.shared ? "\nOutside the project: shared, so it opens read-only" : "";
+            const block = x.path ? blockByAbs.get(slashed(x.path)) : undefined;
+            return (
+              <li key={x.name} className={["pj-item", kind === "data" ? "data" : "document", x.path && current && current(x.path) ? "on" : ""].join(" ")}>
+                <button className="pj-file" data-path={x.path ?? undefined} disabled={!openable} title={`${x.name}: ${x.rel}${why}`}
+                  onClick={() => {
+                    if (!x.path) return;
+                    setSharedFrom(x.shared ? { path: x.path, root: project.root } : null);
+                    // A partial is a document; data always opens as YAML (told by its text only with an older ymprint).
+                    onOpen(x.path, kind === "partials" ? { shared: x.shared } : known ? { data: true, shared: x.shared } : { maybeData: true, shared: x.shared });
+                  }}>
+                  {x.name}
+                </button>
+                <span className="pj-src" title={x.rel}>{x.rel}</span>
+                {!x.exists ? <span className="pj-status s-failed">missing</span>
+                  : x.shared ? <span className="pj-status s-shared">shared</span>
+                  : block?.code ? <span className="pj-status s-block" title={`The block ${block.code}`}>block</span> : <span />}
+              </li>
+            );
+          })}
+        </ul>
+      </>
+    );
+  };
   const notBuilt = (listing?.files ?? []).filter((f) => !inBuild.has(f) && !sourceFiles.has(f));
   const others = notBuilt.filter((f) => !PY.test(f));
   const pyFiles = notBuilt.filter((f) => PY.test(f));
@@ -400,9 +459,10 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const current = docPath && samePath(docPath);
 
   const nDocs = project.steps.filter((x) => x.kind === "document").length;
-  const nData = (project.sources ?? []).length;
+  const nPartials = (project.sources ?? []).filter((x) => x.partial === true).length;
+  const nData = (project.sources ?? []).length - nPartials;
   const nBlocks = (project.blocks ?? []).filter((b) => b.code).length;
-  const summary = `${nDocs} document${nDocs === 1 ? "" : "s"} in the build, ${nData} data source${nData === 1 ? "" : "s"}${nBlocks ? `, ${nBlocks} block${nBlocks === 1 ? "" : "s"}` : ""}.`;
+  const summary = `${nDocs} document${nDocs === 1 ? "" : "s"} in the build, ${nPartials ? `${nPartials} partial${nPartials === 1 ? "" : "s"}, ` : ""}${nData} data source${nData === 1 ? "" : "s"}${nBlocks ? `, ${nBlocks} block${nBlocks === 1 ? "" : "s"}` : ""}.`;
   const statusBar = <StatusBar note={note} build={buildStatus(result, live, building)} problem={project.problem} hint={summary} />;
   const actionButtons = <>
     <button className="primary" onClick={() => build(false)} disabled={building} title="ym build: render what is out of date, in dependency order">
@@ -445,6 +505,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   const treeFiles = [...new Set([...(listing?.files ?? []), ...(listing?.others ?? []), ...stepByRel.keys()])];
   // Data sources read from a file, by path: their rows say which name documents use.
   const sourceByRel = new Map((project.sources ?? []).filter((x) => !x.produced && x.origin).map((x) => [x.origin.replace(/^\.\//, ""), x.name]));
+  const partialRels = new Set((project.sources ?? []).filter((x) => x.partial === true).map((x) => x.origin.replace(/^\.\//, "")));
   const inConfig = [...stepByRel.keys(), ...sourceByRel.keys()];
   const folderNote = (rel: string) => {
     const n = inConfig.filter((p) => p.startsWith(rel + "/")).length;
@@ -472,6 +533,9 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
         title: `${rel}\nThe block ${block.code}${block.params.length ? `: ${block.params.join(", ")}` : ""}${block.problem ? `\n${block.problem}` : ""}`,
         badge: <span className={block.problem ? "pj-role bad" : "pj-role block"}>block: {block.code}</span>,
       };
+    }
+    if (!s && source && partialRels.has(rel)) {
+      return { open: () => onOpen(abs), kind: "document", title: `${rel}\nA partial, in _data as ${source}`, badge: <span className="pj-role">partial: {source}</span> };
     }
     if (!s && source) {
       return {
@@ -567,40 +631,8 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
           </li>
         ))}
       </ul>
-      {dataSources.length > 0 && (
-        <>
-          <button
-            type="button"
-            className="pj-others"
-            aria-expanded={!dataFolded}
-            onClick={() => foldData(!dataFolded)}
-            title="The project config's _data: what documents read by name. One outside the project's folder is shared with other projects, and opens read-only. Click to show or hide them."
-          >
-            <span className="pj-fold" aria-hidden="true">{dataFolded ? "▸" : "▾"}</span> Data sources <span className="pj-count">{dataSources.length}</span>
-          </button>
-          <ul className="pj-list pj-data">
-            {(dataFolded ? dataSources.filter((x) => x.path && current && current(x.path)) : dataSources).map((x) => {
-              const openable = Boolean(x.path) && x.exists;
-              const why = !x.exists ? "\nIts file isn't there" : !x.path ? "\nMore than one file: open them from the Folders tab" : x.shared ? "\nOutside the project: shared, so it opens read-only" : "";
-              return (
-                <li key={x.name} className={["pj-item", "data", x.path && current && current(x.path) ? "on" : ""].join(" ")}>
-                  <button className="pj-file" data-path={x.path ?? undefined} disabled={!openable} title={`${x.name}: ${x.rel}${why}`}
-                    onClick={() => {
-                      if (!x.path) return;
-                      setSharedFrom(x.shared ? { path: x.path, root: project.root } : null);
-                      onOpen(x.path, { maybeData: true, shared: x.shared });
-                    }}>
-                    {x.name}
-                  </button>
-                  <span className="pj-src" title={x.rel}>{x.rel}</span>
-                  {!x.exists ? <span className="pj-status s-failed">missing</span>
-                    : x.shared ? <span className="pj-status s-shared">shared</span> : <span />}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
+      {sourceList("partials", partialSources)}
+      {sourceList("data", dataSources)}
       {others.length > 0 && (
         <>
           <button
