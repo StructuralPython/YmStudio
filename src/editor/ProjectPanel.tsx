@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { BuildResult, BuildStep, Host, ProjectInfo, ProjectStep } from "../host/host";
-import { dirName, joinPath } from "../core/paths";
+import { dirName, joinPath, outsideRoot, resolvePath } from "../core/paths";
 import { DETAIL, FolderTree, statusText, type TreeFile } from "./FolderTree";
 import { AllIcon, BuildIcon, ConfigIcon, FilePlusIcon, ProjectIcon, RefreshIcon } from "./paneIcons";
 
@@ -29,7 +29,7 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
   /** A project folder opened without a document */
   folder: string | null;
   /** 'data': open it as a data file; 'created': it was just made, so the editor takes the focus */
-  onOpen: (path: string, opts?: { data?: boolean; created?: boolean; maybeData?: boolean }) => void;
+  onOpen: (path: string, opts?: { data?: boolean; created?: boolean; maybeData?: boolean; shared?: boolean }) => void;
   /** Bumped after a save, so statuses are read again */
   refreshKey: number;
   /** Bumped to focus the first document once the pane has loaded */
@@ -59,6 +59,14 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
     setPyFolded(folded);
     try { localStorage.setItem("ym.pyFolded", folded ? "1" : "0"); } catch { /* private mode */ }
   };
+  /** "Data sources" folded away (kept between sessions). */
+  const [dataFolded, setDataFolded] = useState(() => {
+    try { return localStorage.getItem("ym.dataFolded") === "1"; } catch { return false; }
+  });
+  const foldData = (folded: boolean) => {
+    setDataFolded(folded);
+    try { localStorage.setItem("ym.dataFolded", folded ? "1" : "0"); } catch { /* private mode */ }
+  };
   /** "Not in the build" folded away (kept between sessions). */
   const [othersFolded, setOthersFolded] = useState(() => {
     try {
@@ -75,10 +83,13 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
       /* not kept */
     }
   };
+  /** A shared data source opened from this project's pane: the pane stays on the project, not the file's folder */
+  const [sharedFrom, setSharedFrom] = useState<{ path: string; root: string } | null>(null);
+  const viaShared = sharedFrom && docPath === sharedFrom.path ? sharedFrom.root : null;
   // An opened project (folder) wins over the project around the document, as in VS Code.
-  const where = openedFolder ?? docPath;
+  const where = openedFolder ?? viaShared ?? docPath;
   // Outside any project, the pane lists the opened folder, else the document's own.
-  const folder = openedFolder ?? (docPath ? dirName(docPath) : null);
+  const folder = openedFolder ?? viaShared ?? (docPath ? dirName(docPath) : null);
   // A folder that isn't a ymprint project: its documents, to open, and a way to make it one.
   const [listing, setListing] = useState<{ root: string; files: string[]; others?: string[]; dirs?: string[]; truncated: boolean } | null>(null);
   /** In a project: the build view, or the folders as a tree (kept between sessions). */
@@ -374,7 +385,15 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
 
   const steps = groupByFolder(project.steps);
   const inBuild = new Set(project.steps.map((s) => s.id));
-  const notBuilt = (listing?.files ?? []).filter((f) => !inBuild.has(f));
+  // The project's `_data` read from files (not made by a build step: those are steps
+  // above). One outside the project's folder is likely shared: it opens read-only.
+  const dataSources = (project.sources ?? []).filter((x) => !x.produced).map((x) => {
+    const rel = x.origin.replace(/^\.\//, "");
+    const one = !/[*?[]|, /.test(rel);
+    return { ...x, rel, shared: outsideRoot(rel), path: one ? resolvePath(project.root, rel) : null };
+  });
+  const sourceFiles = new Set(dataSources.filter((x) => !x.shared).map((x) => x.rel));
+  const notBuilt = (listing?.files ?? []).filter((f) => !inBuild.has(f) && !sourceFiles.has(f));
   const others = notBuilt.filter((f) => !PY.test(f));
   const pyFiles = notBuilt.filter((f) => PY.test(f));
   const statusOf = (s: ProjectStep) => live[s.id]?.status ?? s.status;
@@ -548,6 +567,40 @@ export function ProjectPanel({ host, docPath, folder: openedFolder, onOpen, refr
           </li>
         ))}
       </ul>
+      {dataSources.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="pj-others"
+            aria-expanded={!dataFolded}
+            onClick={() => foldData(!dataFolded)}
+            title="The project config's _data: what documents read by name. One outside the project's folder is shared with other projects, and opens read-only. Click to show or hide them."
+          >
+            <span className="pj-fold" aria-hidden="true">{dataFolded ? "▸" : "▾"}</span> Data sources <span className="pj-count">{dataSources.length}</span>
+          </button>
+          <ul className="pj-list pj-data">
+            {(dataFolded ? dataSources.filter((x) => x.path && current && current(x.path)) : dataSources).map((x) => {
+              const openable = Boolean(x.path) && x.exists;
+              const why = !x.exists ? "\nIts file isn't there" : !x.path ? "\nMore than one file: open them from the Folders tab" : x.shared ? "\nOutside the project: shared, so it opens read-only" : "";
+              return (
+                <li key={x.name} className={["pj-item", "data", x.path && current && current(x.path) ? "on" : ""].join(" ")}>
+                  <button className="pj-file" data-path={x.path ?? undefined} disabled={!openable} title={`${x.name}: ${x.rel}${why}`}
+                    onClick={() => {
+                      if (!x.path) return;
+                      setSharedFrom(x.shared ? { path: x.path, root: project.root } : null);
+                      onOpen(x.path, { maybeData: true, shared: x.shared });
+                    }}>
+                    {x.name}
+                  </button>
+                  <span className="pj-src" title={x.rel}>{x.rel}</span>
+                  {!x.exists ? <span className="pj-status s-failed">missing</span>
+                    : x.shared ? <span className="pj-status s-shared">shared</span> : <span />}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
       {others.length > 0 && (
         <>
           <button
