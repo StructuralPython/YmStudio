@@ -78,7 +78,7 @@ export interface Host {
   discardUntitled(path: string): Promise<void>;
   /** The YAML documents in a folder and its subfolders, relative to it. */
   /** 'dirs': every folder under it (empty ones too), relative with "/"; not from an older host */
-  listFolder(path: string): Promise<{ root: string; files: string[]; dirs?: string[]; truncated: boolean }>;
+  listFolder(path: string): Promise<{ root: string; files: string[]; others?: string[]; dirs?: string[]; truncated: boolean }>;
   /** Makes a folder; an existing one is an error */
   createFolder(path: string): Promise<{ path: string }>;
   /** Renames or moves a file or folder; in a project the config's entries follow */
