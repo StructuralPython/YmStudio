@@ -38,6 +38,12 @@ describe("checkYaml", () => {
     const text = "_doc:\n  landscape: true\n  page-size: [216, 279]\n_vars:\n  L: 6\n_data:\n  loads: loads.csv\n  frame:\n    path: f.json\n    loader: json\n";
     expect(checkYaml(text, front)).toEqual([]);
   });
+  it("passes a partial's _choices and _choices_labels", () => {
+    const text = "_vars:\n  region: \"\"\n_choices:\n  country:\n    Canada:\n      region: [BC]\n_choices_labels:\n  region: {BC: British Columbia}\n";
+    expect(checkYaml(text, front)).toEqual([]);
+    expect(checkYaml("_choices: places.yml\n", front)).toEqual([]);
+  });
+
   it("names a misspelt key, its line and the nearest key", () => {
     const p = checkYaml("_vars:\n  a: 1\n_dco:\n  landscape: true\n", front);
     expect(p).toHaveLength(1);

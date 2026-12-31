@@ -47,6 +47,31 @@ describe("a partial with its content under _content", () => {
   });
 });
 
+const WITH_CHOICES = `# A mailing address.
+_vars:
+  country: ""
+  region: ""
+_choices:
+  country:
+    Canada:
+      region: [BC, ON]
+_choices_labels:
+  region: {BC: British Columbia, ON: Ontario}
+_content:
+  - "{{ region }}, {{ country }}"
+`;
+
+describe("a partial with _choices", () => {
+  it("keeps _choices and _choices_labels in the front matter and edits the content", () => {
+    const doc = parseYmDocument(WITH_CHOICES, schema);
+    expect(doc.contentKey).toBe(true);
+    expect(doc.blocks.map((b) => b.type)).toEqual(["paragraph"]);
+    expect(doc.front).toContain("_choices:\n  country:");
+    expect(doc.front).toContain("_choices_labels:");
+    expect(serializeYmDocument(doc, { original: WITH_CHOICES })).toBe(WITH_CHOICES);
+  });
+});
+
 describe("front matter spacing", () => {
   it("keeps the alignment of front matter comments when a variable is added", () => {
     const doc = parseYmDocument(PARTIAL, schema);

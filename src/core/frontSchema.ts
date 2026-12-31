@@ -154,13 +154,23 @@ const STYLE_FALLBACKS: Record<string, Json> = {
 };
 
 /** The schema of a document's front matter, from the document schema `ym schema` gives. */
+/** A partial's choices for the block made from it: nested data, or a file of it. Its shape is ymprint's to check. */
+const CHOICES: Json = {
+  description: "In a partial used as a block: the values its fields may take, as nested data (a field, its choices, the fields under each) or the name of a file of it.",
+};
+const CHOICES_LABELS: Json = {
+  type: "object",
+  description: "In a partial with _choices: the label to show for each value, by field ({field: {value: label}} or {field: file}).",
+  additionalProperties: true,
+};
+
 export function frontMatterSchema(doc: Json): ConfigSchema {
   const styles = Object.fromEntries(Object.entries(STYLE_FALLBACKS).map(([k, f]) => [k, fromYmprint(doc, k, f)]));
   return {
     root: {
       type: "object",
       description: "Front matter: configuration and data for this document.",
-      properties: { ...styles, _vars: VARS, _data: DATA, _export: EXPORT },
+      properties: { ...styles, _vars: VARS, _data: DATA, _export: EXPORT, _choices: CHOICES, _choices_labels: CHOICES_LABELS },
       additionalProperties: false,
     },
     defs: closed(doc?.$defs ?? {}),
