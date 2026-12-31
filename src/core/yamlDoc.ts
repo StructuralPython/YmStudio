@@ -16,7 +16,7 @@ import { literal, plainText, toMarkdown, type Inline } from "./inline";
 import type { SchemaInfo } from "./schema";
 import { keepLines } from "./frontVars";
 
-export const FRONT_MATTER = ["_vars", "_doc", "_style", "_tablestyle", "_data", "_export"];
+export const FRONT_MATTER = ["_vars", "_doc", "_style", "_tablestyle", "_data", "_export", "_choices", "_choices_labels"];
 const LIST_KEY = /^_(ul|ol)(_.+)?$/;
 /** Paragraphs at the top level, written as `_p`, `_p_2`… */
 const TOP_PROSE = /^_p(_\d+)?$/;
