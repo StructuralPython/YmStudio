@@ -8,7 +8,7 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
-**In 0.10.3: data files stay in the YAML editor.** A data file with lists in it (records, notes) opened as document cards that couldn't render. Now any YAML that isn't shaped like a document opens in the YAML editor, as the project config does, and JSON, CSV and other text data always do.
+**In 0.10.3: data files stay in the YAML editor.** A data file with lists in it (records, notes) opened as document cards that couldn't render. Now any YAML that isn't shaped like a document opens in the YAML editor, as the project config does, and JSON, CSV and other text data always do. **A saved mark** above the YAML and Python editors (project config, data files, Python files) says whether what you typed is on disk: **Unsaved changes…** while you type, then **Saved** with the time. Saving is automatic, a moment after you stop typing; no Ctrl S needed. A shared file shows **Read-only** until it's unlocked.
 
 **In 0.10.2: data sources in the Project tab, and shared files kept safe.**
 - **Data sources.** The Project tab lists the project's data sources (its `_data`) by name, with their files. Click one to open it. A missing file is marked.
