@@ -2,7 +2,7 @@ annotated-doc==0.0.7
     # via typer
 annotated-types==0.8.0
     # via pydantic
-beamz9000==0.16.0
+beamz9000==0.17.0
     # via -r ymstudio-env/requirements.in
 charset-normalizer==3.5.3
     # via reportlab
