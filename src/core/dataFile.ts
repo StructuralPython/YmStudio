@@ -1,11 +1,26 @@
 /**
  * Whether a YAML file in a project reads as a data file rather than a document or
- * partial. ymprint declares both in `_data` the same way, so it's told by the text:
- * a document is a list of blocks, or a mapping of headings to lists of blocks, with
- * front matter (`_vars`, `_content`...) under keys that start with "_". A data file
- * is a mapping of values: numbers, text, mappings.
+ * partial. ymprint declares both in `_data` the same way, so it's told by the text.
+ * A document is recognised by its shape: a list of blocks, a mapping of headings to
+ * lists of blocks, or front matter (`_vars`, `_content`...) under keys that start
+ * with "_". Anything else that parses to a mapping or list is data: values, records,
+ * lists of notes beside other values, as a manufacturer's table extracted to YAML is.
  */
 import { parse } from "yaml";
+
+/**
+ * A block of a document: a paragraph, or a mapping of one key, a `_code: …` block or a
+ * heading over its content (a paragraph, a table, more blocks). A record of several
+ * fields is data.
+ */
+function isBlock(item: unknown): boolean {
+  if (typeof item === "string") return true;
+  return Boolean(item) && typeof item === "object" && !Array.isArray(item) && Object.keys(item as object).length === 1;
+}
+
+function isBlocks(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0 && value.every(isBlock);
+}
 
 export function looksLikeData(text: string): boolean {
   let value: unknown;
@@ -14,7 +29,9 @@ export function looksLikeData(text: string): boolean {
   } catch {
     return false; // a document being written can be invalid YAML for a while
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (!value || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.length > 0 && !isBlocks(value);
   const entries = Object.entries(value as Record<string, unknown>);
-  return entries.length > 0 && entries.every(([k, v]) => !k.startsWith("_") && !Array.isArray(v));
+  if (!entries.length || entries.some(([k]) => k.startsWith("_"))) return false;
+  return !entries.every(([, v]) => isBlocks(v));
 }

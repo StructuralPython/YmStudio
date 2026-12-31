@@ -584,7 +584,8 @@ export function App({ host }: { host: Host }) {
       // Listing this computer's fonts can take seconds the first time: they join the suggestions when ready.
       host.listFonts(abs).then((list) => { if (getEnv().docPath === abs || !getEnv().docPath) setFonts(list); }).catch(() => {});
       // A file from the project pane that reads as values, not blocks, is a data file.
-      if (opts.maybeData && looksLikeData(text)) opts = { ...opts, data: true };
+      // JSON, CSV and other text data are never documents; YAML is told by its shape.
+      if (opts.maybeData && (!/\.ya?ml$/i.test(abs) || looksLikeData(text))) opts = { ...opts, data: true };
       const isPy = /\.py$/i.test(abs);
       setPyFile(isPy);
       if (isProjectConfig(abs) || opts.data || isPy) {
