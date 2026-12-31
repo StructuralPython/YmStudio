@@ -18,6 +18,7 @@ describe("telling a data file from a document", () => {
     expect(looksLikeData("_vars:\n  M: 1\n_content:\n  - _hc: |\n      S = b*d**2/6\n")).toBe(false);
     expect(looksLikeData("- A paragraph\n")).toBe(false);
     expect(looksLikeData("- _hc: |\n    M = w*l**2/8\n- Then:\n    - A paragraph under a heading\n")).toBe(false);
+    expect(looksLikeData("Intro: A paragraph.\nLoads:\n  - Dead load.\n")).toBe(false);
     expect(looksLikeData("Report:\n  - A paragraph.\n  - Tables:\n    - {Item: 12.01, Location: Kitchen}\n    - {Item: 12.02, Location: Stairs}\n")).toBe(false);
     expect(looksLikeData("Loads:\n  - Dead load.\n  - _beam_b1: {span: 6}\nResults:\n  - Fine.\n")).toBe(false);
     expect(looksLikeData("")).toBe(false);

@@ -1028,7 +1028,7 @@ export interface ProjectBlock {
   problem: string | null;
 }
 export type ProjectInfo =
-  | { root: string; config: string; name: string; problem: string | null; steps: ProjectStep[]; sources: { name: string; origin: string; produced: boolean; exists: boolean }[]; blocks?: ProjectBlock[] }
+  | { root: string; config: string; name: string; problem: string | null; steps: ProjectStep[]; sources: { name: string; origin: string; produced: boolean; exists: boolean; partial?: boolean }[]; blocks?: ProjectBlock[] }
   | { root: null; unsupported?: string };
 
 const NEEDS_022 = () => needsYmprint("Projects", "0.22");
