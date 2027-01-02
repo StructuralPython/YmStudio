@@ -3,6 +3,7 @@
  * (`_img`, `_hrule_red`) and the value as JSON; the schema says how to edit it.
  */
 import { sameChoice } from "./blockui/choices";
+import { editorKind } from "./blockui/editorKind";
 import { useKeptText } from "./useKeptText";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -220,8 +221,7 @@ let typedIn = { key: "", at: 0 };
 
 export function Field(props: Parameters<typeof FieldEditor>[0]) {
   const { field, value, blockId } = props;
-  const mode = field.code && (value == null || typeof value === "string" || field.code === "yaml") && !(typeof value === "string" && value.startsWith("$"))
-    ? "code" : "other";
+  const mode = editorKind(field, value);
   const key = `${blockId ?? ""}:${field.name}`;
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

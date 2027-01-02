@@ -8,6 +8,8 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 - After **+ New**, the cursor is in the new file, ready to type.
 - YmStudio's own ymprint is now 0.41.1: **Update to the tested versions** in Settings gets it. A produced data file with a `.yml` path is now written as YAML. With your own ymprint, **+ New → Data** needs 0.41.0.
 
+**In 0.10.6: typing a `$variable` keeps going.** In a field that takes any YAML (a block's `analysis`, say), typing `$` swapped the box for the variable input and lost the keyboard focus, so the rest of the name went elsewhere. Now the caret moves into the new input and typing carries on, in every kind of field.
+
 **In 0.10.5: beam results in Python.** YmStudio's own beamz9000 is now 0.17.0. In a Python file, `beam.analyze()` gives a beam's results with the same paths as the `_beam` block's variable (`r.moment.ULS2.max`, `r.arrays.moment.ULS1` as numpy arrays). The `arrays` of a beam with load combinations now include their `envelope`, the max and min at each station. **Update to the tested versions** in Settings gets it.
 
 **In 0.10.4: partials and data sources listed apart.** The Project tab has a **Partials** list (content other documents include, opened as document cards; a partial used as a block is marked **block**) and a **Data sources** list (values, always opened in the YAML editor). Shared ones, outside the project, open read-only in both. The Folders tab labels them `partial:` and `data:`. YmStudio's own ymprint is now 0.47.1, which tells them apart by their shape: **Update to the tested versions** in Settings gets it. With an older ymprint, both are listed as data sources.
